@@ -8,7 +8,8 @@ import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { SHIPPING_FEE } from "@/lib/presentation";
 
-type Product = { id: string; name: string; price: number; required: boolean; supported: number; exchangeTo: string[]; skus: { id: string; size: string }[] };
+// hidden: 학생 성별에 안 맞아 카드로는 안 보이고 교체 대상으로만 쓰는 품목
+type Product = { id: string; name: string; price: number; required: boolean; supported: number; hidden: boolean; exchangeTo: string[]; skus: { id: string; size: string }[] };
 type Fulfillment = "PICKUP" | "DELIVERY";
 // 카드(품목)마다: 실제로 받을 품목(교체 시 다른 품목), 사이즈, 추가 구입 수량, 수령 방법
 type Row = { receive: string; skuId: string; extra: number; fulfillment: Fulfillment };
@@ -53,7 +54,8 @@ function Stepper({ value, min, onChange, label }: { value: number; min: number; 
   );
 }
 
-export function OrderCreateForm({ studentId, products }: { studentId: string; products: Product[] }) {
+export function OrderCreateForm({ studentId, products: all }: { studentId: string; products: Product[] }) {
+  const products = all.filter((p) => !p.hidden);
   const router = useRouter();
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
@@ -63,7 +65,7 @@ export function OrderCreateForm({ studentId, products }: { studentId: string; pr
   const [rows, setRows] = useState<Record<string, Row>>(() =>
     Object.fromEntries(products.map((p) => [p.id, { receive: p.id, skuId: "", extra: p.supported > 0 ? 0 : 1, fulfillment: "PICKUP" as Fulfillment }])),
   );
-  const byId = new Map(products.map((p) => [p.id, p]));
+  const byId = new Map(all.map((p) => [p.id, p]));
   const update = (id: string, patch: Partial<Row>) => setRows((r) => ({ ...r, [id]: { ...r[id], ...patch } }));
 
   // 사이즈를 고른 카드만 주문에 들어간다

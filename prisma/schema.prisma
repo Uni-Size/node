@@ -154,6 +154,7 @@ model SchoolProduct {
   price         Int
   isRequired    Boolean                 @default(false)
   supportedQty  Int                     @default(0) // 나라에서 지원하는 수량(무료). 넘는 수량은 학생이 price로 추가 구입
+  gender        PatternGender           @default(UNISEX) // 주문 화면에 카드가 보이는 학생 성별. 교체 대상으로는 성별과 무관하게 받을 수 있다
   school        School                  @relation(fields: [schoolId], references: [id])
   product       Product                 @relation(fields: [productId], references: [id])
   exchangesTo   SchoolProductExchange[] @relation("exchangeFrom")

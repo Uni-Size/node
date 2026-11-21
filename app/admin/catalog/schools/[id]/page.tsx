@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
-import { partLabel, selectClass } from "@/lib/presentation";
+import { genderLabel, partLabel, selectClass } from "@/lib/presentation";
 import { buttonClass } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
 import { Input } from "@/components/ui/Input";
@@ -35,6 +35,7 @@ export default async function SchoolDetailPage({ params, searchParams }: { param
     { key: "category", header: "분류", render: (sp) => `${sp.product.category} · ${sp.product.itemType}` },
     { key: "skus", header: "사이즈", align: "right", render: (sp) => `${sp.product._count.skus}개` },
     { key: "price", header: "가격", align: "right", render: (sp) => `${sp.price.toLocaleString("ko-KR")}원` },
+    { key: "gender", header: "대상", render: (sp) => genderLabel[sp.gender] },
     { key: "supported", header: "지원", align: "right", render: (sp) => (sp.supportedQty > 0 ? `${sp.supportedQty}개` : <span className="text-gray-400">-</span>) },
     { key: "exchange", header: "교체 수령", render: (sp) => (sp.exchangesTo.length > 0 ? sp.exchangesTo.map((e) => nameOf.get(e.toProductId)).join(", ") : <span className="text-gray-400">-</span>) },
     { key: "required", header: "필수", render: (sp) => (sp.isRequired ? <Badge size="small" variant="info">필수</Badge> : <span className="text-gray-400">선택</span>) },
@@ -81,6 +82,15 @@ export default async function SchoolDetailPage({ params, searchParams }: { param
                 </label>
               )}
               <Input name="price" label="가격(원)" type="number" min={0} step={100} size="sm" defaultValue={editing?.price} required fullWidth />
+              <label className="flex flex-col gap-2 text-15 text-gray-700">
+                대상 학생
+                <select name="gender" required defaultValue={editing?.gender ?? "UNISEX"} className={selectClass}>
+                  <option value="UNISEX">공용 (모두)</option>
+                  <option value="FEMALE">여학생</option>
+                  <option value="MALE">남학생</option>
+                </select>
+              </label>
+              <p className="-mt-2 text-12 text-gray-500">주문 화면에서 이 품목이 보이는 학생입니다. 교체 대상으로는 성별과 관계없이 받을 수 있습니다(예: 치마는 여학생, 바지는 남학생 + 치마→바지 교체).</p>
               <Input name="supportedQty" label="나라 지원 수량" type="number" min={0} max={10} size="sm" defaultValue={editing?.supportedQty ?? 0} required fullWidth />
               <p className="-mt-2 text-12 text-gray-500">학생 1명당 무료로 지원되는 수량입니다. 넘는 수량은 위 가격으로 추가 구입합니다.</p>
               <label className="flex items-center gap-2 text-13 text-gray-700">

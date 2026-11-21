@@ -77,3 +77,8 @@ export function splitSupported<T extends { productId: string; quantity: number }
     return { ...item, supportedQty };
   });
 }
+
+// 학교 판매 품목 카드가 이 학생에게 보이는지. 학생 성별은 등록 폼 값("남"/"여"/"기타"), "기타"는 모두 본다.
+export function visibleTo(productGender: "MALE" | "FEMALE" | "UNISEX", studentGender: string) {
+  return productGender === "UNISEX" || studentGender === "기타" || productGender === (studentGender === "여" ? "FEMALE" : "MALE");
+}

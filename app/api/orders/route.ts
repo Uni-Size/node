@@ -3,7 +3,7 @@ import { z } from "zod";
 import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { SHIPPING_FEE } from "@/lib/presentation";
-import { splitSupported } from "@/lib/orders";
+import { splitSupported, visibleTo } from "@/lib/orders";
 
 const schema = z.object({
   idempotencyKey: z.string().uuid(), studentId: z.string().cuid(),
@@ -24,6 +24,8 @@ export async function POST(request:Request){
   const spById=new Map(schoolProducts.map(sp=>[sp.productId,sp]));
   const spBySku=new Map(schoolProducts.flatMap(sp=>sp.product.skus.map(sku=>[sku.id,sp] as const)));
   if(skuIds.some(id=>!spBySku.has(id)))return fail("판매할 수 없는 품목이 포함되어 있습니다.");
+  // 학생 성별에 안 보이는 품목은 받지 않는다(교체 수령은 원래 품목 기준으로 본다)
+  if(parsed.data.items.some(i=>!visibleTo((spById.get(i.exchangedFromProductId??"")??spBySku.get(i.skuId)!).gender,student.gender)))return fail("판매할 수 없는 품목이 포함되어 있습니다.");
   // 교체 수령은 학교에서 허용한 조합(지원 품목 → 같은 부위 품목)만 받는다
   for(const i of parsed.data.items){
     if(!i.exchangedFromProductId)continue;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { splitSupported, suggestedPurchaseQuantity } from "./orders";
+import { splitSupported, suggestedPurchaseQuantity, visibleTo } from "./orders";
 
 describe("발주 제안 수량", () => {
   it("가용재고와 미입고 발주를 한 번씩만 차감한다", () => {
@@ -17,4 +17,14 @@ describe("나라 지원 수량 나누기", () => {
   });
   it("같은 품목이 여러 줄이면 한도를 나눠 쓴다", () =>
     expect(splitSupported([{ productId: "jacket", quantity: 1 }, { productId: "jacket", quantity: 1 }], support).map((i) => i.supportedQty)).toEqual([1, 0]));
+});
+
+describe("성별별 품목 카드", () => {
+  it("공용은 모두, 남/여 품목은 해당 성별만, 기타 성별은 모두 본다", () => {
+    expect(visibleTo("UNISEX", "남")).toBe(true);
+    expect(visibleTo("FEMALE", "여")).toBe(true);
+    expect(visibleTo("FEMALE", "남")).toBe(false);
+    expect(visibleTo("MALE", "여")).toBe(false);
+    expect(visibleTo("MALE", "기타")).toBe(true);
+  });
 });

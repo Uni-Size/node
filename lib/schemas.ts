@@ -53,6 +53,7 @@ export const schoolProductSchema = z.object({
   productId: z.string().cuid("품목을 선택해주세요."),
   price: z.coerce.number({ message: "가격은 숫자로 입력해주세요." }).int().min(0, "가격은 0원 이상이어야 합니다.").max(10_000_000, "가격은 10,000,000원까지 입력할 수 있습니다."),
   isRequired: checkbox,
+  gender: z.nativeEnum(PatternGender, { message: "대상 성별을 선택해주세요." }),
   supportedQty: z.coerce.number({ message: "지원 수량은 숫자로 입력해주세요." }).int("지원 수량은 정수로 입력해주세요.").min(0, "지원 수량은 0 이상이어야 합니다.").max(10, "지원 수량은 10개까지 입력할 수 있습니다."),
 });
 
