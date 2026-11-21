@@ -22,6 +22,8 @@ export default async function AdminOrderPage({ params }: { params: Promise<{ id:
     include: { student: { include: { school: { select: { id: true, name: true } } } }, items: { include: { sku: { include: { product: { select: { name: true } } } } }, orderBy: { id: "asc" } }, receipts: true },
   });
   if (!order) notFound();
+  const fromIds = order.items.flatMap((i) => i.exchangedFromProductId ?? []);
+  const fromName = new Map((await prisma.product.findMany({ where: { id: { in: fromIds } }, select: { id: true, name: true } })).map((p) => [p.id, p.name]));
 
   // 작업(수선·명찰)은 준비 완료 전까지, 품목 준비는 재고 배정 후부터 바꿀 수 있다(각 API와 같은 기준).
   const workEditable = ["APPROVED", "ALLOCATED", "PREPARING"].includes(order.status);
@@ -45,9 +47,10 @@ export default async function AdminOrderPage({ params }: { params: Promise<{ id:
   };
 
   const columns: Column<Item>[] = [
-    { key: "item", header: "품목", render: (i) => <span className="whitespace-nowrap">{i.sku.product.name} <b>{i.sku.size}</b>{i.fulfillment === "DELIVERY" && <span className="ml-1.5"><Badge size="small" variant="info">택배</Badge></span>}</span> },
-    { key: "qty", header: "수량", align: "right", render: (i) => `${i.quantity}개` },
-    { key: "price", header: "금액", align: "right", render: (i) => `${(i.quantity * i.unitPrice).toLocaleString("ko-KR")}원` },
+    { key: "item", header: "품목", render: (i) => <span className="whitespace-nowrap">{i.sku.product.name} <b>{i.sku.size}</b>{i.fulfillment === "DELIVERY" && <span className="ml-1.5"><Badge size="small" variant="info">택배</Badge></span>}{i.exchangedFromProductId && <span className="ml-1.5"><Badge size="small" variant="warning">{fromName.get(i.exchangedFromProductId)} → 교체</Badge></span>}</span> },
+    { key: "supported", header: "지원", align: "right", render: (i) => (i.supportedQty > 0 ? `${i.supportedQty}개` : <span className="text-gray-400">-</span>) },
+    { key: "extra", header: "추가 구입", align: "right", render: (i) => (i.quantity > i.supportedQty ? `${i.quantity - i.supportedQty}개` : <span className="text-gray-400">-</span>) },
+    { key: "price", header: "결제 금액", align: "right", render: (i) => `${((i.quantity - i.supportedQty) * i.unitPrice).toLocaleString("ko-KR")}원` },
     { key: "allocation", header: "재고", render: (i) => <Badge size="small" variant={allocationVariant[i.allocation]}>{allocationLabel[i.allocation]}</Badge> },
     { key: "alteration", header: "수선", render: (i) => work(i, "alteration") },
     { key: "nameTag", header: "명찰", render: (i) => work(i, "nameTag") },

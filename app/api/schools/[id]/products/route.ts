@@ -1,15 +1,30 @@
-import { adminHandler, audit, readJson } from "@/lib/admin-api";
+import { ApiError, adminHandler, audit, readJson } from "@/lib/admin-api";
 import { prisma } from "@/lib/prisma";
 import { schoolProductSchema } from "@/lib/schemas";
 
-// 학교에 품목 연결 + 가격·필수 여부 지정. 이미 연결돼 있으면 가격·필수 여부만 바꾼다(추가·수정 겸용).
+// 학교에 품목 연결 + 가격·필수 여부·지원 수량·교체 수령 품목 지정. 이미 연결돼 있으면 그 값만 바꾼다(추가·수정 겸용).
 // 가격 변경은 이후 주문부터 적용된다. 기존 주문은 OrderItem.unitPrice에 주문 당시 가격이 남아 있다.
 export const POST = adminHandler<{ id: string }>({ P2003: "학교나 품목을 찾을 수 없습니다." }, async (request, { id: schoolId }, userId) => {
-  const { productId, price, isRequired } = schoolProductSchema.parse(await readJson(request));
-  await prisma.schoolProduct.upsert({
-    where: { schoolId_productId: { schoolId, productId } },
-    create: { schoolId, productId, price, isRequired },
-    update: { price, isRequired },
-  });
+  const body = await readJson(request);
+  const { productId, price, isRequired, supportedQty } = schoolProductSchema.parse(body);
+  // 교체 대상은 체크박스 이름 "exchange-<품목ID>"로 들어온다(같은 이름 여러 개는 폼 JSON 변환에서 하나만 남기 때문).
+  const exchangeTo = Object.keys(body ?? {}).filter((k) => k.startsWith("exchange-") && body[k]).map((k) => k.slice("exchange-".length));
+  if (exchangeTo.length > 0) {
+    const [self, targets] = await Promise.all([
+      prisma.product.findUnique({ where: { id: productId }, select: { pattern: { select: { part: true } } } }),
+      prisma.schoolProduct.findMany({ where: { schoolId, productId: { in: exchangeTo } }, select: { productId: true, product: { select: { pattern: { select: { part: true } } } } } }),
+    ]);
+    if (targets.length !== exchangeTo.length || targets.some((t) => t.productId === productId || t.product.pattern.part !== self?.pattern.part))
+      throw new ApiError(400, "교체 품목은 이 학교에서 판매하는 같은 착용 부위의 다른 품목만 고를 수 있습니다.");
+  }
+  await prisma.$transaction([
+    prisma.schoolProduct.upsert({
+      where: { schoolId_productId: { schoolId, productId } },
+      create: { schoolId, productId, price, isRequired, supportedQty },
+      update: { price, isRequired, supportedQty },
+    }),
+    prisma.schoolProductExchange.deleteMany({ where: { schoolId, fromProductId: productId } }),
+    prisma.schoolProductExchange.createMany({ data: exchangeTo.map((toProductId) => ({ schoolId, fromProductId: productId, toProductId })) }),
+  ]);
   await audit(userId, "SCHOOL_PRODUCT_SAVED", "School", schoolId);
 });

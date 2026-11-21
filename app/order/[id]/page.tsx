@@ -31,7 +31,10 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
   const isReady = order.status === "READY" || order.status === "PARTIALLY_RECEIVED" || order.status === "RECEIVED";
   const title = isReady ? "교복 수령이 가능해요" : isApproved ? "교복을 준비하고 있어요" : "주문 승인을 기다리고 있어요";
   const confirmedDate = order.approvedAt ?? order.createdAt;
+  const fromIds = order.items.flatMap((i) => i.exchangedFromProductId ?? []);
+  const fromName = new Map((await prisma.product.findMany({ where: { id: { in: fromIds } }, select: { id: true, name: true } })).map((p) => [p.id, p.name]));
   const totalQuantity = order.items.reduce((sum, item) => sum + item.quantity, 0);
+  const paidAmount = order.items.reduce((sum, item) => sum + (item.quantity - item.supportedQty) * item.unitPrice, 0); // 지원분은 학생 부담 없음
 
   const steps: { label: string; sub: string; state: StepState; Icon: typeof Check }[] = [
     { label: "주문 확정", sub: confirmedDate.toLocaleDateString("ko-KR", { month: "long", day: "numeric" }), state: isApproved ? "done" : "active", Icon: Check },
@@ -74,18 +77,19 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
               <span className="grid place-items-center w-11 h-11 rounded-lg bg-primary-050 text-primary-500"><Shirt className="w-5 h-5" /></span>
               <div className="flex-1">
                 <b className="text-14 font-semibold text-gray-900">{item.sku.product.name}</b>
-                <p className="mt-1 text-12 text-gray-500">사이즈 {item.sku.size} · {item.quantity}개{item.fulfillment === "DELIVERY" && " · 택배"}</p>
+                {item.exchangedFromProductId && <span className="ml-1.5 text-12 text-primary-600">{fromName.get(item.exchangedFromProductId)} 대신 교체</span>}
+                <p className="mt-1 text-12 text-gray-500">사이즈 {item.sku.size} · {item.supportedQty > 0 ? `지원 ${item.supportedQty}벌${item.quantity > item.supportedQty ? ` + 추가 구입 ${item.quantity - item.supportedQty}벌` : ""}` : `${item.quantity}개`}{item.fulfillment === "DELIVERY" && " · 택배"}</p>
               </div>
               <Badge size="small" variant={status === "준비 완료" ? "success" : "warning"}>{status}</Badge>
             </div>
           );
         })}
-        {order.shippingFee > 0 && (
-          <div className="pt-4 border-t border-gray-100 text-13 text-gray-600">
-            <p>택배비 {order.shippingFee.toLocaleString("ko-KR")}원</p>
-            <p className="mt-1 break-keep">배송지 {order.deliveryAddress}</p>
-          </div>
-        )}
+        <div className="pt-4 border-t border-gray-100 text-13 text-gray-600 space-y-1">
+          {paidAmount > 0 && <p>추가 구입 {paidAmount.toLocaleString("ko-KR")}원</p>}
+          {order.shippingFee > 0 && <p>택배비 {order.shippingFee.toLocaleString("ko-KR")}원</p>}
+          <p className="text-14 font-semibold text-gray-900">결제 금액 {(paidAmount + order.shippingFee).toLocaleString("ko-KR")}원</p>
+          {order.deliveryAddress && <p className="break-keep">배송지 {order.deliveryAddress}</p>}
+        </div>
       </section>
 
       <section className="mt-2.5 bg-white p-6">

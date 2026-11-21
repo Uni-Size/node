@@ -3,22 +3,47 @@ import { z } from "zod";
 import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { SHIPPING_FEE } from "@/lib/presentation";
+import { splitSupported } from "@/lib/orders";
 
-const schema = z.object({ idempotencyKey:z.string().uuid(), studentId:z.string().cuid(), items:z.array(z.object({ skuId:z.string().cuid(), quantity:z.number().int().min(1).max(10), fulfillment:z.enum(["PICKUP","DELIVERY"]) })).min(1), deliveryAddress:z.string().trim().max(200).optional() });
+const schema = z.object({
+  idempotencyKey: z.string().uuid(), studentId: z.string().cuid(),
+  items: z.array(z.object({ skuId: z.string().cuid(), quantity: z.number().int().min(1).max(20), fulfillment: z.enum(["PICKUP", "DELIVERY"]), exchangedFromProductId: z.string().cuid().optional() })).min(1),
+  deliveryAddress: z.string().trim().max(200).optional(),
+});
+const fail = (message: string, status = 400) => NextResponse.json({ message }, { status });
 
 export async function POST(request:Request){
-  const user=await getCurrentUser("customer"); if(!user)return NextResponse.json({message:"다시 학생 확인을 진행해주세요."},{status:401});
-  const parsed=schema.safeParse(await request.json().catch(()=>null)); if(!parsed.success)return NextResponse.json({message:"주문 품목을 확인해주세요."},{status:400});
+  const user=await getCurrentUser("customer"); if(!user)return fail("다시 학생 확인을 진행해주세요.",401);
+  const parsed=schema.safeParse(await request.json().catch(()=>null)); if(!parsed.success)return fail("주문 품목을 확인해주세요.");
   const hasDelivery=parsed.data.items.some(i=>i.fulfillment==="DELIVERY"); const deliveryAddress=hasDelivery?parsed.data.deliveryAddress:undefined;
-  if(hasDelivery&&(!deliveryAddress||deliveryAddress.length<5))return NextResponse.json({message:"택배 수령 품목이 있으면 받을 주소를 입력해주세요."},{status:400});
-  const student=await prisma.student.findUnique({where:{id:parsed.data.studentId}}); if(!student||student.userId!==user.id)return NextResponse.json({message:"학생 정보에 접근할 수 없습니다."},{status:403});
-  const skuIds=parsed.data.items.map(i=>i.skuId); const schoolProducts=await prisma.schoolProduct.findMany({where:{schoolId:student.schoolId,product:{skus:{some:{id:{in:skuIds}}}}},include:{product:{include:{skus:{where:{id:{in:skuIds}}}}}}});
-  const priceBySku=new Map(schoolProducts.flatMap(sp=>sp.product.skus.map(sku=>[sku.id,sp.price] as const))); if(priceBySku.size!==new Set(skuIds).size)return NextResponse.json({message:"판매할 수 없는 품목이 포함되어 있습니다."},{status:400});
+  if(hasDelivery&&(!deliveryAddress||deliveryAddress.length<5))return fail("택배 수령 품목이 있으면 받을 주소를 입력해주세요.");
+  const student=await prisma.student.findUnique({where:{id:parsed.data.studentId}}); if(!student||student.userId!==user.id)return fail("학생 정보에 접근할 수 없습니다.",403);
+
+  const skuIds=parsed.data.items.map(i=>i.skuId);
+  const schoolProducts=await prisma.schoolProduct.findMany({where:{schoolId:student.schoolId},include:{product:{select:{skus:{where:{id:{in:skuIds}},select:{id:true}}}},exchangesTo:{select:{toProductId:true}}}});
+  const spById=new Map(schoolProducts.map(sp=>[sp.productId,sp]));
+  const spBySku=new Map(schoolProducts.flatMap(sp=>sp.product.skus.map(sku=>[sku.id,sp] as const)));
+  if(skuIds.some(id=>!spBySku.has(id)))return fail("판매할 수 없는 품목이 포함되어 있습니다.");
+  // 교체 수령은 학교에서 허용한 조합(지원 품목 → 같은 부위 품목)만 받는다
+  for(const i of parsed.data.items){
+    if(!i.exchangedFromProductId)continue;
+    const from=spById.get(i.exchangedFromProductId);
+    if(!from||!from.exchangesTo.some(e=>e.toProductId===spBySku.get(i.skuId)!.productId))return fail("바꿔 받을 수 없는 품목입니다.");
+  }
+  // 지원 수량은 원래 지원 품목 기준으로 나눈다(교체했으면 교체 전 품목의 지원 수량을 쓴다)
+  const split=splitSupported(parsed.data.items.map(i=>({...i,productId:i.exchangedFromProductId??spBySku.get(i.skuId)!.productId})),new Map(schoolProducts.map(sp=>[sp.productId,sp.supportedQty])));
+  // 같은 사이즈·같은 수령 방법이 두 줄이면(예: 치마→바지 교체 + 바지 추가 구입) 한 줄로 합친다(OrderItem 유니크 키)
+  const merged=new Map<string,{skuId:string;fulfillment:"PICKUP"|"DELIVERY";quantity:number;supportedQty:number;exchangedFromProductId:string|null;unitPrice:number}>();
+  for(const i of split){
+    const key=`${i.skuId}|${i.fulfillment}`; const m=merged.get(key);
+    if(m){m.quantity+=i.quantity;m.supportedQty+=i.supportedQty;m.exchangedFromProductId??=i.exchangedFromProductId??null;}
+    else merged.set(key,{skuId:i.skuId,fulfillment:i.fulfillment,quantity:i.quantity,supportedQty:i.supportedQty,exchangedFromProductId:i.exchangedFromProductId??null,unitPrice:spBySku.get(i.skuId)!.price});
+  }
   const orderNumber=`UN-${new Date().toISOString().slice(0,10).replaceAll("-","")}-${crypto.randomUUID().slice(0,6).toUpperCase()}`;
   const {idempotencyKey}=parsed.data;
   // 같은 키로 재시도하면(응답 유실 등) 새로 만들지 않고 기존 주문을 돌려준다
-  const existing=await prisma.order.findUnique({where:{idempotencyKey}}); if(existing){if(existing.studentId!==student.id)return NextResponse.json({message:"학생 정보에 접근할 수 없습니다."},{status:403});return NextResponse.json({id:existing.id,orderNumber:existing.orderNumber},{status:200});}
-  let order; try{order=await prisma.$transaction(async tx=>{const created=await tx.order.create({data:{orderNumber,idempotencyKey,studentId:student.id,status:"PENDING_APPROVAL",deliveryAddress:deliveryAddress??null,shippingFee:hasDelivery?SHIPPING_FEE:0,items:{create:parsed.data.items.map(i=>({...i,unitPrice:priceBySku.get(i.skuId)!}))}}});await tx.auditLog.create({data:{userId:user.id,action:"ORDER_SUBMITTED",entityType:"Order",entityId:created.id}});return created;});}
+  const existing=await prisma.order.findUnique({where:{idempotencyKey}}); if(existing){if(existing.studentId!==student.id)return fail("학생 정보에 접근할 수 없습니다.",403);return NextResponse.json({id:existing.id,orderNumber:existing.orderNumber},{status:200});}
+  let order; try{order=await prisma.$transaction(async tx=>{const created=await tx.order.create({data:{orderNumber,idempotencyKey,studentId:student.id,status:"PENDING_APPROVAL",deliveryAddress:deliveryAddress??null,shippingFee:hasDelivery?SHIPPING_FEE:0,items:{create:[...merged.values()]}}});await tx.auditLog.create({data:{userId:user.id,action:"ORDER_SUBMITTED",entityType:"Order",entityId:created.id}});return created;});}
   catch(e){const dup=(e as {code?:string}).code==="P2002"&&await prisma.order.findUnique({where:{idempotencyKey}}); if(!dup||dup.studentId!==student.id)throw e; order=dup;} // 동시 재시도 경합
   return NextResponse.json({id:order.id,orderNumber:order.orderNumber},{status:201});
 }

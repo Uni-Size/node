@@ -149,14 +149,28 @@ model Product {
 }
 
 model SchoolProduct {
-  schoolId   String
-  productId  String
-  price      Int
-  isRequired Boolean @default(false)
-  school     School  @relation(fields: [schoolId], references: [id])
-  product    Product @relation(fields: [productId], references: [id])
+  schoolId      String
+  productId     String
+  price         Int
+  isRequired    Boolean                 @default(false)
+  supportedQty  Int                     @default(0) // 나라에서 지원하는 수량(무료). 넘는 수량은 학생이 price로 추가 구입
+  school        School                  @relation(fields: [schoolId], references: [id])
+  product       Product                 @relation(fields: [productId], references: [id])
+  exchangesTo   SchoolProductExchange[] @relation("exchangeFrom")
+  exchangesFrom SchoolProductExchange[] @relation("exchangeTo")
 
   @@id([schoolId, productId])
+}
+
+// 교체 수령: 지원 품목(from)을 같은 착용 부위의 다른 품목(to)으로 바꿔 받을 수 있다(예: 치마 → 바지). 학교마다 관리자가 지정.
+model SchoolProductExchange {
+  schoolId      String
+  fromProductId String
+  toProductId   String
+  from          SchoolProduct @relation("exchangeFrom", fields: [schoolId, fromProductId], references: [schoolId, productId], onDelete: Cascade)
+  to            SchoolProduct @relation("exchangeTo", fields: [schoolId, toProductId], references: [schoolId, productId], onDelete: Cascade)
+
+  @@id([schoolId, fromProductId, toProductId])
 }
 
 model Sku {
@@ -181,40 +195,42 @@ model Inventory {
 }
 
 model Order {
-  id             String       @id @default(cuid())
-  orderNumber    String       @unique
-  idempotencyKey String?      @unique // 클라이언트 재시도 시 중복 주문 방지
-  studentId      String
-  status         OrderStatus  @default(DRAFT)
+  id              String       @id @default(cuid())
+  orderNumber     String       @unique
+  idempotencyKey  String?      @unique // 클라이언트 재시도 시 중복 주문 방지
+  studentId       String
+  status          OrderStatus  @default(DRAFT)
   deliveryAddress String? // 택배 품목이 있을 때만 필수
-  shippingFee    Int          @default(0) // 택배 품목이 있으면 주문당 한 번(주문 당시 금액 저장)
-  approvedAt     DateTime?
-  readyAt        DateTime?
-  receivedAt     DateTime?
-  createdAt      DateTime     @default(now())
-  updatedAt      DateTime     @updatedAt
-  student        Student      @relation(fields: [studentId], references: [id])
-  items          OrderItem[]
-  payments       Payment[]
-  receipts       Receipt[]
-  messages       MessageLog[]
+  shippingFee     Int          @default(0) // 택배 품목이 있으면 주문당 한 번(주문 당시 금액 저장)
+  approvedAt      DateTime?
+  readyAt         DateTime?
+  receivedAt      DateTime?
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+  student         Student      @relation(fields: [studentId], references: [id])
+  items           OrderItem[]
+  payments        Payment[]
+  receipts        Receipt[]
+  messages        MessageLog[]
 }
 
 model OrderItem {
-  id             String            @id @default(cuid())
-  orderId        String
-  skuId          String
-  quantity       Int
-  unitPrice      Int
-  fulfillment    FulfillmentMethod @default(PICKUP)
-  allocation     AllocationStatus  @default(UNALLOCATED)
-  alteration     WorkStatus        @default(NOT_REQUIRED)
-  alterationNote String? // 수선 내용 (예: 바지 기장 2cm 줄임)
-  nameTag        WorkStatus        @default(NOT_REQUIRED)
-  preparedQty    Int               @default(0)
-  receivedQty    Int               @default(0)
-  order          Order             @relation(fields: [orderId], references: [id])
-  sku            Sku               @relation(fields: [skuId], references: [id])
+  id                     String            @id @default(cuid())
+  orderId                String
+  skuId                  String
+  quantity               Int // 지원 + 추가 구입 합계
+  exchangedFromProductId String? // 교체 수령이면 원래 지원 품목(예: 치마). 이 품목의 지원 수량을 대신 쓴다
+  supportedQty           Int               @default(0) // quantity 중 나라 지원분. 학생 결제 금액 = (quantity - supportedQty) * unitPrice
+  unitPrice              Int
+  fulfillment            FulfillmentMethod @default(PICKUP)
+  allocation             AllocationStatus  @default(UNALLOCATED)
+  alteration             WorkStatus        @default(NOT_REQUIRED)
+  alterationNote         String? // 수선 내용 (예: 바지 기장 2cm 줄임)
+  nameTag                WorkStatus        @default(NOT_REQUIRED)
+  preparedQty            Int               @default(0)
+  receivedQty            Int               @default(0)
+  order                  Order             @relation(fields: [orderId], references: [id])
+  sku                    Sku               @relation(fields: [skuId], references: [id])
 
   @@unique([orderId, skuId, fulfillment])
 }

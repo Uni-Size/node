@@ -1,15 +1,210 @@
 "use client";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { ArrowLeftRight, Check, Gift, Minus, Plus } from "lucide-react";
 import { postJson } from "@/lib/api";
 import { ErrorMessage } from "@/components/ui/ErrorMessage";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { SHIPPING_FEE } from "@/lib/presentation";
 
-type Product={id:string;name:string;price:number;required:boolean;skus:{id:string;size:string}[]};
-export function OrderCreateForm({studentId,products}:{studentId:string;products:Product[]}){
-  const router=useRouter(); const [error,setError]=useState(""); const [loading,setLoading]=useState(false); const [idempotencyKey]=useState(()=>crypto.randomUUID()); const [delivery,setDelivery]=useState(false);
-  async function submit(e:React.FormEvent<HTMLFormElement>){e.preventDefault();setError("");setLoading(true);const f=new FormData(e.currentTarget);const items=products.flatMap(p=>{const skuId=f.get(`sku-${p.id}`)?.toString();if(!skuId)return[];return[{skuId,quantity:Number(f.get(`qty-${p.id}`)||1),fulfillment:f.get(`fulfillment-${p.id}`)==="DELIVERY"?"DELIVERY":"PICKUP"}]});let j:{id:string};try{j=await postJson("/api/orders",{idempotencyKey,studentId,items,deliveryAddress:f.get("deliveryAddress")?.toString()});}catch(err){setLoading(false);return setError((err as Error).message);}router.replace(`/order/${j.id}`);}
-  return <form onSubmit={submit} onChange={e=>setDelivery([...e.currentTarget.querySelectorAll<HTMLSelectElement>("select[name^=fulfillment-]")].some(s=>s.value==="DELIVERY"))} className="mt-6 flex flex-col gap-4">{products.map(p=><article key={p.id} className="border border-gray-100 rounded-lg p-4"><div className="flex justify-between"><div><b className="text-15">{p.name}</b>{p.required&&<span className="ml-2 text-11 text-primary-500">필수</span>}</div><span className="text-14">{p.price.toLocaleString("ko-KR")}원</span></div><div className="grid grid-cols-3 gap-2 mt-3"><select name={`sku-${p.id}`} required={p.required} className="col-span-1 h-10 px-2 border border-gray-200 rounded-lg"><option value="">선택 안 함</option>{p.skus.map(s=><option key={s.id} value={s.id}>{s.size}</option>)}</select><input name={`qty-${p.id}`} type="number" min={1} max={10} defaultValue={1} className="h-10 px-2 border border-gray-200 rounded-lg"/><select name={`fulfillment-${p.id}`} className="h-10 px-2 border border-gray-200 rounded-lg"><option value="PICKUP">매장 수령</option><option value="DELIVERY">택배</option></select></div></article>)}{products.length===0&&<p className="text-14 text-gray-500">학교에 등록된 판매 상품이 없습니다. 매장에 문의해주세요.</p>}{delivery&&<div className="flex flex-col gap-2"><Input name="deliveryAddress" label="택배 받을 주소" placeholder="도로명 주소와 동·호수까지 입력해주세요" required minLength={5} maxLength={200} fullWidth/><p className="text-13 text-gray-500">택배비 {SHIPPING_FEE.toLocaleString("ko-KR")}원이 추가됩니다. (택배 품목이 여러 개여도 한 번만)</p></div>}{error&&<ErrorMessage>{error}</ErrorMessage>}<Button type="submit" size="large" disabled={loading||products.length===0}>{loading?"주문 저장 중...":"주문 확정 요청"}</Button></form>;
+type Product = { id: string; name: string; price: number; required: boolean; supported: number; exchangeTo: string[]; skus: { id: string; size: string }[] };
+type Fulfillment = "PICKUP" | "DELIVERY";
+// 카드(품목)마다: 실제로 받을 품목(교체 시 다른 품목), 사이즈, 추가 구입 수량, 수령 방법
+type Row = { receive: string; skuId: string; extra: number; fulfillment: Fulfillment };
+
+const won = (n: number) => `${n.toLocaleString("ko-KR")}원`;
+const MAX_EXTRA = 10;
+// 받침에 맞는 '로/으로' (ㄹ 받침은 '로'): 바지로, 생활복으로, 교복바지로
+const ro = (word: string) => { const c = word.charCodeAt(word.length - 1) - 0xac00; const j = c >= 0 && c <= 11171 ? c % 28 : 0; return `${word}${j === 0 || j === 8 ? "로" : "으로"}`; };
+
+// 두 개 중 하나 고르는 버튼 묶음. 고른 쪽이 눈에 띄게 보여서 "다른 선택지가 있다"는 걸 바로 알 수 있다.
+function Choice<T extends string>({ value, options, onChange, label }: { value: T; options: { value: T; label: React.ReactNode }[]; onChange: (v: T) => void; label: string }) {
+  return (
+    <div role="radiogroup" aria-label={label} className="grid grid-cols-2 gap-2">
+      {options.map((o) => {
+        const on = o.value === value;
+        return (
+          <button
+            key={o.value}
+            type="button"
+            role="radio"
+            aria-checked={on}
+            onClick={() => onChange(o.value)}
+            className={`flex items-center justify-center gap-1.5 min-h-11 px-3 rounded-lg border text-14 transition-colors ${on ? "border-primary-500 bg-primary-050 text-primary-700 font-semibold" : "border-gray-200 bg-white text-gray-600"}`}
+          >
+            {on && <Check className="w-4 h-4 shrink-0" />}
+            {o.label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+function Stepper({ value, min, onChange, label }: { value: number; min: number; onChange: (v: number) => void; label: string }) {
+  const btn = "grid place-items-center w-9 h-9 rounded-lg border border-gray-200 bg-white text-gray-700 disabled:opacity-40";
+  return (
+    <div className="flex items-center gap-2" aria-label={label}>
+      <button type="button" className={btn} onClick={() => onChange(value - 1)} disabled={value <= min} aria-label={`${label} 줄이기`}><Minus className="w-4 h-4" /></button>
+      <span className="w-6 text-center text-15 font-semibold tabular-nums" aria-live="polite">{value}</span>
+      <button type="button" className={btn} onClick={() => onChange(value + 1)} disabled={value >= MAX_EXTRA} aria-label={`${label} 늘리기`}><Plus className="w-4 h-4" /></button>
+    </div>
+  );
+}
+
+export function OrderCreateForm({ studentId, products }: { studentId: string; products: Product[] }) {
+  const router = useRouter();
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [idempotencyKey] = useState(() => crypto.randomUUID());
+  const [address, setAddress] = useState("");
+  // 지원 품목은 추가 구입 0부터, 지원 없는 품목은 고르면 1벌부터
+  const [rows, setRows] = useState<Record<string, Row>>(() =>
+    Object.fromEntries(products.map((p) => [p.id, { receive: p.id, skuId: "", extra: p.supported > 0 ? 0 : 1, fulfillment: "PICKUP" as Fulfillment }])),
+  );
+  const byId = new Map(products.map((p) => [p.id, p]));
+  const update = (id: string, patch: Partial<Row>) => setRows((r) => ({ ...r, [id]: { ...r[id], ...patch } }));
+
+  // 사이즈를 고른 카드만 주문에 들어간다
+  const picked = products.filter((p) => rows[p.id].skuId);
+  const extraTotal = picked.reduce((sum, p) => sum + rows[p.id].extra * (byId.get(rows[p.id].receive) ?? p).price, 0);
+  const delivery = picked.some((p) => rows[p.id].fulfillment === "DELIVERY");
+  const shipping = delivery ? SHIPPING_FEE : 0;
+
+  async function submit(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    setError("");
+    setLoading(true);
+    const items = picked.map((p) => {
+      const r = rows[p.id];
+      return {
+        skuId: r.skuId,
+        quantity: p.supported + r.extra,
+        fulfillment: r.fulfillment,
+        ...(r.receive !== p.id && { exchangedFromProductId: p.id }),
+      };
+    });
+    let j: { id: string };
+    try {
+      j = await postJson("/api/orders", { idempotencyKey, studentId, items, deliveryAddress: delivery ? address : undefined });
+    } catch (err) {
+      setLoading(false);
+      return setError((err as Error).message);
+    }
+    router.replace(`/order/${j.id}`);
+  }
+
+  return (
+    <form onSubmit={submit} className="mt-6 flex flex-col gap-4">
+      {products.map((p) => {
+        const row = rows[p.id];
+        // 교체하면 사이즈·추가 구입 가격은 바꾼 품목 기준, 지원 수량은 원래 품목(p) 기준
+        const r = byId.get(row.receive) ?? p;
+        const supported = p.supported > 0;
+        const canExchange = supported && p.exchangeTo.some((id) => byId.has(id));
+        const qty = p.supported + row.extra;
+        return (
+          <article key={p.id} className="flex flex-col gap-4 border border-gray-100 rounded-xl p-4">
+            <div>
+              <div className="flex items-center justify-between gap-2">
+                <b className="text-16 text-gray-900">{p.name}</b>
+                {p.required && <span className="text-11 font-semibold text-primary-500">필수</span>}
+              </div>
+              {supported ? (
+                <p className="flex items-center gap-1.5 mt-1.5 text-13 font-semibold text-primary-600"><Gift className="w-4 h-4" /> 나라 지원 {p.supported}벌 무료</p>
+              ) : (
+                <p className="mt-1 text-13 text-gray-500">{won(p.price)} / 벌</p>
+              )}
+            </div>
+
+            {canExchange && (
+              <div className="flex flex-col gap-2">
+                <span className="text-13 font-semibold text-gray-700">받을 품목</span>
+                <Choice
+                  label={`${p.name} 받을 품목`}
+                  value={row.receive}
+                  onChange={(v) => update(p.id, { receive: v, skuId: "" })}
+                  options={[
+                    { value: p.id, label: p.name },
+                    ...p.exchangeTo.filter((id) => byId.has(id)).map((id) => ({ value: id, label: <><ArrowLeftRight className="w-3.5 h-3.5 shrink-0" />{ro(byId.get(id)!.name)} 변경</> })),
+                  ]}
+                />
+                <p className="text-12 text-gray-500">
+                  {row.receive === p.id ? `원하면 ${ro(p.exchangeTo.map((id) => byId.get(id)?.name).filter(Boolean).join(", "))} 바꿔 받을 수 있어요. 지원은 그대로 적용돼요.` : `${p.name} 대신 ${ro(r.name)} 받아요. 지원 ${p.supported}벌은 그대로 무료예요.`}
+                </p>
+              </div>
+            )}
+
+            <label className="flex flex-col gap-2">
+              <span className="text-13 font-semibold text-gray-700">사이즈{canExchange && row.receive !== p.id && <span className="font-normal text-gray-500"> ({r.name})</span>}</span>
+              <select
+                value={row.skuId}
+                onChange={(e) => update(p.id, { skuId: e.target.value })}
+                required={p.required}
+                className="h-11 px-3 border border-gray-200 rounded-lg bg-white text-15"
+              >
+                <option value="">{p.required ? "사이즈를 선택해주세요" : "받지 않음"}</option>
+                {r.skus.map((s) => <option key={s.id} value={s.id}>{s.size}</option>)}
+              </select>
+            </label>
+
+            {row.skuId && (
+              <>
+                {supported ? (
+                  <div className="flex items-center justify-between gap-3 p-3 rounded-lg bg-gray-050">
+                    <div>
+                      <p className="text-13 font-semibold text-gray-700">추가 구입 <span className="font-normal text-gray-500">(선택)</span></p>
+                      <p className="mt-0.5 text-12 text-gray-500">더 필요하면 늘려주세요 · {won(r.price)}/벌</p>
+                    </div>
+                    <Stepper label={`${r.name} 추가 구입`} value={row.extra} min={0} onChange={(v) => update(p.id, { extra: v })} />
+                  </div>
+                ) : (
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="text-13 font-semibold text-gray-700">수량</span>
+                    <Stepper label={`${r.name} 수량`} value={row.extra} min={1} onChange={(v) => update(p.id, { extra: v })} />
+                  </div>
+                )}
+
+                <div className="flex flex-col gap-2">
+                  <span className="text-13 font-semibold text-gray-700">수령 방법</span>
+                  <Choice<Fulfillment>
+                    label={`${p.name} 수령 방법`}
+                    value={row.fulfillment}
+                    onChange={(v) => update(p.id, { fulfillment: v })}
+                    options={[{ value: "PICKUP", label: "매장 수령" }, { value: "DELIVERY", label: "택배" }]}
+                  />
+                </div>
+
+                <p className="flex justify-between pt-3 border-t border-gray-100 text-13 text-gray-600">
+                  <span>{supported ? `지원 ${p.supported}벌${row.extra > 0 ? ` + 추가 ${row.extra}벌` : ""}` : `${qty}벌`}</span>
+                  <b className="text-gray-900">{won(row.extra * r.price)}</b>
+                </p>
+              </>
+            )}
+          </article>
+        );
+      })}
+      {products.length === 0 && <p className="text-14 text-gray-500">학교에 등록된 판매 상품이 없습니다. 매장에 문의해주세요.</p>}
+
+      {delivery && (
+        <div className="flex flex-col gap-2">
+          <Input name="deliveryAddress" label="택배 받을 주소" placeholder="도로명 주소와 동·호수까지 입력해주세요" value={address} onChange={(e) => setAddress(e.target.value)} required minLength={5} maxLength={200} fullWidth />
+          <p className="text-12 text-gray-500">택배 품목이 여러 개여도 택배비는 한 번만 붙어요.</p>
+        </div>
+      )}
+
+      {picked.length > 0 && (
+        <section className="flex flex-col gap-1.5 p-4 rounded-xl bg-gray-050 text-14 text-gray-600">
+          <p className="flex justify-between"><span>추가 구입</span><span>{won(extraTotal)}</span></p>
+          {delivery && <p className="flex justify-between"><span>택배비</span><span>{won(shipping)}</span></p>}
+          <p className="flex justify-between pt-2 mt-1 border-t border-gray-200 text-16 font-bold text-gray-900"><span>결제 예정 금액</span><span>{won(extraTotal + shipping)}</span></p>
+          <p className="text-12 text-gray-500">나라 지원분은 결제 금액에 포함되지 않아요.</p>
+        </section>
+      )}
+
+      {error && <ErrorMessage>{error}</ErrorMessage>}
+      <Button type="submit" size="large" disabled={loading || products.length === 0}>{loading ? "주문 저장 중..." : "주문 확정 요청"}</Button>
+    </form>
+  );
 }

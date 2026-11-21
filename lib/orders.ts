@@ -67,3 +67,13 @@ export async function allocateBackorders(tx: Prisma.TransactionClient, skuIds: s
 export function suggestedPurchaseQuantity(demand: number, available: number, inbound: number) {
   return Math.max(0, demand - available - inbound);
 }
+
+// 주문 품목마다 나라 지원 수량을 나눈다. 지원 한도는 품목(product) 단위라, 같은 품목이 여러 줄이어도 합쳐서 한도까지만 지원한다.
+export function splitSupported<T extends { productId: string; quantity: number }>(items: T[], supportByProduct: Map<string, number>) {
+  const left = new Map(supportByProduct);
+  return items.map((item) => {
+    const supportedQty = Math.min(item.quantity, left.get(item.productId) ?? 0);
+    left.set(item.productId, (left.get(item.productId) ?? 0) - supportedQty);
+    return { ...item, supportedQty };
+  });
+}

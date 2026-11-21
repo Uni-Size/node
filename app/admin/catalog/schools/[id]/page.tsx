@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
-import { selectClass } from "@/lib/presentation";
+import { partLabel, selectClass } from "@/lib/presentation";
 import { buttonClass } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
 import { Input } from "@/components/ui/Input";
@@ -15,7 +15,7 @@ export default async function SchoolDetailPage({ params, searchParams }: { param
   const [school, allProducts] = await Promise.all([
     prisma.school.findUnique({
       where: { id },
-      include: { products: { include: { product: { include: { _count: { select: { skus: true } } } } }, orderBy: { product: { name: "asc" } } } },
+      include: { products: { include: { product: { include: { _count: { select: { skus: true } }, pattern: { select: { part: true } } } }, exchangesTo: { select: { toProductId: true } } }, orderBy: { product: { name: "asc" } } } },
     }),
     prisma.product.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true, category: true } }),
   ]);
@@ -25,12 +25,18 @@ export default async function SchoolDetailPage({ params, searchParams }: { param
   const editing = school.products.find((sp) => sp.productId === edit);
   const linked = new Set(school.products.map((sp) => sp.productId));
   const addable = allProducts.filter((p) => !linked.has(p.id));
+  const nameOf = new Map(school.products.map((sp) => [sp.productId, sp.product.name]));
+  // 교체 후보: 이 학교에서 파는 같은 착용 부위(상의/하의)의 다른 품목
+  const exchangeCandidates = editing ? school.products.filter((sp) => sp.productId !== editing.productId && sp.product.pattern.part === editing.product.pattern.part) : [];
+  const exchangeChecked = new Set(editing?.exchangesTo.map((e) => e.toProductId));
 
   const columns: Column<(typeof school.products)[number]>[] = [
     { key: "name", header: "품목", render: (sp) => <Link href={`/admin/catalog/products/${sp.productId}`} className="font-semibold text-primary-600 hover:underline">{sp.product.name}</Link> },
     { key: "category", header: "분류", render: (sp) => `${sp.product.category} · ${sp.product.itemType}` },
     { key: "skus", header: "사이즈", align: "right", render: (sp) => `${sp.product._count.skus}개` },
     { key: "price", header: "가격", align: "right", render: (sp) => `${sp.price.toLocaleString("ko-KR")}원` },
+    { key: "supported", header: "지원", align: "right", render: (sp) => (sp.supportedQty > 0 ? `${sp.supportedQty}개` : <span className="text-gray-400">-</span>) },
+    { key: "exchange", header: "교체 수령", render: (sp) => (sp.exchangesTo.length > 0 ? sp.exchangesTo.map((e) => nameOf.get(e.toProductId)).join(", ") : <span className="text-gray-400">-</span>) },
     { key: "required", header: "필수", render: (sp) => (sp.isRequired ? <Badge size="small" variant="info">필수</Badge> : <span className="text-gray-400">선택</span>) },
     {
       key: "action", header: "관리", render: (sp) => (
@@ -75,9 +81,26 @@ export default async function SchoolDetailPage({ params, searchParams }: { param
                 </label>
               )}
               <Input name="price" label="가격(원)" type="number" min={0} step={100} size="sm" defaultValue={editing?.price} required fullWidth />
+              <Input name="supportedQty" label="나라 지원 수량" type="number" min={0} max={10} size="sm" defaultValue={editing?.supportedQty ?? 0} required fullWidth />
+              <p className="-mt-2 text-12 text-gray-500">학생 1명당 무료로 지원되는 수량입니다. 넘는 수량은 위 가격으로 추가 구입합니다.</p>
               <label className="flex items-center gap-2 text-13 text-gray-700">
                 <input type="checkbox" name="isRequired" defaultChecked={editing?.isRequired} className="w-4 h-4" /> 필수 품목 (주문 시 반드시 선택)
               </label>
+              {editing && (
+                <fieldset className="flex flex-col gap-2 text-13 text-gray-700">
+                  <legend className="mb-1 text-15">교체 수령 ({partLabel[editing.product.pattern.part]})</legend>
+                  {exchangeCandidates.length === 0 ? (
+                    <p className="text-12 text-gray-500">이 학교에 같은 착용 부위의 다른 품목이 없습니다. 먼저 판매 품목으로 추가해주세요.</p>
+                  ) : (
+                    exchangeCandidates.map((sp) => (
+                      <label key={sp.productId} className="flex items-center gap-2">
+                        <input type="checkbox" name={`exchange-${sp.productId}`} defaultChecked={exchangeChecked.has(sp.productId)} className="w-4 h-4" /> {sp.product.name}(으)로 바꿔 받기 가능
+                      </label>
+                    ))
+                  )}
+                  <p className="text-12 text-gray-500">예: 치마 대신 바지. 학생이 바꿔 받으면 이 품목의 지원 수량이 바꾼 품목에 적용됩니다.</p>
+                </fieldset>
+              )}
             </ApiForm>
           ) : (
             <p className="p-5 bg-white border border-gray-200 rounded-xl text-13 text-gray-500">
