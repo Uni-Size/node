@@ -68,7 +68,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
   ];
 
   const columns: Column<(typeof recentOrders)[number]>[] = [
-    { key: "orderNumber", header: "주문번호", render: (o) => <Link href={`/order/${o.id}`} className="font-semibold text-primary-600 hover:underline">{o.orderNumber}</Link> },
+    { key: "orderNumber", header: "주문번호", render: (o) => <Link href={`/admin/orders/${o.id}`} className="font-semibold text-primary-600 hover:underline">{o.orderNumber}</Link> },
     { key: "student", header: "학생", render: (o) => o.student.name },
     { key: "school", header: "학교", render: (o) => o.student.school.name },
     { key: "qty", header: "수량", align: "right", render: (o) => `${o.items.reduce((sum, item) => sum + item.quantity, 0)}개` },

@@ -36,3 +36,5 @@ export const partLabel: Record<GarmentPart, string> = { TOP: "상의", BOTTOM: "
 export const patternLabel = (p: { name: string; gender: PatternGender; season: Season; part: GarmentPart }) => `${p.name} · ${partLabel[p.part]} · ${genderLabel[p.gender]} · ${seasonLabel[p.season]}`;
 export const workStatusLabel: Record<WorkStatus, string> = { NOT_REQUIRED: "없음", PENDING: "대기", IN_PROGRESS: "작업 중", DONE: "완료" };
 export const workVariant: Record<WorkStatus, BadgeProps["variant"]> = { NOT_REQUIRED: "default", PENDING: "warning", IN_PROGRESS: "info", DONE: "success" };
+export const allocationLabel: Record<AllocationStatus, string> = { UNALLOCATED: "미배정", ALLOCATED: "배정", BACKORDERED: "발주 대기", RELEASED: "해제" };
+export const allocationVariant: Record<AllocationStatus, BadgeProps["variant"]> = { UNALLOCATED: "default", ALLOCATED: "success", BACKORDERED: "warning", RELEASED: "default" };

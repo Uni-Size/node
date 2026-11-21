@@ -33,7 +33,7 @@ export default async function WorkPage({ searchParams }: { searchParams: Promise
   const columns: Column<(typeof items)[number]>[] = [
     { key: "order", header: "주문", render: (i) => (
       <div className="whitespace-nowrap">
-        <Link href={`/order/${i.orderId}`} className="font-semibold text-primary-600 hover:underline">{i.order.orderNumber}</Link>
+        <Link href={`/admin/orders/${i.orderId}`} className="font-semibold text-primary-600 hover:underline">{i.order.orderNumber}</Link>
         <div className="mt-1"><Badge size="small" variant={statusVariant(i.order.status)}>{orderStatusLabel[i.order.status]}</Badge></div>
       </div>
     ) },

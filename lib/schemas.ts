@@ -79,3 +79,5 @@ export function quantityFields(body: unknown) {
   return lines;
 }
 
+// 품목별 준비 완료(true) / 준비 취소(false)
+export const prepareSchema = z.object({ prepared: z.boolean({ message: "준비 여부를 확인해주세요." }) });

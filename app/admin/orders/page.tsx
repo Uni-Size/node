@@ -47,13 +47,16 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
   };
 
   const columns: Column<(typeof orders)[number]>[] = [
-    { key: "orderNumber", header: "주문번호", render: (o) => <Link href={`/order/${o.id}`} className="font-semibold text-primary-600 hover:underline">{o.orderNumber}</Link> },
+    { key: "orderNumber", header: "주문번호", render: (o) => <Link href={`/admin/orders/${o.id}`} className="font-semibold text-primary-600 hover:underline">{o.orderNumber}</Link> },
     { key: "student", header: "학생", render: (o) => o.student.name },
     ...(school ? [] : [{ key: "school", header: "학교", render: (o: (typeof orders)[number]) => o.student.school.name }]),
     { key: "qty", header: "품목", align: "right", render: (o) => `${o.items.reduce((sum, item) => sum + item.quantity, 0)}개` },
     { key: "amount", header: "금액", align: "right", render: (o) => `${o.items.reduce((sum, item) => sum + item.quantity * item.unitPrice, 0).toLocaleString("ko-KR")}원` },
     { key: "status", header: "상태", render: (o) => <Badge size="small" variant={statusVariant(o.status)}>{orderStatusLabel[o.status]}</Badge> },
-    { key: "action", header: "처리", render: (o) => <OrderActions id={o.id} status={o.status} /> },
+    { key: "action", header: "처리", render: (o) => o.status === "PREPARING"
+      // 준비는 품목별로 한다: 진행도를 보여주고 상세 화면으로
+      ? <Link href={`/admin/orders/${o.id}`} className="text-12 font-semibold text-primary-600 hover:underline whitespace-nowrap">품목 준비 {o.items.filter((i) => i.preparedQty >= i.quantity).length}/{o.items.length}</Link>
+      : <OrderActions id={o.id} status={o.status} /> },
   ];
 
   return (

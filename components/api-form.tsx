@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { postJson } from "@/lib/api";
@@ -76,3 +76,34 @@ export function DeleteButton({ url, confirmText, redirectTo, label = "삭제" }:
 }
 
 
+// 버튼 하나로 API 한 번 호출 후 화면 새로고침(품목 준비 완료 등). 새 데이터가 올 때까지 "처리 중" 유지.
+export function ApiButton({ url, body, label, variant = "primary" }: { url: string; body?: unknown; label: string; variant?: "primary" | "muted" }) {
+  const router = useRouter();
+  const [error, setError] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [refreshing, startTransition] = useTransition();
+  const busy = saving || refreshing;
+
+  async function run() {
+    setSaving(true);
+    setError("");
+    try {
+      await postJson(url, body);
+      startTransition(() => router.refresh());
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <div className="flex flex-col items-start">
+      <button type="button" onClick={run} disabled={busy}
+        className={variant === "primary" ? "px-2.5 py-1.5 rounded-md bg-primary-900 text-white text-12 whitespace-nowrap disabled:opacity-50" : "text-12 text-gray-500 hover:underline disabled:opacity-50"}>
+        {busy ? "처리 중" : label}
+      </button>
+      {error && <ErrorMessage compact>{error}</ErrorMessage>}
+    </div>
+  );
+}

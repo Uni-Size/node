@@ -16,5 +16,7 @@ export const PATCH = adminHandler<{ id: string }>({ P2025: "주문 품목을 찾
       ? { alteration: status, ...(note !== undefined && { alterationNote: note || null }), ...(status === "NOT_REQUIRED" && { alterationNote: null }) }
       : { nameTag: status },
   });
+  // 준비 끝난 품목에 작업이 다시 생기면 준비를 되돌린다(작업 후 다시 준비 완료해야 함)
+  if (status === "PENDING" || status === "IN_PROGRESS") await prisma.orderItem.update({ where: { id }, data: { preparedQty: 0 } });
   await audit(userId, "WORK_UPDATED", "OrderItem", id, { type, status, ...(note !== undefined && { note }) });
 });
