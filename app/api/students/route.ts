@@ -3,14 +3,18 @@ import { z } from "zod";
 import { createSession } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 
+const phone = /^01[016789]-?\d{3,4}-?\d{4}$/;
 const schema = z.object({
-  name: z.string().trim().min(2).max(30), birthDate: z.coerce.date().refine((d) => d < new Date()),
-  gender: z.enum(["남", "여", "기타"]), schoolId: z.string().cuid(),
-  admissionYear: z.coerce.number().int().min(2020).max(2100), admissionGrade: z.coerce.number().int().min(1).max(3),
-  phone: z.string().trim().regex(/^01[016789]-?\d{3,4}-?\d{4}$/).optional().or(z.literal("")),
-  guardianPhone: z.string().trim().regex(/^01[016789]-?\d{3,4}-?\d{4}$/), previousSchool: z.string().trim().max(50).optional(),
-  heightCm: z.preprocess((v) => v === "" ? undefined : v, z.coerce.number().int().min(80).max(220).optional()),
-  weightKg: z.preprocess((v) => v === "" ? undefined : v, z.coerce.number().int().min(15).max(200).optional()),
+  name: z.string().trim().min(2, "학생 이름은 2자 이상 입력해주세요.").max(30, "학생 이름은 30자까지 입력할 수 있습니다."),
+  birthDate: z.coerce.date({ errorMap: () => ({ message: "생년월일을 입력해주세요." }) }).refine((d) => d < new Date(), "생년월일이 오늘 이후일 수 없습니다."),
+  gender: z.enum(["남", "여", "기타"], { message: "성별을 선택해주세요." }), schoolId: z.string().cuid("입학 학교를 선택해주세요."),
+  admissionYear: z.coerce.number({ message: "입학 연도는 숫자로 입력해주세요." }).int("입학 연도는 정수로 입력해주세요.").min(2020, "입학 연도는 2020~2100 사이로 입력해주세요.").max(2100, "입학 연도는 2020~2100 사이로 입력해주세요."),
+  admissionGrade: z.coerce.number({ message: "입학 학년은 숫자로 입력해주세요." }).int("입학 학년은 정수로 입력해주세요.").min(1, "입학 학년은 1~3 사이로 입력해주세요.").max(3, "입학 학년은 1~3 사이로 입력해주세요."),
+  phone: z.string().trim().regex(phone, "학생 휴대폰 번호 형식을 확인해주세요. (예: 010-1234-5678)").optional().or(z.literal("")),
+  guardianPhone: z.string().trim().regex(phone, "보호자 연락처 형식을 확인해주세요. (예: 010-1234-5678)"), previousSchool: z.string().trim().max(50, "출신 학교는 50자까지 입력할 수 있습니다.").optional(),
+  // 빈칸("")은 Number("")=0으로 바뀌어 범위 오류로 보이므로, 먼저 undefined로 바꿔 "입력해주세요"가 나오게 한다
+  heightCm: z.preprocess((v) => v === "" ? undefined : v, z.coerce.number({ message: "키를 입력해주세요." }).int("키는 정수(cm)로 입력해주세요.").min(80, "키는 80~220cm 사이로 입력해주세요.").max(220, "키는 80~220cm 사이로 입력해주세요.")),
+  weightKg: z.preprocess((v) => v === "" ? undefined : v, z.coerce.number({ message: "몸무게를 입력해주세요." }).int("몸무게는 정수(kg)로 입력해주세요.").min(15, "몸무게는 15~200kg 사이로 입력해주세요.").max(200, "몸무게는 15~200kg 사이로 입력해주세요.")),
 });
 
 export async function POST(request: Request) {
