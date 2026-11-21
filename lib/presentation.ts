@@ -1,5 +1,5 @@
 import type { BadgeProps } from "@/components/ui/Badge";
-import { AllocationStatus, OrderStatus, WorkStatus } from "@prisma/client";
+import { AllocationStatus, GarmentPart, OrderStatus, PatternGender, Season, WorkStatus } from "@prisma/client";
 
 export const orderStatusLabel: Record<OrderStatus, string> = {
   DRAFT: "작성 중", PENDING_APPROVAL: "승인 대기", APPROVED: "승인 완료",
@@ -26,3 +26,13 @@ export function statusVariant(status: OrderStatus): BadgeProps["variant"] {
     default: return "default";
   }
 }
+
+// 어드민 폼의 네이티브 select (Input size="sm"과 같은 높이)
+export const selectClass = "w-full h-9 px-2.5 text-13 text-gray-700 border border-gray-200 rounded-lg bg-transparent focus:outline-none focus:border-gray-400";
+
+export const genderLabel: Record<PatternGender, string> = { MALE: "남", FEMALE: "여", UNISEX: "공용" };
+export const seasonLabel: Record<Season, string> = { WINTER: "동복", SUMMER: "하복" };
+export const partLabel: Record<GarmentPart, string> = { TOP: "상의", BOTTOM: "하의" };
+export const patternLabel = (p: { name: string; gender: PatternGender; season: Season; part: GarmentPart }) => `${p.name} · ${partLabel[p.part]} · ${genderLabel[p.gender]} · ${seasonLabel[p.season]}`;
+export const workStatusLabel: Record<WorkStatus, string> = { NOT_REQUIRED: "없음", PENDING: "대기", IN_PROGRESS: "작업 중", DONE: "완료" };
+export const workVariant: Record<WorkStatus, BadgeProps["variant"]> = { NOT_REQUIRED: "default", PENDING: "warning", IN_PROGRESS: "info", DONE: "success" };

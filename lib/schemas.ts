@@ -1,0 +1,75 @@
+import { GarmentPart, PatternGender, Season, WorkStatus } from "@prisma/client";
+import { z } from "zod";
+
+// 폼(FormData) 값 기준 스키마: 숫자는 문자열로, 체크박스는 "on" 또는 없음으로 들어온다.
+// 빈 날짜 칸은 null로 저장한다(수정 시 측정 기간 지우기 가능).
+const optionalDate = z.preprocess((v) => (v === "" || v === undefined ? null : v), z.coerce.date().nullable());
+const checkbox = z.preprocess((v) => v === "on" || v === true, z.boolean());
+const text = (label: string, max = 50) => z.string().trim().min(1, `${label}을(를) 입력해주세요.`).max(max);
+
+export const schoolSchema = z.object({
+  name: z.string().trim().min(2, "학교 이름은 2자 이상 입력해주세요.").max(50),
+  year: z.coerce.number().int().min(2020).max(2100),
+  fittingStartsAt: optionalDate,
+  fittingEndsAt: optionalDate,
+}).refine((d) => !d.fittingStartsAt || !d.fittingEndsAt || d.fittingStartsAt <= d.fittingEndsAt, { message: "측정 종료일이 시작일보다 빠릅니다." });
+
+export const patternSchema = z.object({
+  name: text("패턴 이름"),
+  gender: z.nativeEnum(PatternGender, { message: "성별을 선택해주세요." }),
+  season: z.nativeEnum(Season, { message: "계절을 선택해주세요." }),
+  part: z.nativeEnum(GarmentPart, { message: "상의·하의를 선택해주세요." }),
+});
+
+// 업로드 이미지 검사. SVG는 스크립트를 품을 수 있어 받지 않는다.
+export const imageTypes = ["image/png", "image/jpeg", "image/webp"];
+const MAX_IMAGE_BYTES = 2 * 1024 * 1024;
+export async function patternImage(file: File | undefined) {
+  if (!file) return undefined;
+  if (!imageTypes.includes(file.type)) throw new z.ZodError([{ code: "custom", path: ["image"], message: "이미지는 PNG, JPG, WEBP만 올릴 수 있습니다." }]);
+  if (file.size > MAX_IMAGE_BYTES) throw new z.ZodError([{ code: "custom", path: ["image"], message: "이미지는 2MB 이하만 올릴 수 있습니다." }]);
+  return { image: Buffer.from(await file.arrayBuffer()), imageType: file.type };
+}
+
+export const productSchema = z.object({
+  name: text("품목 이름"),
+  category: text("분류"),
+  itemType: text("종류"),
+  patternId: z.string().min(1, "패턴을 선택해주세요."),
+});
+
+export const skuSchema = z.object({
+  size: text("사이즈", 20),
+  code: z.string().trim().max(50).optional(),
+  onHand: z.coerce.number({ message: "초기 재고는 숫자로 입력해주세요." }).int().min(0, "초기 재고는 0 이상이어야 합니다.").max(100000),
+});
+
+export const schoolProductSchema = z.object({
+  productId: z.string().cuid("품목을 선택해주세요."),
+  price: z.coerce.number({ message: "가격은 숫자로 입력해주세요." }).int().min(0, "가격은 0원 이상이어야 합니다.").max(10_000_000),
+  isRequired: checkbox,
+});
+
+// 재고 칸 수정: 보유 수량만 바꾼다(예약은 주문 승인이 관리). version은 화면이 읽은 값 — 그 사이 바뀌었으면 거절.
+export const inventorySchema = z.object({
+  onHand: z.coerce.number({ message: "보유 수량은 숫자로 입력해주세요." }).int("보유 수량은 정수로 입력해주세요.").min(0, "보유 수량은 0 이상이어야 합니다.").max(100000),
+  version: z.coerce.number().int().min(0),
+});
+
+// 수선·명찰 작업 상태 변경. note는 수선 내용(수선에만 쓴다).
+export const workSchema = z.object({
+  type: z.enum(["alteration", "nameTag"]),
+  status: z.nativeEnum(WorkStatus),
+  note: z.string().trim().max(200).optional(),
+});
+
+// 발주·입고 폼: 줄마다 `qty-<id>` 칸. 0이나 빈 칸은 건너뛴다.
+export function quantityFields(body: unknown) {
+  const quantity = z.coerce.number({ message: "수량은 숫자로 입력해주세요." }).int("수량은 정수로 입력해주세요.").min(0, "수량은 0 이상이어야 합니다.").max(100000);
+  const lines = Object.entries(z.record(z.unknown()).parse(body ?? {}))
+    .filter(([key, value]) => key.startsWith("qty-") && value !== "")
+    .map(([key, value]) => ({ id: key.slice(4), quantity: quantity.parse(value) }))
+    .filter((line) => line.quantity > 0);
+  if (lines.length === 0) throw new z.ZodError([{ code: "custom", path: [], message: "수량을 1개 이상 입력해주세요." }]);
+  return lines;
+}

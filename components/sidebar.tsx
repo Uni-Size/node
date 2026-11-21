@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { BarChart3, Box, ClipboardList, PackageSearch, Settings, Shirt, Users } from "lucide-react";
+import { BarChart3, Box, ClipboardList, PackageSearch, School, Scissors, Settings, Shirt, Tag, Users } from "lucide-react";
 import { Brand } from "@/components/brand";
 import { Badge } from "@/components/ui/Badge";
 
@@ -10,10 +10,13 @@ import { Badge } from "@/components/ui/Badge";
 const menu = [
   { href: "/admin", label: "대시보드", Icon: BarChart3 },
   { href: "/admin/orders", label: "주문 관리", Icon: ClipboardList },
+  { href: "/admin/schools", label: "학교 관리", Icon: School },
+  { href: "/admin/products", label: "품목 관리", Icon: Tag },
+  { href: "/admin/patterns", label: "패턴 관리", Icon: Scissors },
   { href: "/admin", label: "학생 관리", Icon: Users, soon: true },
-  { href: "/admin", label: "재고 관리", Icon: Box, soon: true },
-  { href: "/admin", label: "발주·입고", Icon: PackageSearch, soon: true },
-  { href: "/admin", label: "수선·명찰", Icon: Shirt, soon: true },
+  { href: "/admin/inventory", label: "재고 관리", Icon: Box },
+  { href: "/admin/purchases", label: "발주·입고", Icon: PackageSearch },
+  { href: "/admin/work", label: "수선·명찰", Icon: Shirt },
 ];
 
 // unisize-front AdminSidebar와 같은 모양: 연한 primary 패널, 활성 메뉴 gray-900 / 비활성 gray-300
@@ -27,7 +30,7 @@ export function Sidebar({ user, pendingOrders }: { user: { name: string; role: "
       <Link href="/admin" className="px-2.5"><Brand small /></Link>
       <nav className="flex flex-col flex-1">
         {menu.map(({ href, label, Icon, soon }) => (
-          <Link key={label} href={href} className={item(!soon && pathname === href)}>
+          <Link key={label} href={href} className={item(!soon && (href === "/admin" ? pathname === href : pathname.startsWith(href)))}>
             <Icon className="w-4.5 h-4.5 shrink-0" />
             {label}
             {label === "주문 관리" && pendingOrders > 0 && <span className="ml-auto"><Badge variant="warning" size="small">{pendingOrders}</Badge></span>}

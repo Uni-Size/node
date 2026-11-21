@@ -31,6 +31,39 @@ export async function approveOrder(orderId: string, actorId?: string) {
   }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
 }
 
+// 발주 대기(BACKORDERED) 품목에 재고를 배정한다. 입고·재고 수정 직후 같은 트랜잭션 안에서 부른다.
+// 먼저 들어온 주문부터 보되, 앞 품목이 수량이 모자라 배정이 안 되면 건너뛰고 뒤 품목 중 맞는 것을 배정한다(그리디).
+// 한 주문의 품목이 모두 배정되면 주문을 '재고 배정'(ALLOCATED)으로 바꾼다.
+export async function allocateBackorders(tx: Prisma.TransactionClient, skuIds: string[], actorId?: string) {
+  const waiting = await tx.orderItem.findMany({
+    where: { skuId: { in: skuIds }, allocation: "BACKORDERED", order: { status: "APPROVED" } },
+    orderBy: [{ order: { createdAt: "asc" } }, { id: "asc" }],
+    select: { id: true, orderId: true, skuId: true, quantity: true },
+  });
+  const touched = new Set<string>();
+  let allocatedItems = 0;
+  for (const item of waiting) {
+    // approveOrder와 같은 조건부 증가: 가용이 충분할 때만 예약(가용이 음수가 되지 않음)
+    const updated = await tx.$executeRaw`
+      UPDATE "Inventory"
+      SET "reserved" = "reserved" + ${item.quantity}, "version" = "version" + 1, "updatedAt" = NOW()
+      WHERE "skuId" = ${item.skuId} AND ("onHand" - "reserved") >= ${item.quantity}
+    `;
+    if (updated !== 1) continue;
+    await tx.orderItem.update({ where: { id: item.id }, data: { allocation: "ALLOCATED" } });
+    touched.add(item.orderId);
+    allocatedItems++;
+  }
+  const allocatedOrders: string[] = [];
+  for (const orderId of touched) {
+    if (await tx.orderItem.count({ where: { orderId, allocation: { not: "ALLOCATED" } } }) > 0) continue;
+    await tx.order.update({ where: { id: orderId }, data: { status: "ALLOCATED" } });
+    await tx.auditLog.create({ data: { userId: actorId, action: "ORDER_ALLOCATED", entityType: "Order", entityId: orderId } });
+    allocatedOrders.push(orderId);
+  }
+  return { allocatedItems, allocatedOrders };
+}
+
 export function suggestedPurchaseQuantity(demand: number, available: number, inbound: number) {
   return Math.max(0, demand - available - inbound);
 }

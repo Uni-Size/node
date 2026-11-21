@@ -37,6 +37,22 @@ enum AllocationStatus {
   RELEASED
 }
 
+enum PatternGender {
+  MALE
+  FEMALE
+  UNISEX
+}
+
+enum Season {
+  WINTER
+  SUMMER
+}
+
+enum GarmentPart {
+  TOP
+  BOTTOM
+}
+
 enum WorkStatus {
   NOT_REQUIRED
   PENDING
@@ -105,14 +121,31 @@ model Student {
   @@index([name, previousSchool])
 }
 
+// 옷본(패턴). 성별·계절별로 따로 등록하고, 품목이 하나를 골라 쓴다.
+model Pattern {
+  id        String        @id @default(cuid())
+  name      String
+  gender    PatternGender
+  season    Season
+  part      GarmentPart
+  // ponytail: 이미지를 DB에 바이트로 저장(앱 컨테이너에 업로드 볼륨이 없어서). 패턴 수가 많아지거나 큰 이미지가 필요하면 S3 같은 오브젝트 스토리지로 옮긴다.
+  image     Bytes?
+  imageType String?
+  updatedAt DateTime      @default(now()) @updatedAt
+  products  Product[]
+
+  @@unique([name, gender, season, part])
+}
+
 model Product {
-  id          String          @id @default(cuid())
-  category    String
-  itemType    String
-  basePattern String
-  name        String
-  skus        Sku[]
-  schools     SchoolProduct[]
+  id        String          @id @default(cuid())
+  category  String
+  itemType  String
+  patternId String
+  name      String
+  pattern   Pattern         @relation(fields: [patternId], references: [id])
+  skus      Sku[]
+  schools   SchoolProduct[]
 }
 
 model SchoolProduct {
@@ -148,37 +181,38 @@ model Inventory {
 }
 
 model Order {
-  id          String       @id @default(cuid())
-  orderNumber String       @unique
-  idempotencyKey String?   @unique // 클라이언트 재시도 시 중복 주문 방지
-  studentId   String
-  status      OrderStatus  @default(DRAFT)
-  approvedAt  DateTime?
-  readyAt     DateTime?
-  receivedAt  DateTime?
-  createdAt   DateTime     @default(now())
-  updatedAt   DateTime     @updatedAt
-  student     Student      @relation(fields: [studentId], references: [id])
-  items       OrderItem[]
-  payments    Payment[]
-  receipts    Receipt[]
-  messages    MessageLog[]
+  id             String       @id @default(cuid())
+  orderNumber    String       @unique
+  idempotencyKey String?      @unique // 클라이언트 재시도 시 중복 주문 방지
+  studentId      String
+  status         OrderStatus  @default(DRAFT)
+  approvedAt     DateTime?
+  readyAt        DateTime?
+  receivedAt     DateTime?
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+  student        Student      @relation(fields: [studentId], references: [id])
+  items          OrderItem[]
+  payments       Payment[]
+  receipts       Receipt[]
+  messages       MessageLog[]
 }
 
 model OrderItem {
-  id          String            @id @default(cuid())
-  orderId     String
-  skuId       String
-  quantity    Int
-  unitPrice   Int
-  fulfillment FulfillmentMethod @default(PICKUP)
-  allocation  AllocationStatus  @default(UNALLOCATED)
-  alteration  WorkStatus        @default(NOT_REQUIRED)
-  nameTag     WorkStatus        @default(NOT_REQUIRED)
-  preparedQty Int               @default(0)
-  receivedQty Int               @default(0)
-  order       Order             @relation(fields: [orderId], references: [id])
-  sku         Sku               @relation(fields: [skuId], references: [id])
+  id             String            @id @default(cuid())
+  orderId        String
+  skuId          String
+  quantity       Int
+  unitPrice      Int
+  fulfillment    FulfillmentMethod @default(PICKUP)
+  allocation     AllocationStatus  @default(UNALLOCATED)
+  alteration     WorkStatus        @default(NOT_REQUIRED)
+  alterationNote String? // 수선 내용 (예: 바지 기장 2cm 줄임)
+  nameTag        WorkStatus        @default(NOT_REQUIRED)
+  preparedQty    Int               @default(0)
+  receivedQty    Int               @default(0)
+  order          Order             @relation(fields: [orderId], references: [id])
+  sku            Sku               @relation(fields: [skuId], references: [id])
 
   @@unique([orderId, skuId, fulfillment])
 }

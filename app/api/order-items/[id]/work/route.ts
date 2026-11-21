@@ -1,0 +1,20 @@
+import { ApiError, adminHandler, audit, readJson } from "@/lib/admin-api";
+import { prisma } from "@/lib/prisma";
+import { workSchema } from "@/lib/schemas";
+
+// 준비가 끝나기 전 주문만 작업을 바꿀 수 있다(수령 가능 이후에 작업이 생기면 상태가 꼬인다).
+const editable = ["APPROVED", "ALLOCATED", "PREPARING"];
+
+export const PATCH = adminHandler<{ id: string }>({ P2025: "주문 품목을 찾을 수 없습니다." }, async (request, { id }, userId) => {
+  const { type, status, note } = workSchema.parse(await readJson(request));
+  const item = await prisma.orderItem.findUnique({ where: { id }, select: { order: { select: { status: true } } } });
+  if (!item) throw new ApiError(404, "주문 품목을 찾을 수 없습니다.");
+  if (!editable.includes(item.order.status)) throw new ApiError(409, "준비 완료 전 주문만 작업을 바꿀 수 있습니다.");
+  await prisma.orderItem.update({
+    where: { id },
+    data: type === "alteration"
+      ? { alteration: status, ...(note !== undefined && { alterationNote: note || null }), ...(status === "NOT_REQUIRED" && { alterationNote: null }) }
+      : { nameTag: status },
+  });
+  await audit(userId, "WORK_UPDATED", "OrderItem", id, { type, status, ...(note !== undefined && { note }) });
+});
