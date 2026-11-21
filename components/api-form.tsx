@@ -67,10 +67,12 @@ export function DeleteButton({ url, confirmText, redirectTo, label = "삭제" }:
   }
 
   return (
-    <div>
+    // flex-col: 버튼을 부모 줄 높이(표 칸 20px) 밖으로 빼서 옆 링크(수정 등)와 같은 높이에 맞춘다
+    <div className="flex flex-col items-start">
       <button type="button" onClick={remove} disabled={loading} className="text-12 text-error hover:underline disabled:opacity-50">{loading ? "삭제 중" : label}</button>
       {error && <ErrorMessage compact>{error}</ErrorMessage>}
     </div>
   );
 }
+
 

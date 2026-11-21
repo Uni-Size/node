@@ -5,11 +5,16 @@ import { z } from "zod";
 // 빈 날짜 칸은 null로 저장한다(수정 시 측정 기간 지우기 가능).
 const optionalDate = z.preprocess((v) => (v === "" || v === undefined ? null : v), z.coerce.date().nullable());
 const checkbox = z.preprocess((v) => v === "on" || v === true, z.boolean());
-const text = (label: string, max = 50) => z.string().trim().min(1, `${label}을(를) 입력해주세요.`).max(max);
+// 받침 유무로 조사 고르기: "이름" → 이름을/이름은, "사이즈" → 사이즈를/사이즈는
+const hasBatchim = (word: string) => { const c = word.charCodeAt(word.length - 1) - 0xac00; return c >= 0 && c <= 11171 && c % 28 !== 0; };
+const text = (label: string, max = 50) =>
+  z.string().trim()
+    .min(1, `${label}${hasBatchim(label) ? "을" : "를"} 입력해주세요.`)
+    .max(max, `${label}${hasBatchim(label) ? "은" : "는"} ${max}자까지 입력할 수 있습니다.`);
 
 export const schoolSchema = z.object({
-  name: z.string().trim().min(2, "학교 이름은 2자 이상 입력해주세요.").max(50),
-  year: z.coerce.number().int().min(2020).max(2100),
+  name: z.string().trim().min(2, "학교 이름은 2자 이상 입력해주세요.").max(50, "학교 이름은 50자까지 입력할 수 있습니다."),
+  year: z.coerce.number({ message: "입학 연도는 숫자로 입력해주세요." }).int("입학 연도는 정수로 입력해주세요.").min(2020, "입학 연도는 2020~2100 사이로 입력해주세요.").max(2100, "입학 연도는 2020~2100 사이로 입력해주세요."),
   fittingStartsAt: optionalDate,
   fittingEndsAt: optionalDate,
 }).refine((d) => !d.fittingStartsAt || !d.fittingEndsAt || d.fittingStartsAt <= d.fittingEndsAt, { message: "측정 종료일이 시작일보다 빠릅니다." });
@@ -40,19 +45,19 @@ export const productSchema = z.object({
 
 export const skuSchema = z.object({
   size: text("사이즈", 20),
-  code: z.string().trim().max(50).optional(),
-  onHand: z.coerce.number({ message: "초기 재고는 숫자로 입력해주세요." }).int().min(0, "초기 재고는 0 이상이어야 합니다.").max(100000),
+  code: z.string().trim().max(50, "SKU 코드는 50자까지 입력할 수 있습니다.").optional(),
+  onHand: z.coerce.number({ message: "초기 재고는 숫자로 입력해주세요." }).int().min(0, "초기 재고는 0 이상이어야 합니다.").max(100000, "초기 재고는 100,000개까지 입력할 수 있습니다."),
 });
 
 export const schoolProductSchema = z.object({
   productId: z.string().cuid("품목을 선택해주세요."),
-  price: z.coerce.number({ message: "가격은 숫자로 입력해주세요." }).int().min(0, "가격은 0원 이상이어야 합니다.").max(10_000_000),
+  price: z.coerce.number({ message: "가격은 숫자로 입력해주세요." }).int().min(0, "가격은 0원 이상이어야 합니다.").max(10_000_000, "가격은 10,000,000원까지 입력할 수 있습니다."),
   isRequired: checkbox,
 });
 
 // 재고 칸 수정: 보유 수량만 바꾼다(예약은 주문 승인이 관리). version은 화면이 읽은 값 — 그 사이 바뀌었으면 거절.
 export const inventorySchema = z.object({
-  onHand: z.coerce.number({ message: "보유 수량은 숫자로 입력해주세요." }).int("보유 수량은 정수로 입력해주세요.").min(0, "보유 수량은 0 이상이어야 합니다.").max(100000),
+  onHand: z.coerce.number({ message: "보유 수량은 숫자로 입력해주세요." }).int("보유 수량은 정수로 입력해주세요.").min(0, "보유 수량은 0 이상이어야 합니다.").max(100000, "보유 수량은 100,000개까지 입력할 수 있습니다."),
   version: z.coerce.number().int().min(0),
 });
 
@@ -60,12 +65,12 @@ export const inventorySchema = z.object({
 export const workSchema = z.object({
   type: z.enum(["alteration", "nameTag"]),
   status: z.nativeEnum(WorkStatus, { message: "작업 상태를 확인해주세요." }),
-  note: z.string().trim().max(200).optional(),
+  note: z.string().trim().max(200, "수선 내용은 200자까지 입력할 수 있습니다.").optional(),
 });
 
 // 발주·입고 폼: 줄마다 `qty-<id>` 칸. 0이나 빈 칸은 건너뛴다.
 export function quantityFields(body: unknown) {
-  const quantity = z.coerce.number({ message: "수량은 숫자로 입력해주세요." }).int("수량은 정수로 입력해주세요.").min(0, "수량은 0 이상이어야 합니다.").max(100000);
+  const quantity = z.coerce.number({ message: "수량은 숫자로 입력해주세요." }).int("수량은 정수로 입력해주세요.").min(0, "수량은 0 이상이어야 합니다.").max(100000, "수량은 100,000개까지 입력할 수 있습니다.");
   const lines = Object.entries(z.record(z.unknown()).parse(body ?? {}))
     .filter(([key, value]) => key.startsWith("qty-") && value !== "")
     .map(([key, value]) => ({ id: key.slice(4), quantity: quantity.parse(value) }))
@@ -73,3 +78,4 @@ export function quantityFields(body: unknown) {
   if (lines.length === 0) throw new z.ZodError([{ code: "custom", path: [], message: "수량을 1개 이상 입력해주세요." }]);
   return lines;
 }
+

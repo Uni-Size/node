@@ -24,7 +24,8 @@ export const Table = <T extends object>({
   getRowKey,
 }: TableProps<T>) => {
   return (
-    <div className="w-full overflow-x-auto bg-white rounded-xl border border-gray-200">
+    // self-start: 그리드 안에서 옆 칸(폼 등) 높이만큼 늘어나 빈 공간이 생기지 않게
+    <div className="w-full self-start overflow-x-auto bg-white rounded-xl border border-gray-200">
       <table className="w-full border-collapse">
         <thead className="bg-gray-100">
           <tr>
