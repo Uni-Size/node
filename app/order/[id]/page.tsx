@@ -44,7 +44,7 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
         <h1 className="mt-2 mb-4 text-24 font-bold text-gray-900 break-keep">{title}</h1>
         <Badge variant={statusVariant(order.status)}>
           <Clock3 className="w-3.5 h-3.5 mr-1" />
-          {orderStatusLabel[order.status]}
+          {!isStaff && order.status === "ALLOCATED" ? orderStatusLabel.PREPARING : orderStatusLabel[order.status]}
         </Badge>
       </section>
 
@@ -65,7 +65,8 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
           <span className="text-12 text-gray-500">{totalQuantity}개</span>
         </div>
         {order.items.map((item) => {
-          const status = orderItemStatus(item);
+          const raw = orderItemStatus(item);
+          const status = !isStaff && raw === "발주 대기" ? "준비 중" : raw; // 학생에게는 재고 사정을 보이지 않는다
           return (
             <div key={item.id} className="flex items-center gap-3 py-4 border-t border-gray-100">
               <span className="grid place-items-center w-11 h-11 rounded-lg bg-primary-050 text-primary-500"><Shirt className="w-5 h-5" /></span>
