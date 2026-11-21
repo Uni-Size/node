@@ -1,7 +1,7 @@
 'use client';
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import { BarChart3, Box, ClipboardList, PackageSearch, School, Scissors, Settings, Shirt, Tag, Users } from "lucide-react";
 import { Brand } from "@/components/brand";
 import { Badge } from "@/components/ui/Badge";
@@ -9,14 +9,15 @@ import { Badge } from "@/components/ui/Badge";
 // 메뉴는 쓰임새별로 묶는다. URL도 같은 묶음을 따른다(/admin/stock/…, /admin/catalog/…).
 // 아직 화면이 없는 메뉴는 원본처럼 /admin으로 보내고, 활성 표시는 하지 않는다(soon).
 type Item = { href: string; label: string; Icon: typeof BarChart3; soon?: boolean };
-const groups: { title: string; items: Item[] }[] = [
-  { title: "운영", items: [
+// keepSchool: 학교 필터(?school=)를 쓰는 묶음 — 메뉴를 옮겨 다녀도 고른 학교가 유지된다.
+const groups: { title: string; keepSchool?: boolean; items: Item[] }[] = [
+  { title: "운영", keepSchool: true, items: [
     { href: "/admin", label: "대시보드", Icon: BarChart3 },
     { href: "/admin/orders", label: "주문 관리", Icon: ClipboardList },
     { href: "/admin/orders/work", label: "수선·명찰", Icon: Shirt },
     { href: "/admin", label: "학생 관리", Icon: Users, soon: true },
   ] },
-  { title: "재고", items: [
+  { title: "재고", keepSchool: true, items: [
     { href: "/admin/stock", label: "재고 현황", Icon: Box },
     { href: "/admin/stock/purchases", label: "발주·입고", Icon: PackageSearch },
   ] },
@@ -39,15 +40,16 @@ const item = (active: boolean) =>
 
 export function Sidebar({ user, pendingOrders }: { user: { name: string; role: "ADMIN" | "STAFF" | "CUSTOMER" }; pendingOrders: number }) {
   const active = activeHref(usePathname());
+  const school = useSearchParams().get("school");
   return (
     <aside className="fixed top-2 bottom-2 left-0 w-50 hidden sm:flex flex-col gap-6 pl-3 pr-2 py-5 bg-primary-050 border border-primary-100 rounded-r-lg shadow-sm">
       <Link href="/admin" className="px-2.5"><Brand small /></Link>
       <nav className="flex flex-col flex-1 gap-4 overflow-y-auto">
-        {groups.map(({ title, items }) => (
+        {groups.map(({ title, keepSchool, items }) => (
           <div key={title}>
             <p className="px-2.5 mb-1 text-11 font-semibold text-gray-400">{title}</p>
             {items.map(({ href, label, Icon, soon }) => (
-              <Link key={label} href={href} aria-current={!soon && active === href ? "page" : undefined} className={item(!soon && active === href)}>
+              <Link key={label} href={keepSchool && school && !soon ? `${href}?school=${encodeURIComponent(school)}` : href} aria-current={!soon && active === href ? "page" : undefined} className={item(!soon && active === href)}>
                 <Icon className="w-4.5 h-4.5 shrink-0" />
                 {label}
                 {label === "주문 관리" && pendingOrders > 0 && <span className="ml-auto"><Badge variant="warning" size="small">{pendingOrders}</Badge></span>}

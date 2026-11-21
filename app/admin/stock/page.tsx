@@ -5,9 +5,9 @@ import {
   genderLabel,
   partLabel,
   seasonLabel,
-  selectClass,
 } from "@/lib/presentation";
-import { Button } from "@/components/ui/Button";
+import { loadSchoolFilter } from "@/lib/school-filter";
+import { SchoolFilter } from "@/components/school-filter";
 import { StockCell as Cell, type Stock } from "@/components/stock-cell";
 
 export const dynamic = "force-dynamic";
@@ -29,14 +29,10 @@ export default async function InventoryPage({
 }: {
   searchParams: Promise<{ school?: string }>;
 }) {
-  const { school } = await searchParams;
-  const [schools, products] = await Promise.all([
-    prisma.school.findMany({
-      orderBy: [{ year: "desc" }, { name: "asc" }],
-      select: { id: true, name: true, year: true },
-    }),
+  const { schools, schoolId } = await loadSchoolFilter((await searchParams).school);
+  const [products] = await Promise.all([
     prisma.product.findMany({
-      where: school ? { schools: { some: { schoolId: school } } } : undefined,
+      where: schoolId ? { schools: { some: { schoolId } } } : undefined,
       orderBy: { name: "asc" },
       include: {
         pattern: { select: { part: true, gender: true, season: true } },
@@ -79,26 +75,7 @@ export default async function InventoryPage({
       </header>
 
       <section className="flex flex-wrap items-end justify-between gap-3 mt-7">
-        <form className="flex items-end gap-2">
-          <label className="flex flex-col gap-1 text-13 text-gray-700">
-            학교
-            <select
-              name="school"
-              defaultValue={school ?? ""}
-              className={`${selectClass} w-60!`}
-            >
-              <option value="">전체 품목</option>
-              {schools.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.name} ({s.year})
-                </option>
-              ))}
-            </select>
-          </label>
-          <Button type="submit" variant="outline" size="small" className="h-9!">
-            보기
-          </Button>
-        </form>
+        <SchoolFilter schools={schools} value={schoolId} />
         <ul className="flex flex-wrap gap-3 text-12 text-gray-600">
           <li className="flex items-center gap-1.5">
             <span className="w-3 h-3 rounded-sm bg-yellow-050 border border-yellow-200" />{" "}
