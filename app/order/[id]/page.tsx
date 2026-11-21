@@ -4,7 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { orderItemStatus, orderStatusLabel, statusVariant } from "@/lib/presentation";
 import { MobileShell } from "@/components/mobile-shell";
 import { Badge } from "@/components/ui/Badge";
-import { getCurrentUser } from "@/lib/auth";
+import { getCurrentUser, requireStaff } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -17,12 +17,14 @@ const stepCircle: Record<StepState, string> = {
 
 export default async function OrderPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const user = await getCurrentUser();
+  // 직원은 모든 주문, 학생은 자기 주문만 본다. 둘 다 로그인돼 있으면 직원으로 본다.
+  const staff = await requireStaff();
+  const user = staff ?? await getCurrentUser("customer");
   if (!user) redirect("/visit");
   const include = { student: true, items: { include: { sku: { include: { product: true } } } } } as const;
   const order = await prisma.order.findFirst({ where: { OR: [{ id }, { orderNumber: id }] }, include });
   if (!order) notFound();
-  const isStaff = user.role === "ADMIN" || user.role === "STAFF";
+  const isStaff = !!staff;
   if (!isStaff && order.student.userId !== user.id) notFound();
 
   const isApproved = order.status !== "DRAFT" && order.status !== "PENDING_APPROVAL" && order.status !== "CANCELLED";

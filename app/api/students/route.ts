@@ -31,6 +31,6 @@ export async function POST(request: Request) {
     return { user, student };
   }).catch((error) => { if (error instanceof Error && error.message === "ALREADY_REGISTERED") return null; throw error; });
   if (!result) return NextResponse.json({ message: "이미 등록된 학생입니다. 매장 스태프에게 조회를 요청해주세요." }, { status: 409 });
-  await createSession(result.user.id);
+  await createSession(result.user.id, "customer");
   return NextResponse.json({ studentId: result.student.id }, { status: 201 });
 }

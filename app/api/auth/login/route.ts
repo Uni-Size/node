@@ -12,7 +12,7 @@ export async function POST(request: Request) {
   if (!user || (user.role !== "ADMIN" && user.role !== "STAFF") || !verifyPassword(parsed.data.password, user.passwordHash)) {
     return NextResponse.json({ message: "로그인 정보가 올바르지 않습니다." }, { status: 401 });
   }
-  await createSession(user.id);
+  await createSession(user.id, "staff");
   await prisma.auditLog.create({ data: { userId: user.id, action: "SIGNED_IN", entityType: "User", entityId: user.id } });
   return NextResponse.json({ ok: true });
 }

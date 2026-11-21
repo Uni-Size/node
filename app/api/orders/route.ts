@@ -7,7 +7,7 @@ import { SHIPPING_FEE } from "@/lib/presentation";
 const schema = z.object({ idempotencyKey:z.string().uuid(), studentId:z.string().cuid(), items:z.array(z.object({ skuId:z.string().cuid(), quantity:z.number().int().min(1).max(10), fulfillment:z.enum(["PICKUP","DELIVERY"]) })).min(1), deliveryAddress:z.string().trim().max(200).optional() });
 
 export async function POST(request:Request){
-  const user=await getCurrentUser(); if(!user)return NextResponse.json({message:"다시 학생 확인을 진행해주세요."},{status:401});
+  const user=await getCurrentUser("customer"); if(!user)return NextResponse.json({message:"다시 학생 확인을 진행해주세요."},{status:401});
   const parsed=schema.safeParse(await request.json().catch(()=>null)); if(!parsed.success)return NextResponse.json({message:"주문 품목을 확인해주세요."},{status:400});
   const hasDelivery=parsed.data.items.some(i=>i.fulfillment==="DELIVERY"); const deliveryAddress=hasDelivery?parsed.data.deliveryAddress:undefined;
   if(hasDelivery&&(!deliveryAddress||deliveryAddress.length<5))return NextResponse.json({message:"택배 수령 품목이 있으면 받을 주소를 입력해주세요."},{status:400});
