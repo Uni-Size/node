@@ -72,12 +72,18 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
               <span className="grid place-items-center w-11 h-11 rounded-lg bg-primary-050 text-primary-500"><Shirt className="w-5 h-5" /></span>
               <div className="flex-1">
                 <b className="text-14 font-semibold text-gray-900">{item.sku.product.name}</b>
-                <p className="mt-1 text-12 text-gray-500">사이즈 {item.sku.size} · {item.quantity}개</p>
+                <p className="mt-1 text-12 text-gray-500">사이즈 {item.sku.size} · {item.quantity}개{item.fulfillment === "DELIVERY" && " · 택배"}</p>
               </div>
               <Badge size="small" variant={status === "준비 완료" ? "success" : "warning"}>{status}</Badge>
             </div>
           );
         })}
+        {order.shippingFee > 0 && (
+          <div className="pt-4 border-t border-gray-100 text-13 text-gray-600">
+            <p>택배비 {order.shippingFee.toLocaleString("ko-KR")}원</p>
+            <p className="mt-1 break-keep">배송지 {order.deliveryAddress}</p>
+          </div>
+        )}
       </section>
 
       <section className="mt-2.5 bg-white p-6">

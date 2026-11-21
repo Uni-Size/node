@@ -45,7 +45,7 @@ export default async function AdminOrderPage({ params }: { params: Promise<{ id:
   };
 
   const columns: Column<Item>[] = [
-    { key: "item", header: "품목", render: (i) => <span className="whitespace-nowrap">{i.sku.product.name} <b>{i.sku.size}</b></span> },
+    { key: "item", header: "품목", render: (i) => <span className="whitespace-nowrap">{i.sku.product.name} <b>{i.sku.size}</b>{i.fulfillment === "DELIVERY" && <span className="ml-1.5"><Badge size="small" variant="info">택배</Badge></span>}</span> },
     { key: "qty", header: "수량", align: "right", render: (i) => `${i.quantity}개` },
     { key: "price", header: "금액", align: "right", render: (i) => `${(i.quantity * i.unitPrice).toLocaleString("ko-KR")}원` },
     { key: "allocation", header: "재고", render: (i) => <Badge size="small" variant={allocationVariant[i.allocation]}>{allocationLabel[i.allocation]}</Badge> },
@@ -79,6 +79,7 @@ export default async function AdminOrderPage({ params }: { params: Promise<{ id:
           {preparing && <span className="text-13 text-gray-600">준비 <b>{prepared}</b> / {order.items.length} · 모두 준비되면 자동으로 수령 가능이 됩니다</span>}
         </div>
         <Table columns={columns} data={order.items} getRowKey={(i) => i.id} />
+        {order.shippingFee > 0 && <p className="mt-3 text-13 text-gray-600">택배비 {order.shippingFee.toLocaleString("ko-KR")}원 · 배송지 {order.deliveryAddress}</p>}
         {order.receipts.length > 0 && <p className="mt-3 text-12 text-gray-500">수령인: {order.receipts.map((r) => `${r.receiverName} (${day(r.createdAt)})`).join(", ")}</p>}
       </section>
     </>

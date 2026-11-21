@@ -51,7 +51,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
     { key: "student", header: "학생", render: (o) => o.student.name },
     ...(school ? [] : [{ key: "school", header: "학교", render: (o: (typeof orders)[number]) => o.student.school.name }]),
     { key: "qty", header: "품목", align: "right", render: (o) => `${o.items.reduce((sum, item) => sum + item.quantity, 0)}개` },
-    { key: "amount", header: "금액", align: "right", render: (o) => `${o.items.reduce((sum, item) => sum + item.quantity * item.unitPrice, 0).toLocaleString("ko-KR")}원` },
+    { key: "amount", header: "금액", align: "right", render: (o) => `${o.items.reduce((sum, item) => sum + item.quantity * item.unitPrice, o.shippingFee).toLocaleString("ko-KR")}원` },
     { key: "status", header: "상태", render: (o) => <Badge size="small" variant={statusVariant(o.status)}>{orderStatusLabel[o.status]}</Badge> },
     { key: "action", header: "처리", render: (o) => o.status === "PREPARING"
       // 준비는 품목별로 한다: 진행도를 보여주고 상세 화면으로

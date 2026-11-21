@@ -1,6 +1,9 @@
 import type { BadgeProps } from "@/components/ui/Badge";
 import { AllocationStatus, GarmentPart, OrderStatus, PatternGender, Season, WorkStatus } from "@prisma/client";
 
+// 택배 품목이 하나라도 있으면 주문당 한 번 붙는 택배비
+export const SHIPPING_FEE = 4000;
+
 export const orderStatusLabel: Record<OrderStatus, string> = {
   DRAFT: "작성 중", PENDING_APPROVAL: "승인 대기", APPROVED: "승인 완료",
   ALLOCATED: "재고 배정", PREPARING: "준비 중", READY: "수령 가능",

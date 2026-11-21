@@ -186,6 +186,8 @@ model Order {
   idempotencyKey String?      @unique // 클라이언트 재시도 시 중복 주문 방지
   studentId      String
   status         OrderStatus  @default(DRAFT)
+  deliveryAddress String? // 택배 품목이 있을 때만 필수
+  shippingFee    Int          @default(0) // 택배 품목이 있으면 주문당 한 번(주문 당시 금액 저장)
   approvedAt     DateTime?
   readyAt        DateTime?
   receivedAt     DateTime?
