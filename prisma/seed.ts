@@ -42,16 +42,20 @@ async function main() {
     create: { orderNumber: "UN-20261104-001", studentId: student.id, status: "PREPARING", approvedAt: new Date() },
   });
   for (const [index, sku] of skus.entries()) {
-    await db.orderItem.upsert({
-      where: { orderId_skuId_fulfillment: { orderId: order.id, skuId: sku.id, fulfillment: "PICKUP" } },
-      update: {},
-      create: {
-        orderId: order.id, skuId: sku.id, quantity: 1, unitPrice: 70000,
-        allocation: "ALLOCATED",
-        alteration: index === 2 ? "IN_PROGRESS" : "NOT_REQUIRED",
-        preparedQty: index === 1 ? 1 : 0,
-      },
-    });
+    const key = { orderId: order.id, skuId: sku.id, fulfillment: "PICKUP" as const };
+    // 배정(ALLOCATED) 품목은 재고 예약도 함께 잡는다. 시드는 배포마다 돌므로 처음 만들 때만 예약한다(두 번 잡지 않기).
+    if (await db.orderItem.findUnique({ where: { orderId_skuId_fulfillment: key } })) continue;
+    await db.$transaction([
+      db.orderItem.create({
+        data: {
+          ...key, quantity: 1, unitPrice: 70000,
+          allocation: "ALLOCATED",
+          alteration: index === 2 ? "IN_PROGRESS" : "NOT_REQUIRED",
+          preparedQty: index === 1 ? 1 : 0,
+        },
+      }),
+      db.inventory.update({ where: { skuId: sku.id }, data: { reserved: { increment: 1 }, version: { increment: 1 } } }),
+    ]);
   }
   await db.auditLog.create({ data: { userId: admin.id, action: "SEED_CREATED", entityType: "School", entityId: school.id } });
   console.log(`Seeded ${student.name}`);
