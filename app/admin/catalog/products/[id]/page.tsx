@@ -39,13 +39,13 @@ export default async function ProductDetailPage({ params }: { params: Promise<{ 
           <p className="mt-1 text-13 text-gray-500">
             판매 학교:{" "}
             {product.schools.length === 0 ? "없음" : product.schools.map((sp, i) => (
-              <span key={sp.schoolId}>{i > 0 && ", "}<Link href={`/admin/schools/${sp.schoolId}`} className="text-primary-600 hover:underline">{sp.school.name}({sp.school.year}) {sp.price.toLocaleString("ko-KR")}원</Link></span>
+              <span key={sp.schoolId}>{i > 0 && ", "}<Link href={`/admin/catalog/schools/${sp.schoolId}`} className="text-primary-600 hover:underline">{sp.school.name}({sp.school.year}) {sp.price.toLocaleString("ko-KR")}원</Link></span>
             ))}
           </p>
         </div>
         <div className="flex items-center gap-3">
-          <DeleteButton url={`/api/products/${id}`} confirmText={`'${product.name}' 품목을 삭제할까요?`} redirectTo="/admin/products" label="품목 삭제" />
-          <Link href="/admin/products" className={buttonClass("outline", "small")}>품목 목록</Link>
+          <DeleteButton url={`/api/products/${id}`} confirmText={`'${product.name}' 품목을 삭제할까요?`} redirectTo="/admin/catalog/products" label="품목 삭제" />
+          <Link href="/admin/catalog/products" className={buttonClass("outline", "small")}>품목 목록</Link>
         </div>
       </header>
       <section className="grid gap-4 mt-7 lg:grid-cols-[minmax(0,2fr)_minmax(280px,1fr)]">
@@ -61,7 +61,7 @@ export default async function ProductDetailPage({ params }: { params: Promise<{ 
             </div>
             <Input name="code" label="SKU 코드 (선택)" placeholder="비우면 자동 생성" size="sm" fullWidth />
           </ApiForm>
-          <ApiForm url={`/api/products/${id}`} method="PATCH" title="품목 정보 수정" submitLabel="저장" redirectTo={`/admin/products/${id}`}>
+          <ApiForm url={`/api/products/${id}`} method="PATCH" title="품목 정보 수정" submitLabel="저장" redirectTo={`/admin/catalog/products/${id}`}>
             <ProductFields product={product} patterns={patterns} />
           </ApiForm>
         </div>

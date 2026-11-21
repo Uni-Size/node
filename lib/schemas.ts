@@ -59,7 +59,7 @@ export const inventorySchema = z.object({
 // 수선·명찰 작업 상태 변경. note는 수선 내용(수선에만 쓴다).
 export const workSchema = z.object({
   type: z.enum(["alteration", "nameTag"]),
-  status: z.nativeEnum(WorkStatus),
+  status: z.nativeEnum(WorkStatus, { message: "작업 상태를 확인해주세요." }),
   note: z.string().trim().max(200).optional(),
 });
 

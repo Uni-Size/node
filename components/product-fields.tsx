@@ -18,7 +18,7 @@ export function ProductFields({ product, patterns }: { product?: { name: string;
           <option value="">선택</option>
           {patterns.map((p) => <option key={p.id} value={p.id}>{patternLabel(p)}</option>)}
         </select>
-        {patterns.length === 0 && <span className="text-12 text-gray-500"><Link href="/admin/patterns" className="font-semibold text-primary-600">패턴 관리</Link>에서 먼저 패턴을 등록해주세요.</span>}
+        {patterns.length === 0 && <span className="text-12 text-gray-500"><Link href="/admin/catalog/patterns" className="font-semibold text-primary-600">패턴 관리</Link>에서 먼저 패턴을 등록해주세요.</span>}
       </label>
     </>
   );

@@ -39,13 +39,13 @@ export default async function PurchaseDetailPage({ params }: { params: Promise<{
           </p>
         </div>
         <div className="flex items-center gap-3">
-          {open && nothingReceived && <DeleteButton url={`/api/purchases/${po.id}`} confirmText={`${po.number} 발주를 취소할까요?`} redirectTo="/admin/purchases" label="발주 취소" />}
-          <Link href="/admin/purchases" className={buttonClass("outline", "small")}>발주 목록</Link>
+          {open && nothingReceived && <DeleteButton url={`/api/purchases/${po.id}`} confirmText={`${po.number} 발주를 취소할까요?`} redirectTo="/admin/stock/purchases" label="발주 취소" />}
+          <Link href="/admin/stock/purchases" className={buttonClass("outline", "small")}>발주 목록</Link>
         </div>
       </header>
       <section className="mt-7 max-w-3xl">
         {open ? (
-          <ApiForm url={`/api/purchases/${po.id}/receive`} title="입고 처리" submitLabel="입고" redirectTo={`/admin/purchases/${po.id}`}>
+          <ApiForm url={`/api/purchases/${po.id}/receive`} title="입고 처리" submitLabel="입고" redirectTo={`/admin/stock/purchases/${po.id}`}>
             <p className="text-12 text-gray-500">들어온 수량을 확인하고 입고하세요. 보유 재고가 늘고, 발주 대기 주문에 자동 배정됩니다.</p>
             <Table columns={columns} data={po.items} getRowKey={(i) => i.id} />
           </ApiForm>

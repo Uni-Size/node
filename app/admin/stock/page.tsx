@@ -166,7 +166,7 @@ export default async function InventoryPage({
                           <tr key={r.id}>
                             <th className="sticky left-0 z-10 p-3 text-left font-normal bg-white border-b border-gray-100 whitespace-nowrap">
                               <Link
-                                href={`/admin/products/${r.id}`}
+                                href={`/admin/catalog/products/${r.id}`}
                                 className="font-semibold text-primary-600 hover:underline"
                               >
                                 {r.name}

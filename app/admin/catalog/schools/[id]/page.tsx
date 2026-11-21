@@ -21,13 +21,13 @@ export default async function SchoolDetailPage({ params, searchParams }: { param
   ]);
   if (!school) notFound();
 
-  const here = `/admin/schools/${id}`;
+  const here = `/admin/catalog/schools/${id}`;
   const editing = school.products.find((sp) => sp.productId === edit);
   const linked = new Set(school.products.map((sp) => sp.productId));
   const addable = allProducts.filter((p) => !linked.has(p.id));
 
   const columns: Column<(typeof school.products)[number]>[] = [
-    { key: "name", header: "품목", render: (sp) => <Link href={`/admin/products/${sp.productId}`} className="font-semibold text-primary-600 hover:underline">{sp.product.name}</Link> },
+    { key: "name", header: "품목", render: (sp) => <Link href={`/admin/catalog/products/${sp.productId}`} className="font-semibold text-primary-600 hover:underline">{sp.product.name}</Link> },
     { key: "category", header: "분류", render: (sp) => `${sp.product.category} · ${sp.product.itemType}` },
     { key: "skus", header: "사이즈", align: "right", render: (sp) => `${sp.product._count.skus}개` },
     { key: "price", header: "가격", align: "right", render: (sp) => `${sp.price.toLocaleString("ko-KR")}원` },
@@ -49,7 +49,7 @@ export default async function SchoolDetailPage({ params, searchParams }: { param
           <h1 className="text-20 sm:text-24 font-bold text-gray-900">{school.name} <small className="text-14 font-medium text-gray-500">{school.year}</small></h1>
           <p className="mt-1 text-13 text-gray-500">이 학교 학생이 주문 화면에서 보는 품목과 가격입니다. 가격 변경은 이후 주문부터 적용됩니다.</p>
         </div>
-        <Link href="/admin/schools" className={buttonClass("outline", "small")}>학교 목록</Link>
+        <Link href="/admin/catalog/schools" className={buttonClass("outline", "small")}>학교 목록</Link>
       </header>
       <section className="grid gap-4 mt-7 lg:grid-cols-[minmax(0,2fr)_minmax(280px,1fr)]">
         <Table columns={columns} data={school.products} getRowKey={(sp) => sp.productId} emptyMessage="판매할 품목이 없습니다. 오른쪽에서 추가해주세요." />
@@ -81,7 +81,7 @@ export default async function SchoolDetailPage({ params, searchParams }: { param
             </ApiForm>
           ) : (
             <p className="p-5 bg-white border border-gray-200 rounded-xl text-13 text-gray-500">
-              추가할 수 있는 품목이 없습니다. <Link href="/admin/products" className="font-semibold text-primary-600">품목 관리</Link>에서 먼저 품목을 만들어주세요.
+              추가할 수 있는 품목이 없습니다. <Link href="/admin/catalog/products" className="font-semibold text-primary-600">품목 관리</Link>에서 먼저 품목을 만들어주세요.
             </p>
           )}
         </div>

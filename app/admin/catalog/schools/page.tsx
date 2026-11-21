@@ -19,7 +19,7 @@ export default async function SchoolsPage({ searchParams }: { searchParams: Prom
   const editing = schools.find((s) => s.id === edit);
 
   const columns: Column<(typeof schools)[number]>[] = [
-    { key: "name", header: "학교", render: (s) => <Link href={`/admin/schools/${s.id}`} className="font-semibold text-primary-600 hover:underline">{s.name}</Link> },
+    { key: "name", header: "학교", render: (s) => <Link href={`/admin/catalog/schools/${s.id}`} className="font-semibold text-primary-600 hover:underline">{s.name}</Link> },
     { key: "year", header: "입학 연도", render: (s) => s.year },
     { key: "fitting", header: "측정 기간", render: (s) => `${day(s.fittingStartsAt)} ~ ${day(s.fittingEndsAt)}` },
     { key: "products", header: "취급 품목", align: "right", render: (s) => `${s._count.products}개` },
@@ -27,7 +27,7 @@ export default async function SchoolsPage({ searchParams }: { searchParams: Prom
     {
       key: "action", header: "관리", render: (s) => (
         <div className="flex items-start gap-3">
-          <Link href={`/admin/schools?edit=${s.id}`} className="text-12 text-primary-600 hover:underline">수정</Link>
+          <Link href={`/admin/catalog/schools?edit=${s.id}`} className="text-12 text-primary-600 hover:underline">수정</Link>
           <DeleteButton url={`/api/schools/${s.id}`} confirmText={`'${s.name}'을(를) 삭제할까요?`} />
         </div>
       ),
@@ -50,8 +50,8 @@ export default async function SchoolsPage({ searchParams }: { searchParams: Prom
             method={editing ? "PATCH" : "POST"}
             title={editing ? "학교 수정" : "학교 추가"}
             submitLabel={editing ? "저장" : "추가"}
-            cancelHref={editing && "/admin/schools"}
-            redirectTo={editing && "/admin/schools"}
+            cancelHref={editing && "/admin/catalog/schools"}
+            redirectTo={editing && "/admin/catalog/schools"}
           >
             <Input name="name" label="학교 이름" size="sm" defaultValue={editing?.name} required fullWidth />
             <Input name="year" label="입학 연도" type="number" size="sm" defaultValue={editing?.year ?? new Date().getFullYear() + 1} required fullWidth />

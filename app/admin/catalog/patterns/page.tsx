@@ -46,13 +46,13 @@ export default async function PatternsPage({ searchParams }: { searchParams: Pro
     { key: "season", header: "계절", render: (p) => <Badge size="small" variant={p.season === "WINTER" ? "info" : "warning"}>{seasonLabel[p.season]}</Badge> },
     {
       key: "products", header: "사용 품목", render: (p) => p.products.length === 0 ? <span className="text-gray-400">없음</span> : p.products.map((product, i) => (
-        <span key={product.id}>{i > 0 && ", "}<Link href={`/admin/products/${product.id}`} className="text-primary-600 hover:underline">{product.name}</Link></span>
+        <span key={product.id}>{i > 0 && ", "}<Link href={`/admin/catalog/products/${product.id}`} className="text-primary-600 hover:underline">{product.name}</Link></span>
       )),
     },
     {
       key: "action", header: "관리", render: (p) => (
         <div className="flex items-start gap-3">
-          <Link href={`/admin/patterns?edit=${p.id}`} className="text-12 text-primary-600 hover:underline">수정</Link>
+          <Link href={`/admin/catalog/patterns?edit=${p.id}`} className="text-12 text-primary-600 hover:underline">수정</Link>
           <DeleteButton url={`/api/patterns/${p.id}`} confirmText={`'${p.name}' 패턴을 삭제할까요?`} />
         </div>
       ),
@@ -74,8 +74,8 @@ export default async function PatternsPage({ searchParams }: { searchParams: Pro
             method={editing ? "PATCH" : "POST"}
             title={editing ? "패턴 수정" : "패턴 추가"}
             submitLabel={editing ? "저장" : "추가"}
-            cancelHref={editing && "/admin/patterns"}
-            redirectTo={editing && "/admin/patterns"}
+            cancelHref={editing && "/admin/catalog/patterns"}
+            redirectTo={editing && "/admin/catalog/patterns"}
             multipart
           >
             <Input name="name" label="패턴 이름" placeholder="A형 재킷" size="sm" defaultValue={editing?.name} required fullWidth />

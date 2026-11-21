@@ -14,7 +14,7 @@ export default async function ProductsPage() {
   }), prisma.pattern.findMany({ omit: { image: true }, orderBy: [{ name: "asc" }, { part: "asc" }, { gender: "asc" }, { season: "asc" }] })]);
 
   const columns: Column<(typeof products)[number]>[] = [
-    { key: "name", header: "품목", render: (p) => <Link href={`/admin/products/${p.id}`} className="font-semibold text-primary-600 hover:underline">{p.name}</Link> },
+    { key: "name", header: "품목", render: (p) => <Link href={`/admin/catalog/products/${p.id}`} className="font-semibold text-primary-600 hover:underline">{p.name}</Link> },
     { key: "category", header: "분류", render: (p) => `${p.category} · ${p.itemType}` },
     { key: "pattern", header: "패턴", render: (p) => patternLabel(p.pattern) },
     { key: "sizes", header: "사이즈", render: (p) => p.skus.map((s) => s.size).join(", ") || <span className="text-gray-400">없음</span> },

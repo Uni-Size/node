@@ -45,11 +45,11 @@ export default async function WorkPage({ searchParams }: { searchParams: Promise
         <p className="mt-1 text-13 text-gray-500">준비 완료 전 주문 품목의 수선·명찰 작업입니다. 작업이 남아 있으면 주문을 &lsquo;수령 가능&rsquo;으로 바꿀 수 없습니다.</p>
       </header>
       <nav className="flex gap-6 mt-7 mb-3 border-b border-gray-200 text-13" aria-label="작업 보기">
-        <Link href="/admin/work" className={tab(!all)}>작업 필요 <span className="px-1.5 rounded-full bg-gray-100 text-11 text-gray-600">{workCount}</span></Link>
-        <Link href="/admin/work?view=all" className={tab(all)}>진행 중 주문 전체 <span className="px-1.5 rounded-full bg-gray-100 text-11 text-gray-600">{activeCount}</span></Link>
+        <Link href="/admin/orders/work" className={tab(!all)}>작업 필요 <span className="px-1.5 rounded-full bg-gray-100 text-11 text-gray-600">{workCount}</span></Link>
+        <Link href="/admin/orders/work?view=all" className={tab(all)}>진행 중 주문 전체 <span className="px-1.5 rounded-full bg-gray-100 text-11 text-gray-600">{activeCount}</span></Link>
       </nav>
       <Table columns={columns} data={items} getRowKey={(i) => i.id}
-        emptyMessage={all ? "준비 중인 주문 품목이 없습니다." : <>진행 중인 작업이 없습니다. 작업을 요청하려면 <Link href="/admin/work?view=all" className="font-semibold text-primary-600">진행 중 주문 전체</Link>에서 &lsquo;요청&rsquo;을 누르세요.</>} />
+        emptyMessage={all ? "준비 중인 주문 품목이 없습니다." : <>진행 중인 작업이 없습니다. 작업을 요청하려면 <Link href="/admin/orders/work?view=all" className="font-semibold text-primary-600">진행 중 주문 전체</Link>에서 &lsquo;요청&rsquo;을 누르세요.</>} />
     </>
   );
 }

@@ -42,7 +42,7 @@ export default async function PurchasesPage() {
     { key: "qty", header: "발주 수량", align: "right", render: (n) => <input name={`qty-${n.id}`} type="number" min={0} defaultValue={n.suggested} aria-label={`${n.product.name} ${n.size} 발주 수량`} className={numberInput} /> },
   ];
   const orderColumns: Column<(typeof orders)[number]>[] = [
-    { key: "number", header: "발주번호", render: (o) => <Link href={`/admin/purchases/${o.id}`} className="font-semibold text-primary-600 hover:underline whitespace-nowrap">{o.number}</Link> },
+    { key: "number", header: "발주번호", render: (o) => <Link href={`/admin/stock/purchases/${o.id}`} className="font-semibold text-primary-600 hover:underline whitespace-nowrap">{o.number}</Link> },
     { key: "orderedAt", header: "발주일", render: (o) => day(o.orderedAt) },
     { key: "progress", header: "입고", align: "right", render: (o) => `${o.items.reduce((s, i) => s + i.receivedQuantity, 0)} / ${o.items.reduce((s, i) => s + i.quantity, 0)}개` },
     { key: "status", header: "상태", render: (o) => o.status === "RECEIVED"
@@ -64,7 +64,7 @@ export default async function PurchasesPage() {
               <p className="mt-3 text-13 text-gray-500">재고가 없어 대기 중인 주문이 없습니다.</p>
             </div>
           ) : (
-            <ApiForm url="/api/purchases" title="발주 필요" submitLabel="발주서 만들기" redirectTo="/admin/purchases">
+            <ApiForm url="/api/purchases" title="발주 필요" submitLabel="발주서 만들기" redirectTo="/admin/stock/purchases">
               <p className="text-12 text-gray-500">발주 수량 = 대기 주문 − 가용 − 입고 예정. 필요하면 고쳐서 발주하세요.</p>
               <Table columns={needColumns} data={needs} getRowKey={(n) => n.id} />
             </ApiForm>
