@@ -2,6 +2,7 @@ import { OrderStatus, Prisma } from "@prisma/client";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireStaff } from "@/lib/auth";
+import { ApiError } from "@/lib/admin-api";
 import { allocateBackorders } from "@/lib/orders";
 import { prisma } from "@/lib/prisma";
 
@@ -20,12 +21,23 @@ export async function POST(request:Request,{params}:{params:Promise<{id:string}>
       const released=[...new Set(items.filter(i=>i.allocation==="ALLOCATED").map(i=>i.skuId))];
       if(released.length>0)await allocateBackorders(tx,released,user.id);
     }
-if(body.data.action==="READY")for(const item of order.items)await tx.orderItem.update({where:{id:item.id},data:{preparedQty:item.quantity}});if(body.data.action==="RECEIVED"){for(const item of order.items)await tx.orderItem.update({where:{id:item.id},data:{receivedQty:item.quantity}});await tx.receipt.create({data:{orderId:id,receiverName:body.data.receiverName!}});}await tx.auditLog.create({data:{userId:user.id,action:`ORDER_${body.data.action}`,entityType:"Order",entityId:id}});
+if(body.data.action==="READY")for(const item of order.items)await tx.orderItem.update({where:{id:item.id},data:{preparedQty:item.quantity}});if(body.data.action==="RECEIVED"){for(const item of order.items){
+      // 수령: 가져간 수량만큼 보유와 예약을 함께 줄인다(가용은 그대로). 일부 수령 뒤라면 남은 수량만.
+      // 예약은 0 아래로 내리지 않는다 — 배정 표시만 있고 예약이 안 잡힌 옛 데이터(시드 주문) 때문. 정상 데이터에선 결과가 같다.
+      const remaining=item.quantity-item.receivedQty;
+      if(remaining>0&&item.allocation==="ALLOCATED"){
+        const updated=await tx.$executeRaw`UPDATE "Inventory" SET "onHand" = "onHand" - ${remaining}, "reserved" = GREATEST("reserved" - ${remaining}, 0), "version" = "version" + 1, "updatedAt" = NOW() WHERE "skuId" = ${item.skuId} AND "onHand" >= ${remaining}`;
+        if(updated!==1)throw new ApiError(409,"보유 재고가 수령 수량보다 적습니다. 재고를 확인해주세요.");
+      }
+      await tx.orderItem.update({where:{id:item.id},data:{receivedQty:item.quantity}});
+    }await tx.receipt.create({data:{orderId:id,receiverName:body.data.receiverName!}});}await tx.auditLog.create({data:{userId:user.id,action:`ORDER_${body.data.action}`,entityType:"Order",entityId:id}});
     return true;
   },{isolationLevel:Prisma.TransactionIsolationLevel.Serializable}).catch((error)=>{
     // P2034 = 동시 트랜잭션 충돌(직렬화 실패)
     if(error instanceof Prisma.PrismaClientKnownRequestError&&error.code==="P2034")return false;
+    if(error instanceof ApiError)return error;
     throw error;
   });
+  if(changed instanceof ApiError)return NextResponse.json({message:changed.message},{status:changed.status});
   if(!changed)return NextResponse.json({message:"다른 처리와 겹쳤습니다. 새로고침 후 다시 시도해주세요."},{status:409});
   return NextResponse.json({ok:true});}
