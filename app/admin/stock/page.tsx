@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { GarmentPart, Season } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import {
+  bySize,
   genderLabel,
   partLabel,
   seasonLabel,
@@ -20,9 +21,6 @@ const sum = (list: Stock[]) =>
     }),
     { onHand: 0, reserved: 0 },
   );
-// "95", "100", "76", "M" 같은 사이즈를 숫자 우선으로 정렬
-const bySize = (a: string, b: string) =>
-  a.localeCompare(b, "ko", { numeric: true });
 
 export default async function InventoryPage({
   searchParams,

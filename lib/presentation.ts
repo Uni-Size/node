@@ -36,6 +36,8 @@ export const selectClass = "w-full h-9 px-2.5 text-13 text-gray-700 border borde
 export const genderLabel: Record<PatternGender, string> = { MALE: "남", FEMALE: "여", UNISEX: "공용" };
 export const seasonLabel: Record<Season, string> = { WINTER: "동복", SUMMER: "하복" };
 export const partLabel: Record<GarmentPart, string> = { TOP: "상의", BOTTOM: "하의" };
+// "95", "100", "76", "M" 같은 사이즈를 숫자 우선으로 정렬
+export const bySize = (a: string, b: string) => a.localeCompare(b, "ko", { numeric: true });
 export const patternLabel = (p: { name: string; gender: PatternGender; season: Season; part: GarmentPart }) => `${p.name} · ${partLabel[p.part]} · ${genderLabel[p.gender]} · ${seasonLabel[p.season]}`;
 export const workStatusLabel: Record<WorkStatus, string> = { NOT_REQUIRED: "없음", PENDING: "대기", IN_PROGRESS: "작업 중", DONE: "완료" };
 export const workVariant: Record<WorkStatus, BadgeProps["variant"]> = { NOT_REQUIRED: "default", PENDING: "warning", IN_PROGRESS: "info", DONE: "success" };
