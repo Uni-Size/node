@@ -7,8 +7,9 @@ const optionalDate = z.preprocess((v) => (v === "" || v === undefined ? null : v
 const checkbox = z.preprocess((v) => v === "on" || v === true, z.boolean());
 // 받침 유무로 조사 고르기: "이름" → 이름을/이름은, "사이즈" → 사이즈를/사이즈는
 const hasBatchim = (word: string) => { const c = word.charCodeAt(word.length - 1) - 0xac00; return c >= 0 && c <= 11171 && c % 28 !== 0; };
+// 칸 자체가 빠지면(undefined) min보다 먼저 타입 검사에서 걸리므로 같은 메시지를 준다.
 const text = (label: string, max = 50) =>
-  z.string().trim()
+  z.string({ message: `${label}${hasBatchim(label) ? "을" : "를"} 입력해주세요.` }).trim()
     .min(1, `${label}${hasBatchim(label) ? "을" : "를"} 입력해주세요.`)
     .max(max, `${label}${hasBatchim(label) ? "은" : "는"} ${max}자까지 입력할 수 있습니다.`);
 
