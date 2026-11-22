@@ -1,3 +1,4 @@
+-- 개발 단계에서 마이그레이션 10개를 최종 스키마 하나로 합쳤다(2026-11-22). 이후 변경은 새 마이그레이션으로 추가한다.
 -- CreateSchema
 CREATE SCHEMA IF NOT EXISTS "public";
 
@@ -12,6 +13,15 @@ CREATE TYPE "FulfillmentMethod" AS ENUM ('PICKUP', 'DELIVERY');
 
 -- CreateEnum
 CREATE TYPE "AllocationStatus" AS ENUM ('UNALLOCATED', 'ALLOCATED', 'BACKORDERED', 'RELEASED');
+
+-- CreateEnum
+CREATE TYPE "PatternGender" AS ENUM ('MALE', 'FEMALE', 'UNISEX');
+
+-- CreateEnum
+CREATE TYPE "Season" AS ENUM ('WINTER', 'SUMMER');
+
+-- CreateEnum
+CREATE TYPE "GarmentPart" AS ENUM ('TOP', 'BOTTOM');
 
 -- CreateEnum
 CREATE TYPE "WorkStatus" AS ENUM ('NOT_REQUIRED', 'PENDING', 'IN_PROGRESS', 'DONE');
@@ -74,11 +84,25 @@ CREATE TABLE "Student" (
 );
 
 -- CreateTable
+CREATE TABLE "Pattern" (
+    "id" TEXT NOT NULL,
+    "name" TEXT NOT NULL,
+    "gender" "PatternGender" NOT NULL,
+    "season" "Season" NOT NULL,
+    "part" "GarmentPart" NOT NULL,
+    "image" BYTEA,
+    "imageType" TEXT,
+    "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "Pattern_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
 CREATE TABLE "Product" (
     "id" TEXT NOT NULL,
     "category" TEXT NOT NULL,
     "itemType" TEXT NOT NULL,
-    "basePattern" TEXT NOT NULL,
+    "patternId" TEXT NOT NULL,
     "name" TEXT NOT NULL,
 
     CONSTRAINT "Product_pkey" PRIMARY KEY ("id")
@@ -90,8 +114,19 @@ CREATE TABLE "SchoolProduct" (
     "productId" TEXT NOT NULL,
     "price" INTEGER NOT NULL,
     "isRequired" BOOLEAN NOT NULL DEFAULT false,
+    "supportedQty" INTEGER NOT NULL DEFAULT 0,
+    "gender" "PatternGender" NOT NULL DEFAULT 'UNISEX',
 
     CONSTRAINT "SchoolProduct_pkey" PRIMARY KEY ("schoolId","productId")
+);
+
+-- CreateTable
+CREATE TABLE "SchoolProductExchange" (
+    "schoolId" TEXT NOT NULL,
+    "fromProductId" TEXT NOT NULL,
+    "toProductId" TEXT NOT NULL,
+
+    CONSTRAINT "SchoolProductExchange_pkey" PRIMARY KEY ("schoolId","fromProductId","toProductId")
 );
 
 -- CreateTable
@@ -123,6 +158,8 @@ CREATE TABLE "Order" (
     "idempotencyKey" TEXT,
     "studentId" TEXT NOT NULL,
     "status" "OrderStatus" NOT NULL DEFAULT 'DRAFT',
+    "deliveryAddress" TEXT,
+    "shippingFee" INTEGER NOT NULL DEFAULT 0,
     "approvedAt" TIMESTAMP(3),
     "readyAt" TIMESTAMP(3),
     "receivedAt" TIMESTAMP(3),
@@ -138,10 +175,13 @@ CREATE TABLE "OrderItem" (
     "orderId" TEXT NOT NULL,
     "skuId" TEXT NOT NULL,
     "quantity" INTEGER NOT NULL,
+    "exchangedFromProductId" TEXT,
+    "supportedQty" INTEGER NOT NULL DEFAULT 0,
     "unitPrice" INTEGER NOT NULL,
     "fulfillment" "FulfillmentMethod" NOT NULL DEFAULT 'PICKUP',
     "allocation" "AllocationStatus" NOT NULL DEFAULT 'UNALLOCATED',
     "alteration" "WorkStatus" NOT NULL DEFAULT 'NOT_REQUIRED',
+    "alterationNote" TEXT,
     "nameTag" "WorkStatus" NOT NULL DEFAULT 'NOT_REQUIRED',
     "preparedQty" INTEGER NOT NULL DEFAULT 0,
     "receivedQty" INTEGER NOT NULL DEFAULT 0,
@@ -243,6 +283,9 @@ CREATE UNIQUE INDEX "School_name_year_key" ON "School"("name", "year");
 CREATE INDEX "Student_name_previousSchool_idx" ON "Student"("name", "previousSchool");
 
 -- CreateIndex
+CREATE UNIQUE INDEX "Pattern_name_gender_season_part_key" ON "Pattern"("name", "gender", "season", "part");
+
+-- CreateIndex
 CREATE UNIQUE INDEX "Sku_code_key" ON "Sku"("code");
 
 -- CreateIndex
@@ -273,10 +316,19 @@ ALTER TABLE "Student" ADD CONSTRAINT "Student_userId_fkey" FOREIGN KEY ("userId"
 ALTER TABLE "Student" ADD CONSTRAINT "Student_schoolId_fkey" FOREIGN KEY ("schoolId") REFERENCES "School"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
+ALTER TABLE "Product" ADD CONSTRAINT "Product_patternId_fkey" FOREIGN KEY ("patternId") REFERENCES "Pattern"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
 ALTER TABLE "SchoolProduct" ADD CONSTRAINT "SchoolProduct_schoolId_fkey" FOREIGN KEY ("schoolId") REFERENCES "School"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "SchoolProduct" ADD CONSTRAINT "SchoolProduct_productId_fkey" FOREIGN KEY ("productId") REFERENCES "Product"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "SchoolProductExchange" ADD CONSTRAINT "SchoolProductExchange_schoolId_fromProductId_fkey" FOREIGN KEY ("schoolId", "fromProductId") REFERENCES "SchoolProduct"("schoolId", "productId") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "SchoolProductExchange" ADD CONSTRAINT "SchoolProductExchange_schoolId_toProductId_fkey" FOREIGN KEY ("schoolId", "toProductId") REFERENCES "SchoolProduct"("schoolId", "productId") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "Sku" ADD CONSTRAINT "Sku_productId_fkey" FOREIGN KEY ("productId") REFERENCES "Product"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
@@ -311,3 +363,7 @@ ALTER TABLE "MessageLog" ADD CONSTRAINT "MessageLog_orderId_fkey" FOREIGN KEY ("
 -- AddForeignKey
 ALTER TABLE "AuditLog" ADD CONSTRAINT "AuditLog_userId_fkey" FOREIGN KEY ("userId") REFERENCES "User"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
+
+-- 가용(보유 − 예약)이 음수가 되지 않도록 DB에서 막는다. 앱 코드(재고 수정·배정)도 먼저 검사하지만, 이 제약이 마지막 안전장치다.
+-- Prisma 스키마는 CHECK 제약을 표현하지 못하므로 SQL로만 관리한다(prisma migrate diff에는 나타나지 않음).
+ALTER TABLE "Inventory" ADD CONSTRAINT "Inventory_stock_non_negative" CHECK ("reserved" >= 0 AND "onHand" >= "reserved");
