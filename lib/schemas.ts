@@ -26,6 +26,12 @@ export const patternSchema = z.object({
   part: z.nativeEnum(GarmentPart, { message: "상의·하의를 선택해주세요." }),
 });
 
+// 패턴 폼의 수선 칸: "alt-<수선 종류 ID>" = OPTIONAL(선택) | REQUIRED(필수). 빈 값이면 그 패턴은 수선 불가.
+export const patternAlterations = (fields: Record<string, string>) =>
+  Object.entries(fields).filter(([k, v]) => k.startsWith("alt-") && (v === "OPTIONAL" || v === "REQUIRED")).map(([k, v]) => ({ alterationTypeId: k.slice(4), required: v === "REQUIRED" }));
+
+export const alterationTypeSchema = z.object({ name: text("수선 이름") });
+
 // 업로드 이미지 검사. SVG는 스크립트를 품을 수 있어 받지 않는다.
 export const imageTypes = ["image/png", "image/jpeg", "image/webp"];
 const MAX_IMAGE_BYTES = 2 * 1024 * 1024;

@@ -9,7 +9,7 @@ import { Input } from "@/components/ui/Input";
 import { SHIPPING_FEE } from "@/lib/presentation";
 
 // hidden: 학생 성별에 안 맞아 카드로는 안 보이고 교체 대상으로만 쓰는 품목
-type Product = { id: string; name: string; price: number; supported: number; hidden: boolean; exchangeTo: string[]; skus: { id: string; size: string }[] };
+type Product = { id: string; name: string; price: number; supported: number; hidden: boolean; exchangeTo: string[]; skus: { id: string; size: string }[]; alterations: { name: string; required: boolean }[] };
 type Fulfillment = "PICKUP" | "DELIVERY";
 // 카드(품목)마다: 실제로 받을 품목(교체 시 다른 품목), 사이즈, 추가 구입 수량, 다른 사이즈 추가 구입, 수령 방법
 type Line = { skuId: string; qty: number };
@@ -122,6 +122,13 @@ export function OrderCreateForm({ studentId, products: all }: { studentId: strin
                 <p className="mt-1 text-13 text-gray-500">{won(p.price)} / 벌</p>
               )}
             </div>
+
+            {r.alterations.length > 0 && (
+              <div className="flex flex-col gap-0.5 text-12 text-gray-600">
+                {r.alterations.some((a) => a.required) && <p><b className="font-semibold text-primary-600">필수 수선</b> {r.alterations.filter((a) => a.required).map((a) => a.name).join(", ")} · 매장에서 치수를 재서 맞춰 드려요.</p>}
+                {r.alterations.some((a) => !a.required) && <p><b className="font-semibold text-gray-700">선택 수선</b> {r.alterations.filter((a) => !a.required).map((a) => a.name).join(", ")} · 원하면 매장에 말씀해주세요.</p>}
+              </div>
+            )}
 
             {canExchange && (
               <div className="flex flex-col gap-2">

@@ -20,7 +20,7 @@ export async function POST(request:Request){
   const student=await prisma.student.findUnique({where:{id:parsed.data.studentId}}); if(!student||student.userId!==user.id)return fail("학생 정보에 접근할 수 없습니다.",403);
 
   const skuIds=parsed.data.items.map(i=>i.skuId);
-  const schoolProducts=await prisma.schoolProduct.findMany({where:{schoolId:student.schoolId},include:{product:{select:{skus:{where:{id:{in:skuIds}},select:{id:true}}}},exchangesTo:{select:{toProductId:true}}}});
+  const schoolProducts=await prisma.schoolProduct.findMany({where:{schoolId:student.schoolId},include:{product:{select:{skus:{where:{id:{in:skuIds}},select:{id:true}},pattern:{select:{alterations:{where:{required:true},select:{alterationType:{select:{name:true}}},orderBy:{alterationType:{name:"asc"}}}}}}},exchangesTo:{select:{toProductId:true}}}});
   const spById=new Map(schoolProducts.map(sp=>[sp.productId,sp]));
   const spBySku=new Map(schoolProducts.flatMap(sp=>sp.product.skus.map(sku=>[sku.id,sp] as const)));
   if(skuIds.some(id=>!spBySku.has(id)))return fail("판매할 수 없는 품목이 포함되어 있습니다.");
@@ -35,11 +35,13 @@ export async function POST(request:Request){
   // 지원 수량은 원래 지원 품목 기준으로 나눈다(교체했으면 교체 전 품목의 지원 수량을 쓴다)
   const split=splitSupported(parsed.data.items.map(i=>({...i,productId:i.exchangedFromProductId??spBySku.get(i.skuId)!.productId})),new Map(schoolProducts.map(sp=>[sp.productId,sp.supportedQty])));
   // 같은 사이즈·같은 수령 방법이 두 줄이면(예: 치마→바지 교체 + 바지 추가 구입) 한 줄로 합친다(OrderItem 유니크 키)
-  const merged=new Map<string,{skuId:string;fulfillment:"PICKUP"|"DELIVERY";quantity:number;supportedQty:number;exchangedFromProductId:string|null;unitPrice:number}>();
+  // 받는 품목의 패턴에 필수 수선(예: 바지 기장)이 있으면 수선 대기로 넣는다. 치수는 스태프가 수선 내용에 적는다.
+  const requiredAlteration=(skuId:string)=>{const names=spBySku.get(skuId)!.product.pattern.alterations.map(a=>a.alterationType.name);return names.length?{alteration:"PENDING" as const,alterationNote:names.join(", ")}:{};};
+  const merged=new Map<string,{skuId:string;fulfillment:"PICKUP"|"DELIVERY";quantity:number;supportedQty:number;exchangedFromProductId:string|null;unitPrice:number;alteration?:"PENDING";alterationNote?:string}>();
   for(const i of split){
     const key=`${i.skuId}|${i.fulfillment}`; const m=merged.get(key);
     if(m){m.quantity+=i.quantity;m.supportedQty+=i.supportedQty;m.exchangedFromProductId??=i.exchangedFromProductId??null;}
-    else merged.set(key,{skuId:i.skuId,fulfillment:i.fulfillment,quantity:i.quantity,supportedQty:i.supportedQty,exchangedFromProductId:i.exchangedFromProductId??null,unitPrice:spBySku.get(i.skuId)!.price});
+    else merged.set(key,{skuId:i.skuId,fulfillment:i.fulfillment,quantity:i.quantity,supportedQty:i.supportedQty,exchangedFromProductId:i.exchangedFromProductId??null,unitPrice:spBySku.get(i.skuId)!.price,...requiredAlteration(i.skuId)});
   }
   const orderNumber=`UN-${new Date().toISOString().slice(0,10).replaceAll("-","")}-${crypto.randomUUID().slice(0,6).toUpperCase()}`;
   const {idempotencyKey}=parsed.data;
