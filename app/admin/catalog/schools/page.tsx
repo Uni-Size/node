@@ -17,7 +17,7 @@ export default async function SchoolsPage({ searchParams }: { searchParams: Prom
   const { edit, copy } = await searchParams;
   const schools = await prisma.school.findMany({
     orderBy: [{ name: "asc" }, { year: "desc" }],
-    include: { _count: { select: { students: true, products: true } } },
+    include: { _count: { select: { students: true, products: true } }, products: { select: { product: { select: { pattern: { select: { season: true } } } } } } },
   });
   const editing = schools.find((s) => s.id === edit);
   const source = schools.find((s) => s.id === copy); // 복제 원본(입학 연도)
@@ -62,7 +62,7 @@ export default async function SchoolsPage({ searchParams }: { searchParams: Prom
                       </span>
                     </td>
                     <td className={`${td} text-13 text-gray-600`}>{day(s.fittingStartsAt)} ~ {day(s.fittingEndsAt)}</td>
-                    <td className={`${td} text-right`}>{s._count.products}개</td>
+                    <td className={`${td} text-right whitespace-nowrap`}>동복 {s.products.filter((sp) => sp.product.pattern.season === "WINTER").length} · 하복 {s.products.filter((sp) => sp.product.pattern.season === "SUMMER").length}</td>
                     <td className={`${td} text-right`}>{s._count.students}명</td>
                     <td className={td}>
                       <div className="flex items-start gap-3">

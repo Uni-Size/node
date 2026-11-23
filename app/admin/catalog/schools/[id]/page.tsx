@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
-import { genderLabel, partLabel, selectClass } from "@/lib/presentation";
+import type { Season } from "@prisma/client";
+import { genderLabel, partLabel, seasonLabel, selectClass } from "@/lib/presentation";
 import { buttonClass } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
 import { Input } from "@/components/ui/Input";
@@ -15,7 +16,7 @@ export default async function SchoolDetailPage({ params, searchParams }: { param
   const [school, allProducts] = await Promise.all([
     prisma.school.findUnique({
       where: { id },
-      include: { products: { include: { product: { include: { _count: { select: { skus: true } }, pattern: { select: { part: true } } } }, exchangesTo: { select: { toProductId: true } } }, orderBy: { product: { name: "asc" } } } },
+      include: { products: { include: { product: { include: { _count: { select: { skus: true } }, pattern: { select: { part: true, season: true } } } }, exchangesTo: { select: { toProductId: true } } }, orderBy: { product: { name: "asc" } } } },
     }),
     prisma.product.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true, category: true } }),
   ]);
@@ -59,7 +60,22 @@ export default async function SchoolDetailPage({ params, searchParams }: { param
         <Link href="/admin/catalog/schools" className={buttonClass("outline", "small")}>학교 목록</Link>
       </header>
       <section className="grid gap-4 mt-7 lg:grid-cols-[minmax(0,2fr)_minmax(280px,1fr)]">
-        <Table columns={columns} data={school.products} getRowKey={(sp) => sp.productId} emptyMessage="판매할 품목이 없습니다. 오른쪽에서 추가해주세요." />
+        <div className="flex flex-col gap-6 self-start min-w-0">
+          {(["WINTER", "SUMMER"] as Season[]).map((season) => {
+            const rows = school.products.filter((sp) => sp.product.pattern.season === season);
+            // 송장·지원 안내표의 "지원금"과 맞춰 볼 수 있게 계절별 나라 지원 합계를 보여 준다
+            const support = rows.reduce((sum, sp) => sum + sp.price * sp.supportedQty, 0);
+            return (
+              <div key={season}>
+                <h2 className="flex items-baseline gap-2 mb-3 text-16 font-semibold text-gray-900">
+                  {seasonLabel[season]}
+                  <small className="text-12 font-normal text-gray-500">{rows.length}개 품목{support > 0 && ` · 지원금 ${support.toLocaleString("ko-KR")}원`}</small>
+                </h2>
+                <Table columns={columns} data={rows} getRowKey={(sp) => sp.productId} emptyMessage={`${seasonLabel[season]} 품목이 없습니다. 오른쪽에서 추가해주세요.`} />
+              </div>
+            );
+          })}
+        </div>
         <div className="self-start">
           {editing || addable.length > 0 ? (
             <ApiForm
