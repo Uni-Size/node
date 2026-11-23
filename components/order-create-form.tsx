@@ -9,7 +9,7 @@ import { Input } from "@/components/ui/Input";
 import { SHIPPING_FEE } from "@/lib/presentation";
 
 // hidden: 학생 성별에 안 맞아 카드로는 안 보이고 교체 대상으로만 쓰는 품목
-type Product = { id: string; name: string; price: number; required: boolean; supported: number; hidden: boolean; exchangeTo: string[]; skus: { id: string; size: string }[] };
+type Product = { id: string; name: string; price: number; supported: number; hidden: boolean; exchangeTo: string[]; skus: { id: string; size: string }[] };
 type Fulfillment = "PICKUP" | "DELIVERY";
 // 카드(품목)마다: 실제로 받을 품목(교체 시 다른 품목), 사이즈, 추가 구입 수량, 수령 방법
 type Row = { receive: string; skuId: string; extra: number; fulfillment: Fulfillment };
@@ -111,7 +111,7 @@ export function OrderCreateForm({ studentId, products: all }: { studentId: strin
             <div>
               <div className="flex items-center justify-between gap-2">
                 <b className="text-16 text-gray-900">{p.name}</b>
-                {p.required && <span className="text-11 font-semibold text-primary-500">필수</span>}
+                {supported && <span className="text-11 font-semibold text-primary-500">필수</span>}
               </div>
               {supported ? (
                 <p className="flex items-center gap-1.5 mt-1.5 text-13 font-semibold text-primary-600"><Gift className="w-4 h-4" /> 나라 지원 {p.supported}벌 무료</p>
@@ -143,10 +143,10 @@ export function OrderCreateForm({ studentId, products: all }: { studentId: strin
               <select
                 value={row.skuId}
                 onChange={(e) => update(p.id, { skuId: e.target.value })}
-                required={p.required}
+                required={supported}
                 className="h-11 px-3 border border-gray-200 rounded-lg bg-white text-15"
               >
-                <option value="">{p.required ? "사이즈를 선택해주세요" : "받지 않음"}</option>
+                <option value="">{supported ? "사이즈를 선택해주세요" : "받지 않음"}</option>
                 {r.skus.map((s) => <option key={s.id} value={s.id}>{s.size}</option>)}
               </select>
             </label>

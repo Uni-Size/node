@@ -4,7 +4,6 @@ import { prisma } from "@/lib/prisma";
 import type { Season } from "@prisma/client";
 import { genderLabel, partLabel, seasonLabel, selectClass } from "@/lib/presentation";
 import { buttonClass } from "@/components/ui/Button";
-import { Badge } from "@/components/ui/Badge";
 import { Input } from "@/components/ui/Input";
 import { Table, type Column } from "@/components/ui/Table";
 import { ApiForm, DeleteButton } from "@/components/api-form";
@@ -39,7 +38,6 @@ export default async function SchoolDetailPage({ params, searchParams }: { param
     { key: "gender", header: "대상", render: (sp) => genderLabel[sp.gender] },
     { key: "supported", header: "지원", align: "right", render: (sp) => (sp.supportedQty > 0 ? `${sp.supportedQty}개` : <span className="text-gray-400">-</span>) },
     { key: "exchange", header: "교체 수령", render: (sp) => (sp.exchangesTo.length > 0 ? sp.exchangesTo.map((e) => nameOf.get(e.toProductId)).join(", ") : <span className="text-gray-400">-</span>) },
-    { key: "required", header: "필수", render: (sp) => (sp.isRequired ? <Badge size="small" variant="info">필수</Badge> : <span className="text-gray-400">선택</span>) },
     {
       key: "action", header: "관리", render: (sp) => (
         <div className="flex items-start gap-3">
@@ -108,10 +106,7 @@ export default async function SchoolDetailPage({ params, searchParams }: { param
               </label>
               <p className="-mt-2 text-12 text-gray-500">주문 화면에서 이 품목이 보이는 학생입니다. 교체 대상으로는 성별과 관계없이 받을 수 있습니다(예: 치마는 여학생, 바지는 남학생 + 치마→바지 교체).</p>
               <Input name="supportedQty" label="나라 지원 수량" type="number" min={0} max={10} size="sm" defaultValue={editing?.supportedQty ?? 0} required fullWidth />
-              <p className="-mt-2 text-12 text-gray-500">학생 1명당 무료로 지원되는 수량입니다. 넘는 수량은 위 가격으로 추가 구입합니다.</p>
-              <label className="flex items-center gap-2 text-13 text-gray-700">
-                <input type="checkbox" name="isRequired" defaultChecked={editing?.isRequired} className="w-4 h-4" /> 필수 품목 (주문 시 반드시 선택)
-              </label>
+              <p className="-mt-2 text-12 text-gray-500">학생 1명당 무료로 지원되는 수량입니다. 지원 수량이 있으면 학생은 반드시 사이즈를 골라 받고, 넘는 수량은 위 가격으로 추가 구입합니다.</p>
               {editing && (
                 <fieldset className="flex flex-col gap-2 text-13 text-gray-700">
                   <legend className="mb-1 text-15">교체 수령 ({partLabel[editing.product.pattern.part]})</legend>
