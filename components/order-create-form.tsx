@@ -9,11 +9,12 @@ import { Input } from "@/components/ui/Input";
 import { SHIPPING_FEE } from "@/lib/presentation";
 
 // hidden: 학생 성별에 안 맞아 카드로는 안 보이고 교체 대상으로만 쓰는 품목
-type Product = { id: string; name: string; price: number; supported: number; hidden: boolean; exchangeTo: string[]; skus: { id: string; size: string }[]; alterations: { name: string; required: boolean }[] };
+type Product = { id: string; name: string; price: number; supported: number; hidden: boolean; exchangeTo: string[]; skus: { id: string; size: string }[]; alterations: { id: string; name: string; required: boolean }[] };
 type Fulfillment = "PICKUP" | "DELIVERY";
 // 카드(품목)마다: 실제로 받을 품목(교체 시 다른 품목), 사이즈, 추가 구입 수량, 다른 사이즈 추가 구입, 수령 방법
 type Line = { skuId: string; qty: number };
-type Row = { receive: string; skuId: string; extra: number; more: Line[]; fulfillment: Fulfillment };
+// alts: 수선 종류 ID → 손님이 쓴 수선 내용. 선택 수선은 체크하면 키가 생긴다.
+type Row = { receive: string; skuId: string; extra: number; more: Line[]; alts: Record<string, string>; fulfillment: Fulfillment };
 
 const won = (n: number) => `${n.toLocaleString("ko-KR")}원`;
 const MAX_EXTRA = 10;
@@ -64,7 +65,7 @@ export function OrderCreateForm({ studentId, products: all }: { studentId: strin
   const [address, setAddress] = useState("");
   // 지원 품목은 추가 구입 0부터, 지원 없는 품목은 고르면 1벌부터
   const [rows, setRows] = useState<Record<string, Row>>(() =>
-    Object.fromEntries(products.map((p) => [p.id, { receive: p.id, skuId: "", extra: p.supported > 0 ? 0 : 1, more: [] as Line[], fulfillment: "PICKUP" as Fulfillment }])),
+    Object.fromEntries(products.map((p) => [p.id, { receive: p.id, skuId: "", extra: p.supported > 0 ? 0 : 1, more: [] as Line[], alts: {} as Record<string, string>, fulfillment: "PICKUP" as Fulfillment }])),
   );
   const byId = new Map(all.map((p) => [p.id, p]));
   const update = (id: string, patch: Partial<Row>) => setRows((r) => ({ ...r, [id]: { ...r[id], ...patch } }));
@@ -89,7 +90,7 @@ export function OrderCreateForm({ studentId, products: all }: { studentId: strin
       const from = r.receive !== p.id ? { exchangedFromProductId: p.id } : {};
       return [{ skuId: r.skuId, qty: p.supported + r.extra }, ...r.more.filter((l) => l.skuId)]
         .filter((l) => l.qty > 0)
-        .map((l) => ({ skuId: l.skuId, quantity: l.qty, fulfillment: r.fulfillment, ...from }));
+        .map((l) => ({ skuId: l.skuId, quantity: l.qty, fulfillment: r.fulfillment, alterations: Object.entries(r.alts).map(([id, note]) => ({ id, note })), ...from }));
     });
     let j: { id: string };
     try {
@@ -123,12 +124,6 @@ export function OrderCreateForm({ studentId, products: all }: { studentId: strin
               )}
             </div>
 
-            {r.alterations.length > 0 && (
-              <div className="flex flex-col gap-0.5 text-12 text-gray-600">
-                {r.alterations.some((a) => a.required) && <p><b className="font-semibold text-primary-600">필수 수선</b> {r.alterations.filter((a) => a.required).map((a) => a.name).join(", ")} · 매장에서 치수를 재서 맞춰 드려요.</p>}
-                {r.alterations.some((a) => !a.required) && <p><b className="font-semibold text-gray-700">선택 수선</b> {r.alterations.filter((a) => !a.required).map((a) => a.name).join(", ")} · 원하면 매장에 말씀해주세요.</p>}
-              </div>
-            )}
 
             {canExchange && (
               <div className="flex flex-col gap-2">
@@ -136,7 +131,7 @@ export function OrderCreateForm({ studentId, products: all }: { studentId: strin
                 <Choice
                   label={`${p.name} 받을 품목`}
                   value={row.receive}
-                  onChange={(v) => update(p.id, { receive: v, skuId: "", more: [] })}
+                  onChange={(v) => update(p.id, { receive: v, skuId: "", more: [], alts: {} })}
                   options={[
                     { value: p.id, label: p.name },
                     ...p.exchangeTo.filter((id) => byId.has(id)).map((id) => ({ value: id, label: <><ArrowLeftRight className="w-3.5 h-3.5 shrink-0" />{ro(byId.get(id)!.name)} 변경</> })),
@@ -194,6 +189,34 @@ export function OrderCreateForm({ studentId, products: all }: { studentId: strin
                 <button type="button" onClick={() => update(p.id, { more: [...row.more, { skuId: "", qty: 1 }] })} className="flex items-center justify-center gap-1 h-10 rounded-lg border border-dashed border-gray-300 text-13 text-gray-600">
                   <Plus className="w-4 h-4" /> 다른 사이즈 추가 구입
                 </button>
+
+                {r.alterations.length > 0 && (
+                  <div className="flex flex-col gap-2">
+                    <span className="text-13 font-semibold text-gray-700">수선 <span className="font-normal text-gray-500">(예: 2cm 줄임)</span></span>
+                    {r.alterations.map((a) => {
+                      const on = a.required || a.id in row.alts;
+                      const setNote = (note: string) => update(p.id, { alts: { ...row.alts, [a.id]: note } });
+                      return (
+                        <div key={a.id} className="flex flex-col gap-1.5">
+                          <label className="flex items-center gap-2 min-h-9 text-14 text-gray-700">
+                            {a.required ? <span className="text-11 font-semibold text-primary-500">필수</span> : (
+                              <input type="checkbox" className="w-4 h-4" checked={on}
+                                onChange={(e) => update(p.id, { alts: e.target.checked ? { ...row.alts, [a.id]: "" } : Object.fromEntries(Object.entries(row.alts).filter(([id]) => id !== a.id)) })} />
+                            )}
+                            {a.name}{!a.required && <span className="text-12 text-gray-400">선택</span>}
+                          </label>
+                          {on && (
+                            <input
+                              value={row.alts[a.id] ?? ""} onChange={(e) => setNote(e.target.value)} required maxLength={100}
+                              placeholder={`${a.name} 수선 내용을 적어주세요`} aria-label={`${r.name} ${a.name} 수선 내용`}
+                              className="h-10 px-3 border border-gray-200 rounded-lg bg-white text-14"
+                            />
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
 
                 <div className="flex flex-col gap-2">
                   <span className="text-13 font-semibold text-gray-700">수령 방법</span>
