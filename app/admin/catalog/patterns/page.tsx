@@ -6,6 +6,7 @@ import { Badge } from "@/components/ui/Badge";
 import { Input } from "@/components/ui/Input";
 import { Table, type Column } from "@/components/ui/Table";
 import { ApiForm, DeleteButton } from "@/components/api-form";
+import { formatSizeChart } from "@/lib/size-chart";
 
 export const dynamic = "force-dynamic";
 
@@ -29,7 +30,7 @@ export default async function PatternsPage({ searchParams }: { searchParams: Pro
     prisma.pattern.findMany({
       omit: { image: true },
       orderBy: [{ name: "asc" }, { part: "asc" }, { gender: "asc" }, { season: "asc" }],
-      include: { products: { select: { id: true, name: true }, orderBy: { name: "asc" } }, alterations: { select: { alterationTypeId: true, required: true, alterationType: { select: { name: true } } }, orderBy: { alterationType: { name: "asc" } } } },
+      include: { products: { select: { id: true, name: true }, orderBy: { name: "asc" } }, alterations: { select: { alterationTypeId: true, required: true, alterationType: { select: { name: true } } }, orderBy: { alterationType: { name: "asc" } } }, sizes: { orderBy: { sortOrder: "asc" } } },
     }),
     prisma.alterationType.findMany({ orderBy: { name: "asc" }, include: { _count: { select: { patterns: true } } } }),
   ]);
@@ -53,6 +54,11 @@ export default async function PatternsPage({ searchParams }: { searchParams: Pro
         <div className="flex flex-wrap gap-1">
           {p.alterations.map((a) => <Badge key={a.alterationTypeId} size="small" variant={a.required ? "info" : "default"}>{a.alterationType.name} {a.required ? "필수" : "선택"}</Badge>)}
         </div>
+      ),
+    },
+    {
+      key: "sizes", header: "사이즈표", render: (p) => p.sizes.length === 0 ? <span className="text-gray-400">없음</span> : (
+        <span className="whitespace-nowrap" title={formatSizeChart(p.sizes)}>{p.sizes[0].size}~{p.sizes.at(-1)!.size} <small className="text-gray-400">{p.sizes.length}개</small></span>
       ),
     },
     {
@@ -121,6 +127,12 @@ export default async function PatternsPage({ searchParams }: { searchParams: Pro
               ))}
               <p className="text-12 text-gray-500">필수 수선은 주문 시 자동으로 수선 대기로 들어갑니다(예: 바지 기장).</p>
             </fieldset>
+            <label className="flex flex-col gap-2 text-15 text-gray-700">
+              사이즈표 <span className="text-12 text-gray-500">학생 키·몸무게로 주문 화면에서 사이즈를 추천합니다.</span>
+              <textarea name="sizeChart" rows={6} defaultValue={editing ? formatSizeChart(editing.sizes) : ""} placeholder={"95 150-160 40-50\n100 160-170 50-60\n105 170-180"}
+                className="px-2.5 py-2 text-13 font-mono text-gray-700 border border-gray-200 rounded-lg focus:outline-none focus:border-gray-400" />
+              <span className="text-12 text-gray-500">한 줄에 한 사이즈, 작은 사이즈부터: <b>사이즈 키(cm) 몸무게(kg)</b>. 몸무게는 생략 가능, 엑셀에서 복사해 붙여도 됩니다. 사이즈 이름은 품목 사이즈와 같아야 추천됩니다.</span>
+            </label>
           </ApiForm>
 
           <ApiForm url="/api/alteration-types" title="수선 종류" submitLabel="추가">

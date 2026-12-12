@@ -9,7 +9,7 @@ import { Input } from "@/components/ui/Input";
 import { SHIPPING_FEE } from "@/lib/presentation";
 
 // hidden: 학생 성별에 안 맞아 카드로는 안 보이고 교체 대상으로만 쓰는 품목
-type Product = { id: string; name: string; price: number; supported: number; hidden: boolean; exchangeTo: string[]; skus: { id: string; size: string }[]; alterations: { id: string; name: string; required: boolean }[] };
+type Product = { id: string; name: string; price: number; supported: number; hidden: boolean; exchangeTo: string[]; skus: { id: string; size: string }[]; recommended?: string; alterations: { id: string; name: string; required: boolean }[] };
 type Fulfillment = "PICKUP" | "DELIVERY";
 // 카드(품목)마다: 실제로 받을 품목(교체 시 다른 품목), 사이즈, 추가 구입 수량, 다른 사이즈 추가 구입, 수령 방법
 type Line = { skuId: string; qty: number };
@@ -63,9 +63,9 @@ export function OrderCreateForm({ studentId, products: all }: { studentId: strin
   const [loading, setLoading] = useState(false);
   const [idempotencyKey] = useState(() => crypto.randomUUID());
   const [address, setAddress] = useState("");
-  // 지원 품목은 추가 구입 0부터, 지원 없는 품목은 고르면 1벌부터
+  // 지원 품목은 추가 구입 0부터, 지원 없는 품목은 고르면 1벌부터. 지원(필수) 품목은 추천 사이즈를 미리 고른다
   const [rows, setRows] = useState<Record<string, Row>>(() =>
-    Object.fromEntries(products.map((p) => [p.id, { receive: p.id, skuId: "", extra: p.supported > 0 ? 0 : 1, more: [] as Line[], alts: {} as Record<string, string>, fulfillment: "PICKUP" as Fulfillment }])),
+    Object.fromEntries(products.map((p) => [p.id, { receive: p.id, skuId: p.supported > 0 ? p.recommended ?? "" : "", extra: p.supported > 0 ? 0 : 1, more: [] as Line[], alts: {} as Record<string, string>, fulfillment: "PICKUP" as Fulfillment }])),
   );
   const byId = new Map(all.map((p) => [p.id, p]));
   const update = (id: string, patch: Partial<Row>) => setRows((r) => ({ ...r, [id]: { ...r[id], ...patch } }));
@@ -131,7 +131,7 @@ export function OrderCreateForm({ studentId, products: all }: { studentId: strin
                 <Choice
                   label={`${p.name} 받을 품목`}
                   value={row.receive}
-                  onChange={(v) => update(p.id, { receive: v, skuId: "", more: [], alts: {} })}
+                  onChange={(v) => update(p.id, { receive: v, skuId: byId.get(v)?.recommended ?? "", more: [], alts: {} })}
                   options={[
                     { value: p.id, label: p.name },
                     ...p.exchangeTo.filter((id) => byId.has(id)).map((id) => ({ value: id, label: <><ArrowLeftRight className="w-3.5 h-3.5 shrink-0" />{ro(byId.get(id)!.name)} 변경</> })),
@@ -152,8 +152,9 @@ export function OrderCreateForm({ studentId, products: all }: { studentId: strin
                 className="h-11 px-3 border border-gray-200 rounded-lg bg-white text-15"
               >
                 <option value="">{supported ? "사이즈를 선택해주세요" : "받지 않음"}</option>
-                {r.skus.map((s) => <option key={s.id} value={s.id}>{s.size}</option>)}
+                {r.skus.map((s) => <option key={s.id} value={s.id}>{s.size}{s.id === r.recommended ? " (추천)" : ""}</option>)}
               </select>
+              {r.recommended && <span className="text-12 text-gray-500">키·몸무게 기준 추천 사이즈는 <b className="text-primary-600">{r.skus.find((s) => s.id === r.recommended)?.size}</b>예요. 입어 보고 바꿔도 돼요.</span>}
             </label>
 
             {row.skuId && (

@@ -134,8 +134,23 @@ model Pattern {
   updatedAt   DateTime            @default(now()) @updatedAt
   products    Product[]
   alterations PatternAlteration[]
+  sizes       PatternSize[]
 
   @@unique([name, gender, season, part])
+}
+
+// 패턴별 사이즈표. 학생 키·몸무게로 사이즈를 추천한다(품목 SKU의 사이즈 이름과 같은 줄만 추천에 쓴다).
+model PatternSize {
+  patternId String
+  size      String
+  heightMin Int
+  heightMax Int
+  weightMin Int?
+  weightMax Int?
+  sortOrder Int // 입력 순서(작은 사이즈부터). 추천이 같은 점수면 뒤(큰) 사이즈를 고른다
+  pattern   Pattern @relation(fields: [patternId], references: [id], onDelete: Cascade)
+
+  @@id([patternId, size])
 }
 
 // 수선 종류(바지 기장, 소매 기장 등). 매장에서 직접 추가한다.
