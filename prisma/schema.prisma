@@ -55,7 +55,7 @@ enum WorkStatus {
 model User {
   id           String     @id @default(cuid())
   name         String
-  phone        String?    @unique
+  phone        String?    @unique // 손님(학부모) 계정은 인증된 휴대폰 번호로 찾는다. 한 번호에 학생 여러 명
   email        String?    @unique
   role         Role
   passwordHash String?
@@ -76,6 +76,18 @@ model Session {
 
   @@index([userId])
   @@index([expiresAt])
+}
+
+// 학부모 휴대폰 SMS 인증번호. 확인되면 지운다. 번호는 숫자만(01012345678), 코드는 해시로만 저장.
+model PhoneVerification {
+  id        String   @id @default(cuid())
+  phone     String
+  codeHash  String
+  attempts  Int      @default(0)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([phone, createdAt])
 }
 
 model School {

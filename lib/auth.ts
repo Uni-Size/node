@@ -1,4 +1,4 @@
-import { createHash, randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
+import { createHash, randomBytes, randomInt, scryptSync, timingSafeEqual } from "node:crypto";
 import { cookies } from "next/headers";
 import { prisma } from "./prisma";
 
@@ -46,4 +46,18 @@ export async function deleteSession(kind: SessionKind) {
 export async function requireStaff() {
   const user = await getCurrentUser("staff");
   return user && (user.role === "ADMIN" || user.role === "STAFF") ? user : null;
+}
+
+// ── 학부모 휴대폰 SMS 인증 ──
+export const PHONE_RE = /^01[016789]\d{7,8}$/;
+export const normalizePhone = (raw: unknown) => String(raw ?? "").replace(/\D/g, "");
+export const CODE_TTL_MS = 3 * 60 * 1000;
+export const MAX_ATTEMPTS = 5;
+export const newCode = () => String(randomInt(0, 1_000_000)).padStart(6, "0");
+// 번호를 섞어 해시 → 같은 코드라도 번호마다 해시가 다르다.
+// ponytail: 6자리라 DB가 유출되면 해시를 역산할 수 있다. 3분 뒤 만료·확인 즉시 삭제로 버틴다. 더 막으려면 서버 비밀값으로 HMAC.
+export const codeHash = (phone: string, code: string) => createHash("sha256").update(`${phone}:${code}`).digest("hex");
+export function sameHash(a: string, b: string) {
+  const x = Buffer.from(a, "hex"), y = Buffer.from(b, "hex");
+  return x.length === y.length && timingSafeEqual(x, y);
 }
