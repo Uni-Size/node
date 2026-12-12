@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { OrderStatus, Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
+import { readyToHand } from "@/lib/orders";
 import { orderStatusLabel, statusVariant } from "@/lib/presentation";
 import { loadSchoolFilter } from "@/lib/school-filter";
 import { buttonClass, Button } from "@/components/ui/Button";
@@ -21,6 +22,7 @@ const tabs: { key: string; label: string; statuses?: OrderStatus[] }[] = [
   { key: "backordered", label: "발주 대기", statuses: ["APPROVED"] },
   { key: "preparing", label: "준비 중", statuses: ["ALLOCATED", "PREPARING"] },
   { key: "ready", label: "수령 가능", statuses: ["READY"] },
+  { key: "partial", label: "일부 수령", statuses: ["PARTIALLY_RECEIVED"] },
 ];
 
 export default async function OrdersPage({ searchParams }: { searchParams: Promise<{ school?: string; status?: string; q?: string }> }) {
@@ -56,7 +58,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
     { key: "action", header: "처리", render: (o) => o.status === "PREPARING"
       // 준비는 품목별로 한다: 진행도를 보여주고 상세 화면으로
       ? <Link href={`/admin/orders/${o.id}`} className="text-12 font-semibold text-primary-600 hover:underline whitespace-nowrap">품목 준비 {o.items.filter((i) => i.preparedQty >= i.quantity).length}/{o.items.length}</Link>
-      : <OrderActions id={o.id} status={o.status} /> },
+      : <OrderActions id={o.id} status={o.status} handover={o.items.filter(readyToHand).length} /> },
   ];
 
   return (

@@ -7,6 +7,8 @@ function hashPassword(password: string) {
   return `${salt}:${scryptSync(password, salt, 64).toString("hex")}`;
 }
 
+// 관리자 계정은 항상, 데모 데이터는 APP_ENV=development일 때만 넣는다.
+// 운영 배포는 매번 시드를 돌리므로 데모 데이터가 들어가면 안 된다.
 async function main() {
   const adminEmail = process.env.ADMIN_EMAIL ?? "admin@unisize.local";
   const adminPassword = process.env.ADMIN_PASSWORD ?? "change-this-before-production";
@@ -15,6 +17,9 @@ async function main() {
     update: { passwordHash: hashPassword(adminPassword), role: Role.ADMIN },
     create: { name: "관리자", email: adminEmail, passwordHash: hashPassword(adminPassword), role: Role.ADMIN },
   });
+  console.log(`Seeded admin ${adminEmail}`);
+  if (process.env.APP_ENV !== "development") return;
+
   const school = await db.school.upsert({ where: { name_year: { name: "서울중학교", year: 2027 } }, update: {}, create: { name: "서울중학교", year: 2027 } });
   const patternFor = (part: "TOP" | "BOTTOM") => {
     const key = { name: "기본", gender: "UNISEX", season: "WINTER", part } as const;
@@ -30,9 +35,9 @@ async function main() {
       : await db.product.create({ data: { category: "학생복", itemType: name.split(" ")[1], patternId: patterns[part].id, name } });
     const sku = existingSku ?? await db.sku.create({ data: { productId: product.id, code, size } });
     await db.inventory.upsert({ where: { skuId: sku.id }, update: {}, create: { skuId: sku.id, onHand: stock } });
-    await db.schoolProduct.upsert({ where: { schoolId_productId: { schoolId: school.id, productId: product.id } }, update: {}, create: { schoolId: school.id, productId: product.id, price: 70000, isRequired: true } });
+    await db.schoolProduct.upsert({ where: { schoolId_productId: { schoolId: school.id, productId: product.id } }, update: {}, create: { schoolId: school.id, productId: product.id, price: 70000, supportedQty: 1 } });
   }
   await db.auditLog.create({ data: { userId: admin.id, action: "SEED_CREATED", entityType: "School", entityId: school.id } });
-  console.log(`Seeded ${school.name}`);
+  console.log(`Seeded demo ${school.name}`);
 }
 main().finally(() => db.$disconnect());

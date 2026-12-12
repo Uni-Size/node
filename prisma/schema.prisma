@@ -110,6 +110,7 @@ model Student {
   weightKg       Int?
   phone          String?
   guardianPhone  String
+  admittedAt     DateTime? // 스태프 입장 승인 시각. 비어 있으면 입장 대기(사이즈 선택·주문 불가)
   userId         String?
   schoolId       String
   createdAt      DateTime @default(now())
@@ -123,18 +124,52 @@ model Student {
 
 // 옷본(패턴). 성별·계절별로 따로 등록하고, 품목이 하나를 골라 쓴다.
 model Pattern {
-  id        String        @id @default(cuid())
-  name      String
-  gender    PatternGender
-  season    Season
-  part      GarmentPart
+  id          String              @id @default(cuid())
+  name        String
+  gender      PatternGender
+  season      Season
+  part        GarmentPart
   // ponytail: 이미지를 DB에 바이트로 저장(앱 컨테이너에 업로드 볼륨이 없어서). 패턴 수가 많아지거나 큰 이미지가 필요하면 S3 같은 오브젝트 스토리지로 옮긴다.
-  image     Bytes?
-  imageType String?
-  updatedAt DateTime      @default(now()) @updatedAt
-  products  Product[]
+  image       Bytes?
+  imageType   String?
+  updatedAt   DateTime            @default(now()) @updatedAt
+  products    Product[]
+  alterations PatternAlteration[]
+  sizes       PatternSize[]
 
   @@unique([name, gender, season, part])
+}
+
+// 패턴별 사이즈표. 학생 키·몸무게로 사이즈를 추천한다(품목 SKU의 사이즈 이름과 같은 줄만 추천에 쓴다).
+model PatternSize {
+  patternId String
+  size      String
+  heightMin Int
+  heightMax Int
+  weightMin Int?
+  weightMax Int?
+  sortOrder Int // 입력 순서(작은 사이즈부터). 추천이 같은 점수면 뒤(큰) 사이즈를 고른다
+  pattern   Pattern @relation(fields: [patternId], references: [id], onDelete: Cascade)
+
+  @@id([patternId, size])
+}
+
+// 수선 종류(바지 기장, 소매 기장 등). 매장에서 직접 추가한다.
+model AlterationType {
+  id       String              @id @default(cuid())
+  name     String              @unique
+  patterns PatternAlteration[]
+}
+
+// 패턴별 수선 가능 여부. 줄이 없으면 그 패턴은 해당 수선 불가, required면 주문 시 반드시 수선(예: HP1·HL1 바지 기장).
+model PatternAlteration {
+  patternId        String
+  alterationTypeId String
+  required         Boolean
+  pattern          Pattern        @relation(fields: [patternId], references: [id], onDelete: Cascade)
+  alterationType   AlterationType @relation(fields: [alterationTypeId], references: [id])
+
+  @@id([patternId, alterationTypeId])
 }
 
 model Product {
@@ -152,7 +187,6 @@ model SchoolProduct {
   schoolId      String
   productId     String
   price         Int
-  isRequired    Boolean                 @default(false)
   supportedQty  Int                     @default(0) // 나라에서 지원하는 수량(무료). 넘는 수량은 학생이 price로 추가 구입
   gender        PatternGender           @default(UNISEX) // 주문 화면에 카드가 보이는 학생 성별. 교체 대상으로는 성별과 무관하게 받을 수 있다
   school        School                  @relation(fields: [schoolId], references: [id])
@@ -229,6 +263,7 @@ model OrderItem {
   alterationNote         String? // 수선 내용 (예: 바지 기장 2cm 줄임)
   nameTag                WorkStatus        @default(NOT_REQUIRED)
   preparedQty            Int               @default(0)
+  paidQty                Int               @default(0) // 현장 결제한 개수. 결제할 개수 = quantity - supportedQty(지원분은 무료)
   receivedQty            Int               @default(0)
   order                  Order             @relation(fields: [orderId], references: [id])
   sku                    Sku               @relation(fields: [skuId], references: [id])

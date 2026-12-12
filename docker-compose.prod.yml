@@ -18,13 +18,14 @@ services:
       timeout: 5s
       retries: 10
 
-  # 배포할 때마다 마이그레이션 + 시드(관리자 계정·데모 데이터, upsert라 반복 실행 안전) 후 종료
+  # 배포할 때마다 마이그레이션 + 시드(관리자 계정만, upsert라 반복 실행 안전) 후 종료
   migrate:
     build:
       context: .
       target: builder
     environment:
       DATABASE_URL: *db-url
+      APP_ENV: production   # 시드가 데모 데이터를 넣지 않도록
       ADMIN_EMAIL: ${ADMIN_EMAIL:?ADMIN_EMAIL 필요}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:?ADMIN_PASSWORD 필요}
     command: sh -c "npx prisma migrate deploy && npm run db:seed"

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { createSession } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { registrationOpen } from "@/lib/school-filter";
 
 const phone = /^01[016789]-?\d{3,4}-?\d{4}$/;
 const schema = z.object({
@@ -21,7 +22,9 @@ export async function POST(request: Request) {
   const parsed = schema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ message: parsed.error.issues[0]?.message ?? "입력값을 확인해주세요." }, { status: 400 });
   const data = parsed.data;
-  if (!await prisma.school.findUnique({ where: { id: data.schoolId } })) return NextResponse.json({ message: "학교를 찾을 수 없습니다." }, { status: 404 });
+  const school = await prisma.school.findUnique({ where: { id: data.schoolId } });
+  if (!school) return NextResponse.json({ message: "학교를 찾을 수 없습니다." }, { status: 404 });
+  if (!registrationOpen(school)) return NextResponse.json({ message: "지금은 이 학교의 측정 기간이 아닙니다. 매장에 문의해주세요." }, { status: 409 });
   const result = await prisma.$transaction(async (tx) => {
     const existing = await tx.student.findFirst({ where: { name: data.name, birthDate: data.birthDate, schoolId: data.schoolId } });
     if (existing) throw new Error("ALREADY_REGISTERED");
@@ -30,7 +33,7 @@ export async function POST(request: Request) {
     await tx.auditLog.create({ data: { userId:user.id,action:"STUDENT_REGISTERED",entityType:"Student",entityId:student.id } });
     return { user, student };
   }).catch((error) => { if (error instanceof Error && error.message === "ALREADY_REGISTERED") return null; throw error; });
-  if (!result) return NextResponse.json({ message: "이미 등록된 학생입니다. 매장 스태프에게 조회를 요청해주세요." }, { status: 409 });
+  if (!result) return NextResponse.json({ message: "이미 등록된 학생입니다. 아래 \u2018등록한 학생 다시 찾기\u2019로 들어가주세요." }, { status: 409 });
   await createSession(result.user.id, "customer");
   return NextResponse.json({ studentId: result.student.id }, { status: 201 });
 }

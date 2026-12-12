@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { prisma } from "@/lib/prisma";
-import { suggestedPurchaseQuantity } from "@/lib/orders";
+import { BACKORDER_STATUSES, suggestedPurchaseQuantity } from "@/lib/orders";
 import { Badge } from "@/components/ui/Badge";
 import { Table, type Column } from "@/components/ui/Table";
 import { ApiForm } from "@/components/api-form";
@@ -13,7 +13,7 @@ const numberInput = "w-20 h-8 px-2 text-right text-13 border border-gray-200 rou
 export default async function PurchasesPage() {
   const [waiting, openLines, orders] = await Promise.all([
     // 발주 대기 수요: 승인됐지만 재고가 없어 배정 못 한 품목
-    prisma.orderItem.groupBy({ by: ["skuId"], where: { allocation: "BACKORDERED", order: { status: "APPROVED" } }, _sum: { quantity: true } }),
+    prisma.orderItem.groupBy({ by: ["skuId"], where: { allocation: "BACKORDERED", order: { status: { in: BACKORDER_STATUSES } } }, _sum: { quantity: true } }),
     // 아직 안 들어온 발주 수량
     prisma.purchaseOrderItem.findMany({ where: { purchaseOrder: { status: "ORDERED" } }, select: { skuId: true, quantity: true, receivedQuantity: true } }),
     prisma.purchaseOrder.findMany({ orderBy: { createdAt: "desc" }, take: 50, include: { items: { select: { quantity: true, receivedQuantity: true } } } }),
