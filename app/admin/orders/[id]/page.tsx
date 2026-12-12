@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { WorkStatus } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
-import { bySize, allocationLabel, allocationVariant, orderStatusLabel, statusVariant, workStatusLabel, workVariant } from "@/lib/presentation";
+import { bySize, itemState, orderStatusLabel, statusVariant, workStatusLabel, workVariant } from "@/lib/presentation";
 import { buttonClass } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
 import { Table, type Column } from "@/components/ui/Table";
@@ -32,7 +32,7 @@ export default async function AdminOrderPage({ params }: { params: Promise<{ id:
     skusByProduct.set(s.productId, [...(skusByProduct.get(s.productId) ?? []), s].sort((a, b) => bySize(a.size, b.size)));
 
   // 작업(수선·명찰)은 준비 완료 전까지, 품목 준비는 재고 배정 후부터 바꿀 수 있다(각 API와 같은 기준).
-  // 발주 대기 품목이 남아 있어도(APPROVED·일부 수령) 재고가 배정된 품목은 먼저 준비해 넘겨줄 수 있다.
+  // 승인 후(일부 수령 포함) 품목마다 준비하고, 준비된 품목은 먼저 넘겨줄 수 있다.
   const workEditable = OPEN_STATUSES.includes(order.status);
   const preparing = OPEN_STATUSES.includes(order.status);
   const prepared = order.items.filter((i) => i.preparedQty >= i.quantity).length;
@@ -46,7 +46,6 @@ export default async function AdminOrderPage({ params }: { params: Promise<{ id:
   const prep = (i: Item) => {
     const done = i.preparedQty >= i.quantity;
     if (i.receivedQty >= i.quantity) return <Badge size="small" variant="success">수령 완료</Badge>;
-    if (preparing && i.allocation !== "ALLOCATED") return <span className="text-12 text-gray-500">입고 대기</span>;
     if (!preparing) return done ? <Badge size="small" variant="success">준비 완료</Badge> : <span className="text-12 text-gray-400">-</span>;
     if (done) return (
       <div className="flex items-center gap-2"><Badge size="small" variant="success">준비 완료</Badge><ApiButton url={`/api/order-items/${i.id}/prepare`} body={{ prepared: false }} label="취소" variant="muted" /></div>
@@ -77,7 +76,7 @@ export default async function AdminOrderPage({ params }: { params: Promise<{ id:
     { key: "item", header: "품목", render: (i) => editable
       ? <ItemEditor key={`${i.skuId}-${i.quantity}`} id={i.id} name={i.sku.product.name} skuId={i.skuId} quantity={i.quantity} skus={skusByProduct.get(i.sku.productId) ?? []} />
       : <span className="whitespace-nowrap">{i.sku.product.name} <b>{i.sku.size}</b> × {i.quantity}</span> },
-    { key: "allocation", header: "재고", render: (i) => <Badge size="small" variant={allocationVariant[i.allocation]}>{allocationLabel[i.allocation]}</Badge> },
+    { key: "state", header: "예약·출고", render: (i) => { const s = itemState(order.status, i); return s ? <Badge size="small" variant={s === "출고" ? "success" : "info"}>{s}</Badge> : <span className="text-12 text-gray-400">-</span>; } },
     { key: "payment", header: "결제", render: pay },
     { key: "alteration", header: "수선", render: (i) => work(i, "alteration") },
     { key: "nameTag", header: "명찰", render: (i) => work(i, "nameTag") },

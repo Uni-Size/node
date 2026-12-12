@@ -19,8 +19,7 @@ const LIMIT = 200;
 const tabs: { key: string; label: string; statuses?: OrderStatus[] }[] = [
   { key: "all", label: "전체" },
   { key: "pending", label: "승인 대기", statuses: ["PENDING_APPROVAL"] },
-  { key: "backordered", label: "발주 대기", statuses: ["APPROVED"] },
-  { key: "preparing", label: "준비 중", statuses: ["ALLOCATED", "PREPARING"] },
+  { key: "preparing", label: "준비 중", statuses: ["APPROVED", "PREPARING"] },
   { key: "ready", label: "수령 가능", statuses: ["READY"] },
   { key: "partial", label: "일부 수령", statuses: ["PARTIALLY_RECEIVED"] },
 ];

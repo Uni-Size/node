@@ -17,7 +17,6 @@ enum OrderStatus {
   DRAFT
   PENDING_APPROVAL
   APPROVED
-  ALLOCATED
   PREPARING
   READY
   PARTIALLY_RECEIVED
@@ -28,13 +27,6 @@ enum OrderStatus {
 enum FulfillmentMethod {
   PICKUP
   DELIVERY
-}
-
-enum AllocationStatus {
-  UNALLOCATED
-  ALLOCATED
-  BACKORDERED
-  RELEASED
 }
 
 enum PatternGender {
@@ -214,19 +206,7 @@ model Sku {
   code          String              @unique
   size          String
   product       Product             @relation(fields: [productId], references: [id])
-  inventory     Inventory?
   orderItems    OrderItem[]
-  purchaseItems PurchaseOrderItem[]
-}
-
-model Inventory {
-  id        String   @id @default(cuid())
-  skuId     String   @unique
-  onHand    Int      @default(0)
-  reserved  Int      @default(0)
-  version   Int      @default(0)
-  updatedAt DateTime @updatedAt
-  sku       Sku      @relation(fields: [skuId], references: [id])
 }
 
 model Order {
@@ -258,7 +238,6 @@ model OrderItem {
   supportedQty           Int               @default(0) // quantity 중 나라 지원분. 학생 결제 금액 = (quantity - supportedQty) * unitPrice
   unitPrice              Int
   fulfillment            FulfillmentMethod @default(PICKUP)
-  allocation             AllocationStatus  @default(UNALLOCATED)
   alteration             WorkStatus        @default(NOT_REQUIRED)
   alterationNote         String? // 수선 내용 (예: 바지 기장 2cm 줄임)
   nameTag                WorkStatus        @default(NOT_REQUIRED)
@@ -269,26 +248,6 @@ model OrderItem {
   sku                    Sku               @relation(fields: [skuId], references: [id])
 
   @@unique([orderId, skuId, fulfillment])
-}
-
-model PurchaseOrder {
-  id         String              @id @default(cuid())
-  number     String              @unique
-  status     String              @default("DRAFT")
-  orderedAt  DateTime?
-  receivedAt DateTime?
-  createdAt  DateTime            @default(now())
-  items      PurchaseOrderItem[]
-}
-
-model PurchaseOrderItem {
-  id               String        @id @default(cuid())
-  purchaseOrderId  String
-  skuId            String
-  quantity         Int
-  receivedQuantity Int           @default(0)
-  purchaseOrder    PurchaseOrder @relation(fields: [purchaseOrderId], references: [id])
-  sku              Sku           @relation(fields: [skuId], references: [id])
 }
 
 model Payment {

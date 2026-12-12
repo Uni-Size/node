@@ -52,7 +52,6 @@ export const productSchema = z.object({
 export const skuSchema = z.object({
   size: text("사이즈", 20),
   code: z.string().trim().max(50, "SKU 코드는 50자까지 입력할 수 있습니다.").optional(),
-  onHand: z.coerce.number({ message: "초기 재고는 숫자로 입력해주세요." }).int().min(0, "초기 재고는 0 이상이어야 합니다.").max(100000, "초기 재고는 100,000개까지 입력할 수 있습니다."),
 });
 
 export const schoolProductSchema = z.object({
@@ -62,29 +61,12 @@ export const schoolProductSchema = z.object({
   supportedQty: z.coerce.number({ message: "지원 수량은 숫자로 입력해주세요." }).int("지원 수량은 정수로 입력해주세요.").min(0, "지원 수량은 0 이상이어야 합니다.").max(10, "지원 수량은 10개까지 입력할 수 있습니다."),
 });
 
-// 재고 칸 수정: 보유 수량만 바꾼다(예약은 주문 승인이 관리). version은 화면이 읽은 값 — 그 사이 바뀌었으면 거절.
-export const inventorySchema = z.object({
-  onHand: z.coerce.number({ message: "보유 수량은 숫자로 입력해주세요." }).int("보유 수량은 정수로 입력해주세요.").min(0, "보유 수량은 0 이상이어야 합니다.").max(100000, "보유 수량은 100,000개까지 입력할 수 있습니다."),
-  version: z.coerce.number().int().min(0),
-});
-
 // 수선·명찰 작업 상태 변경. note는 수선 내용(수선에만 쓴다).
 export const workSchema = z.object({
   type: z.enum(["alteration", "nameTag"]),
   status: z.nativeEnum(WorkStatus, { message: "작업 상태를 확인해주세요." }),
   note: z.string().trim().max(200, "수선 내용은 200자까지 입력할 수 있습니다.").optional(),
 });
-
-// 발주·입고 폼: 줄마다 `qty-<id>` 칸. 0이나 빈 칸은 건너뛴다.
-export function quantityFields(body: unknown) {
-  const quantity = z.coerce.number({ message: "수량은 숫자로 입력해주세요." }).int("수량은 정수로 입력해주세요.").min(0, "수량은 0 이상이어야 합니다.").max(100000, "수량은 100,000개까지 입력할 수 있습니다.");
-  const lines = Object.entries(z.record(z.unknown()).parse(body ?? {}))
-    .filter(([key, value]) => key.startsWith("qty-") && value !== "")
-    .map(([key, value]) => ({ id: key.slice(4), quantity: quantity.parse(value) }))
-    .filter((line) => line.quantity > 0);
-  if (lines.length === 0) throw new z.ZodError([{ code: "custom", path: [], message: "수량을 1개 이상 입력해주세요." }]);
-  return lines;
-}
 
 // 승인 전 스태프 주문 수정: 같은 품목의 다른 사이즈, 수량(0이면 그 줄 삭제)
 export const orderItemEditSchema = z.object({ skuId: z.string().min(1, "사이즈를 선택해주세요."), quantity: z.coerce.number({ message: "수량은 숫자로 입력해주세요." }).int("수량은 정수로 입력해주세요.").min(0, "수량은 0 이상이어야 합니다.").max(20, "수량은 20개까지입니다.") });
