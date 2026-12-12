@@ -45,9 +45,28 @@ export default async function AdminOrderPage({ params }: { params: Promise<{ id:
     return <ApiButton url={`/api/order-items/${i.id}/prepare`} body={{ prepared: true }} label="준비 완료" />;
   };
 
+  // 현장 결제: 지원분을 뺀 개수만 결제 대상. 취소 주문은 바꿀 수 없다.
+  const pay = (i: Item) => {
+    const payable = i.quantity - i.supportedQty;
+    if (payable === 0) return <span className="text-12 text-gray-400">지원</span>;
+    const url = `/api/order-items/${i.id}/payment`;
+    const done = i.paidQty >= payable;
+    return (
+      <div className="flex items-center gap-2 whitespace-nowrap">
+        <Badge size="small" variant={done ? "success" : "warning"}>{i.paidQty}/{payable}</Badge>
+        {order.status !== "CANCELLED" && <>
+          {i.paidQty > 0 && <ApiButton url={url} body={{ paidQty: i.paidQty - 1 }} label="−1" variant="muted" />}
+          {!done && <ApiButton url={url} body={{ paidQty: i.paidQty + 1 }} label="+1" variant="muted" />}
+          {!done && <ApiButton url={url} body={{ paidQty: payable }} label="결제 완료" />}
+        </>}
+      </div>
+    );
+  };
+
   const columns: Column<Item>[] = [
     { key: "item", header: "품목", render: (i) => <span className="whitespace-nowrap">{i.sku.product.name} <b>{i.sku.size}</b> × {i.quantity}</span> },
     { key: "allocation", header: "재고", render: (i) => <Badge size="small" variant={allocationVariant[i.allocation]}>{allocationLabel[i.allocation]}</Badge> },
+    { key: "payment", header: "결제", render: pay },
     { key: "alteration", header: "수선", render: (i) => work(i, "alteration") },
     { key: "nameTag", header: "명찰", render: (i) => work(i, "nameTag") },
     { key: "prepare", header: "준비", render: prep },

@@ -262,6 +262,7 @@ model OrderItem {
   alterationNote         String? // 수선 내용 (예: 바지 기장 2cm 줄임)
   nameTag                WorkStatus        @default(NOT_REQUIRED)
   preparedQty            Int               @default(0)
+  paidQty                Int               @default(0) // 현장 결제한 개수. 결제할 개수 = quantity - supportedQty(지원분은 무료)
   receivedQty            Int               @default(0)
   order                  Order             @relation(fields: [orderId], references: [id])
   sku                    Sku               @relation(fields: [skuId], references: [id])

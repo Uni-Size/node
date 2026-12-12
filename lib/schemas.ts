@@ -86,5 +86,8 @@ export function quantityFields(body: unknown) {
   return lines;
 }
 
+// 품목별 현장 결제 개수(0 ~ 지원분을 뺀 수량)
+export const paymentSchema = z.object({ paidQty: z.number({ message: "결제 개수를 확인해주세요." }).int().min(0, "결제 개수는 0 이상이어야 합니다.") });
+
 // 품목별 준비 완료(true) / 준비 취소(false)
 export const prepareSchema = z.object({ prepared: z.boolean({ message: "준비 여부를 확인해주세요." }) });

@@ -24,6 +24,7 @@ export async function OrderSlip({ order, staff }: { order: SlipOrder; staff: boo
   // 상품 금액에서 나라 지원분을 빼고 택배비를 더한 것이 학생 결제 금액
   const total = order.items.reduce((sum, i) => sum + i.quantity * i.unitPrice, 0);
   const support = order.items.reduce((sum, i) => sum + i.supportedQty * i.unitPrice, 0);
+  const unpaid = order.items.reduce((sum, i) => sum + (i.quantity - i.supportedQty - i.paidQty) * i.unitPrice, 0);
 
   const note = (i: SlipOrder["items"][number]) => [
     i.exchangedFromProductId && `${fromName.get(i.exchangedFromProductId)} 대신`,
@@ -93,6 +94,7 @@ export async function OrderSlip({ order, staff }: { order: SlipOrder; staff: boo
         {support > 0 && <p className="flex justify-between text-primary-600"><span>나라 지원</span><span>−{won(support)}</span></p>}
         {order.shippingFee > 0 && <p className="flex justify-between"><span>택배비</span><span>{won(order.shippingFee)}</span></p>}
         <p className="flex justify-between pt-1.5 border-t border-gray-200 text-14 font-semibold text-gray-900"><span>결제 금액</span><span>{won(total - support + order.shippingFee)}</span></p>
+        {total > support && <p className={`flex justify-between text-12 ${unpaid > 0 ? "text-red-500" : "text-green-600"}`}><span>현장 결제</span><span>{unpaid > 0 ? `남은 상품 금액 ${won(unpaid)}` : "완료"}</span></p>}
         {order.deliveryAddress && <p className="break-keep">배송지 {order.deliveryAddress}</p>}
       </footer>
     </article>
