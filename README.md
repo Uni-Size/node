@@ -106,7 +106,7 @@ docker compose -f docker-compose.prod.yml up -d --build
 docker compose -f docker-compose.prod.yml logs -f migrate app   # 확인용
 ```
 
-`migrate` 서비스가 매번 `prisma migrate deploy`와 시드(관리자 계정 비밀번호를 `.env` 값으로 맞추고 데모 데이터 upsert)를 실행한 뒤 앱이 뜹니다. 스키마를 바꿀 때는 로컬에서 `npm run db:migrate -- --name <이름>`으로 마이그레이션을 만들어 커밋하세요.
+`migrate` 서비스가 매번 `prisma migrate deploy`와 시드(관리자 계정 비밀번호를 `.env` 값으로 맞춤, 데모 데이터는 넣지 않음)를 실행한 뒤 앱이 뜹니다. 스키마를 바꿀 때는 로컬에서 `npm run db:migrate -- --name <이름>`으로 마이그레이션을 만들어 커밋하세요.
 
 접속: `https://<SITE_ADDRESS>`, 관리자 로그인 `https://<SITE_ADDRESS>/staff-login`
 
