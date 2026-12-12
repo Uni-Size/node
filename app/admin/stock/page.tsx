@@ -9,81 +9,72 @@ import {
 } from "@/lib/presentation";
 import { loadSchoolFilter } from "@/lib/school-filter";
 import { SchoolFilter } from "@/components/school-filter";
-import { StockCell as Cell, type Stock } from "@/components/stock-cell";
+import { RESERVED_STATUSES } from "@/lib/presentation";
 
 export const dynamic = "force-dynamic";
 
-const sum = (list: Stock[]) =>
-  list.reduce(
-    (t, s) => ({
-      onHand: t.onHand + s.onHand,
-      reserved: t.reserved + s.reserved,
-    }),
-    { onHand: 0, reserved: 0 },
-  );
+// 예약 = 승인됐지만 아직 받아가지 않은 수량, 출고 = 받아간 수량
+type Count = { reserved: number; shipped: number };
+const sum = (list: Count[]) =>
+  list.reduce((t, c) => ({ reserved: t.reserved + c.reserved, shipped: t.shipped + c.shipped }), { reserved: 0, shipped: 0 });
 
-export default async function InventoryPage({
+const td = "p-0 text-center border-b border-l border-gray-100";
+function Cell({ count }: { count?: Count }) {
+  if (!count) return <td className={`${td} text-gray-300`}><div className="flex items-center justify-center h-14">·</div></td>;
+  return (
+    <td className={`${td} ${count.reserved > 0 ? "text-gray-900" : "text-gray-400"}`}>
+      <div className="flex flex-col items-center justify-center h-14 px-2">
+        <b className="text-15 font-bold">{count.reserved}</b>
+        <small className="text-11 opacity-75 whitespace-nowrap">출고 {count.shipped}</small>
+      </div>
+    </td>
+  );
+}
+
+export default async function ReservationPage({
   searchParams,
 }: {
   searchParams: Promise<{ school?: string }>;
 }) {
   const { schools, schoolId } = await loadSchoolFilter((await searchParams).school);
-  const [products] = await Promise.all([
+  const [products, counts] = await Promise.all([
     prisma.product.findMany({
       where: schoolId ? { schools: { some: { schoolId } } } : undefined,
       orderBy: { name: "asc" },
       include: {
         pattern: { select: { part: true, gender: true, season: true } },
         skus: {
-          select: {
-            id: true,
-            size: true,
-            inventory: {
-              select: { onHand: true, reserved: true, version: true },
-            },
-          },
+          select: { id: true, size: true },
         },
       },
     }),
+    // 수령 완료 주문은 받은 수량 = 주문 수량이라 예약 0, 출고만 남는다
+    prisma.orderItem.groupBy({
+      by: ["skuId"],
+      where: { order: { status: { in: [...RESERVED_STATUSES, "RECEIVED"] }, ...(schoolId && { student: { schoolId } }) } },
+      _sum: { quantity: true, receivedQty: true },
+    }),
   ]);
+  const bySku = new Map(counts.map((c) => [c.skuId, { reserved: (c._sum.quantity ?? 0) - (c._sum.receivedQty ?? 0), shipped: c._sum.receivedQty ?? 0 }]));
 
   const rows = products.map((p) => ({
     ...p,
-    stock: new Map(
-      p.skus.map((s) => [
-        s.size,
-        {
-          ...(s.inventory ?? { onHand: 0, reserved: 0, version: 0 }),
-          skuId: s.id,
-        },
-      ]),
-    ),
+    stock: new Map(p.skus.map((s) => [s.size, bySku.get(s.id) ?? { reserved: 0, shipped: 0 }])),
   }));
 
   return (
     <>
       <header>
         <h1 className="text-20 sm:text-24 font-bold text-gray-900">
-          재고 관리
+          예약 현황
         </h1>
         <p className="mt-1 text-13 text-gray-500">
-          품목 × 사이즈별 가용 재고입니다. 칸 아래 숫자는 <b>보유 / 예약</b>
-          입니다. 사이즈 칸을 누르면 보유 수량을 고칠 수 있고, 늘리면 발주 대기 주문에 자동 배정됩니다.
+          품목 × 사이즈별 <b>예약 수량</b>입니다. 승인됐지만 아직 받아가지 않은 수량이고, 칸 아래 숫자는 이미 받아간 <b>출고</b> 수량입니다.
         </p>
       </header>
 
       <section className="flex flex-wrap items-end justify-between gap-3 mt-7">
         <SchoolFilter schools={schools} value={schoolId} />
-        <ul className="flex flex-wrap gap-3 text-12 text-gray-600">
-          <li className="flex items-center gap-1.5">
-            <span className="w-3 h-3 rounded-sm bg-yellow-050 border border-yellow-200" />{" "}
-            가용 0 (새 주문은 발주 대기)
-          </li>
-          <li className="flex items-center gap-1.5">
-            <span className="w-3 h-3 rounded-sm bg-white border border-gray-200" />{" "}
-            여유 있음
-          </li>
-        </ul>
       </section>
 
       {/* 1차: 동복/하복, 2차: 상의/하의(사이즈 체계가 달라 표를 나눈다) */}
@@ -150,23 +141,10 @@ export default async function InventoryPage({
                                 {genderLabel[r.pattern.gender]}
                               </small>
                             </th>
-                            {sizes.map((size) => {
-                              const stock = r.stock.get(size);
-                              return (
-                                <Cell
-                                  key={size}
-                                  stock={stock}
-                                  edit={
-                                    stock && {
-                                      skuId: stock.skuId,
-                                      version: stock.version,
-                                      label: `${r.name} ${size}`,
-                                    }
-                                  }
-                                />
-                              );
-                            })}
-                            <Cell stock={sum([...r.stock.values()])} />
+                            {sizes.map((size) => (
+                              <Cell key={size} count={r.stock.get(size)} />
+                            ))}
+                            <Cell count={sum([...r.stock.values()])} />
                           </tr>
                         ))}
                         <tr className="bg-gray-050">
@@ -176,13 +154,13 @@ export default async function InventoryPage({
                           {sizes.map((size) => (
                             <Cell
                               key={size}
-                              stock={sum(
+                              count={sum(
                                 group.flatMap((r) => r.stock.get(size) ?? []),
                               )}
                             />
                           ))}
                           <Cell
-                            stock={sum(
+                            count={sum(
                               group.flatMap((r) => [...r.stock.values()]),
                             )}
                           />

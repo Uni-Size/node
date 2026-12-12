@@ -45,7 +45,7 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
         <h1 className="mt-2 mb-4 text-24 font-bold text-gray-900 break-keep">{title}</h1>
         <Badge variant={statusVariant(order.status)}>
           <Clock3 className="w-3.5 h-3.5 mr-1" />
-          {!isStaff && order.status === "ALLOCATED" ? orderStatusLabel.PREPARING : orderStatusLabel[order.status]}
+          {orderStatusLabel[order.status]}
         </Badge>
       </section>
 

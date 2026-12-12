@@ -1,9 +1,9 @@
 import type { Prisma, Season } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
-import { seasonLabel } from "@/lib/presentation";
+import { itemState, seasonLabel } from "@/lib/presentation";
 
 // 매장에서 쓰던 종이 송장(학교·이름·연락처 + 동복/하복 품목표: 사이즈·수량·예약·비고)을 화면으로 옮긴 것.
-// 어드민과 학생 주문 화면이 같이 쓴다. 학생에게는 재고 사정(예약 칸)과 키·몸무게를 보이지 않는다.
+// 어드민과 학생 주문 화면이 같이 쓴다. 학생에게는 예약·출고 칸과 키·몸무게를 보이지 않는다.
 export const slipInclude = {
   student: { include: { school: { select: { id: true, name: true } } } },
   items: { include: { sku: { include: { product: { select: { name: true, pattern: { select: { season: true } } } } } } }, orderBy: { id: "asc" } },
@@ -79,7 +79,7 @@ export async function OrderSlip({ order, staff }: { order: SlipOrder; staff: boo
                     {i.quantity}
                     {i.supportedQty > 0 && <small className="block text-11 text-primary-600">지원 {i.supportedQty}</small>}
                   </td>
-                  {staff && <td className={`${cell} text-center text-12`}>{i.allocation === "BACKORDERED" && <span className="font-semibold text-red-500">예약</span>}</td>}
+                  {staff && <td className={`${cell} text-center text-12`}>{itemState(order.status, i)}</td>}
                   <td className={`${cell} text-12 text-gray-600 break-keep`}>{note(i)}</td>
                 </tr>
               ))}

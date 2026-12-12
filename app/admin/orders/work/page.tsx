@@ -11,7 +11,7 @@ import { loadSchoolFilter } from "@/lib/school-filter";
 export const dynamic = "force-dynamic";
 
 // 준비가 끝나기 전 주문의 품목만 다룬다(work API와 같은 기준).
-const active = (schoolId?: string): Prisma.OrderItemWhereInput => ({ order: { status: { in: ["APPROVED", "ALLOCATED", "PREPARING"] }, ...(schoolId && { student: { schoolId } }) } });
+const active = (schoolId?: string): Prisma.OrderItemWhereInput => ({ order: { status: { in: ["APPROVED", "PREPARING"] }, ...(schoolId && { student: { schoolId } }) } });
 const needsWork: Prisma.OrderItemWhereInput = { OR: [{ alteration: { in: ["PENDING", "IN_PROGRESS"] } }, { nameTag: { in: ["PENDING", "IN_PROGRESS"] } }] };
 
 export default async function WorkPage({ searchParams }: { searchParams: Promise<{ view?: string; school?: string }> }) {

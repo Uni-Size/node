@@ -21,7 +21,7 @@ async function main() {
     return db.pattern.upsert({ where: { name_gender_season_part: key }, update: {}, create: key });
   };
   const patterns = { TOP: await patternFor("TOP"), BOTTOM: await patternFor("BOTTOM") };
-  for (const [name, size, stock, part] of [["동복 재킷", "100", 5, "TOP"], ["동복 셔츠", "95", 12, "TOP"], ["동복 바지", "76", 2, "BOTTOM"]] as const) {
+  for (const [name, size, part] of [["동복 재킷", "100", "TOP"], ["동복 셔츠", "95", "TOP"], ["동복 바지", "76", "BOTTOM"]] as const) {
     const code = `SEOUL-${name}-${size}`;
     const existingSku = await db.sku.findUnique({ where: { code }, include: { product: true } });
     // 기존 시드 품목도 상의·하의 패턴으로 다시 연결한다(패턴 상의/하의 구분 이전 데이터 보정).
@@ -29,7 +29,6 @@ async function main() {
       ? await db.product.update({ where: { id: existingSku.productId }, data: { patternId: patterns[part].id } })
       : await db.product.create({ data: { category: "학생복", itemType: name.split(" ")[1], patternId: patterns[part].id, name } });
     const sku = existingSku ?? await db.sku.create({ data: { productId: product.id, code, size } });
-    await db.inventory.upsert({ where: { skuId: sku.id }, update: {}, create: { skuId: sku.id, onHand: stock } });
     await db.schoolProduct.upsert({ where: { schoolId_productId: { schoolId: school.id, productId: product.id } }, update: {}, create: { schoolId: school.id, productId: product.id, price: 70000, supportedQty: 1 } });
   }
   await db.auditLog.create({ data: { userId: admin.id, action: "SEED_CREATED", entityType: "School", entityId: school.id } });

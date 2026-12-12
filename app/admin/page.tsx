@@ -2,7 +2,7 @@ import Link from "next/link";
 import { Bell, CheckCircle2, Clock3, Package, ShoppingBag, Users } from "lucide-react";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
-import { orderStatusLabel, statusVariant } from "@/lib/presentation";
+import { orderStatusLabel, RESERVED_STATUSES, statusVariant } from "@/lib/presentation";
 import { isFittingNow, loadSchoolFilter } from "@/lib/school-filter";
 import { WarningIcon } from "@/components/icons/icons";
 import { Badge } from "@/components/ui/Badge";
@@ -19,7 +19,7 @@ const tone = {
   yellow: "bg-yellow-050 text-yellow-600",
 };
 
-type SchoolRow = { id: string; students: number; pending: number; backordered: number; preparing: number; ready: number };
+type SchoolRow = { id: string; students: number; pending: number; preparing: number; ready: number };
 
 export default async function AdminPage({ searchParams }: { searchParams: Promise<{ school?: string }> }) {
   const { schools, school, schoolId } = await loadSchoolFilter((await searchParams).school);
@@ -30,41 +30,39 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
 
   const startOfDay = new Date();
   startOfDay.setHours(0, 0, 0, 0);
-  const [todayStudents, pendingApproval, todayReady, sentMessages, inventory, recentOrders, activeWork, openPurchaseOrders, rows] = await Promise.all([
+  const [todayStudents, pendingApproval, todayReady, sentMessages, reserved, recentOrders, activeWork, rows] = await Promise.all([
     prisma.student.count({ where: { createdAt: { gte: startOfDay }, ...(schoolId && { schoolId }) } }),
     prisma.order.count({ where: { status: "PENDING_APPROVAL", ...byOrder } }),
     prisma.order.count({ where: { readyAt: { gte: startOfDay }, ...byOrder } }),
     prisma.messageLog.count({ where: { createdAt: { gte: startOfDay }, status: "SENT", ...(schoolId && { order: byOrder }) } }),
-    prisma.inventory.findMany({ where: schoolId ? { sku: { product: { schools: { some: { schoolId } } } } } : undefined, select: { onHand: true, reserved: true } }),
+    // 예약 수량 = 승인됐지만 아직 받아가지 않은 수량
+    prisma.orderItem.aggregate({ where: { order: { status: { in: [...RESERVED_STATUSES] }, ...byOrder } }, _sum: { quantity: true, receivedQty: true } }),
     prisma.order.findMany({ where: byOrder, take: 5, orderBy: { createdAt: "desc" }, include: { student: { include: { school: true } }, items: { select: { quantity: true } } } }),
     prisma.orderItem.count({ where: { OR: [{ alteration: "IN_PROGRESS" }, { nameTag: "IN_PROGRESS" }], ...byItem } }),
-    prisma.purchaseOrder.count({ where: { receivedAt: null, status: { not: "DRAFT" } } }),
     // 학교별 현황: 학교 수가 많아도 쿼리 한 번(학교마다 따로 세지 않음)
     prisma.$queryRaw<SchoolRow[]>`
       SELECT s."id",
         (SELECT COUNT(*) FROM "Student" st WHERE st."schoolId" = s."id")::int AS "students",
         COUNT(o."id") FILTER (WHERE o."status" = 'PENDING_APPROVAL')::int AS "pending",
-        COUNT(o."id") FILTER (WHERE o."status" = 'APPROVED')::int AS "backordered",
-        COUNT(o."id") FILTER (WHERE o."status" IN ('ALLOCATED', 'PREPARING'))::int AS "preparing",
+        COUNT(o."id") FILTER (WHERE o."status" IN ('APPROVED', 'PREPARING'))::int AS "preparing",
         COUNT(o."id") FILTER (WHERE o."status" = 'READY')::int AS "ready"
       FROM "School" s
       LEFT JOIN "Student" st ON st."schoolId" = s."id"
       LEFT JOIN "Order" o ON o."studentId" = st."id"
       GROUP BY s."id"`,
   ]);
-  const zeroStock = inventory.filter((item) => item.onHand - item.reserved <= 0).length;
+  const reservedQty = (reserved._sum.quantity ?? 0) - (reserved._sum.receivedQty ?? 0);
 
   const metrics = [
     { label: "오늘 등록 학생", value: todayStudents, unit: "명", note: "오늘 생성된 학생 기준", Icon: Users, tone: tone.blue },
     { label: "승인 대기 주문", value: pendingApproval, unit: "건", note: "확인이 필요해요", warn: true, Icon: ShoppingBag, tone: tone.primary },
     { label: "오늘 준비 완료", value: todayReady, unit: "건", note: `문자 발송 ${sentMessages}건`, Icon: CheckCircle2, tone: tone.green },
-    { label: "가용재고 없는 품목", value: zeroStock, unit: "SKU", note: "재고 확인 필요", warn: true, Icon: Package, tone: tone.yellow },
+    { label: "예약 수량", value: reservedQty, unit: "개", note: "승인 후 아직 안 받아간 수량", Icon: Package, tone: tone.yellow },
   ];
 
   const attention = [
     { label: "승인 대기 주문", desc: "승인을 기다리는 주문입니다.", value: pendingApproval, Icon: WarningIcon, tone: tone.yellow, href: `/admin/orders?status=pending${schoolId ? `&school=${schoolId}` : ""}` },
     { label: "진행 중인 작업", desc: "수선 또는 명찰 작업 중입니다.", value: activeWork, Icon: Clock3, tone: tone.primary, href: `/admin/orders/work${q}` },
-    { label: "미입고 발주", desc: "입고가 완료되지 않은 발주입니다. (전체 학교)", value: openPurchaseOrders, Icon: Package, tone: tone.blue, href: "/admin/stock/purchases" },
   ];
 
   const columns: Column<(typeof recentOrders)[number]>[] = [
@@ -78,8 +76,8 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
   // 학교별 현황: 측정 기간 중인 학교 → 처리할 일이 많은 학교 순
   const stats = new Map(rows.map((r) => [r.id, r]));
   const schoolRows = schools
-    .map((s) => ({ ...s, ...(stats.get(s.id) ?? { students: 0, pending: 0, backordered: 0, preparing: 0, ready: 0 }), fitting: isFittingNow(s) }))
-    .sort((a, b) => Number(b.fitting) - Number(a.fitting) || b.pending + b.backordered - (a.pending + a.backordered) || a.name.localeCompare(b.name, "ko"));
+    .map((s) => ({ ...s, ...(stats.get(s.id) ?? { students: 0, pending: 0, preparing: 0, ready: 0 }), fitting: isFittingNow(s) }))
+    .sort((a, b) => Number(b.fitting) - Number(a.fitting) || b.pending - a.pending || a.name.localeCompare(b.name, "ko"));
   const count = (n: number, href: string, warn = false) =>
     n === 0 ? <span className="text-gray-300">0</span> : <Link href={href} className={`font-semibold hover:underline ${warn ? "text-yellow-700" : "text-gray-900"}`}>{n}</Link>;
   const schoolColumns: Column<(typeof schoolRows)[number]>[] = [
@@ -91,7 +89,6 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
     ) },
     { key: "students", header: "학생", align: "right", render: (s) => s.students },
     { key: "pending", header: "승인 대기", align: "right", render: (s) => count(s.pending, `/admin/orders?status=pending&school=${s.id}`, true) },
-    { key: "backordered", header: "발주 대기", align: "right", render: (s) => count(s.backordered, `/admin/orders?status=backordered&school=${s.id}`, true) },
     { key: "preparing", header: "준비 중", align: "right", render: (s) => count(s.preparing, `/admin/orders?status=preparing&school=${s.id}`) },
     { key: "ready", header: "수령 가능", align: "right", render: (s) => count(s.ready, `/admin/orders?status=ready&school=${s.id}`) },
   ];

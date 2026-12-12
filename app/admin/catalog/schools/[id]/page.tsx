@@ -42,7 +42,7 @@ export default async function SchoolDetailPage({ params, searchParams }: { param
       key: "action", header: "관리", render: (sp) => (
         <div className="flex items-start gap-3">
           <Link href={`${here}?edit=${sp.productId}`} className="text-12 text-primary-600 hover:underline">수정</Link>
-          <DeleteButton url={`/api/schools/${id}/products/${sp.productId}`} confirmText={`'${sp.product.name}'을(를) 이 학교 판매 목록에서 뺄까요? 품목과 재고는 그대로 남습니다.`} label="빼기" />
+          <DeleteButton url={`/api/schools/${id}/products/${sp.productId}`} confirmText={`'${sp.product.name}'을(를) 이 학교 판매 목록에서 뺄까요? 품목은 그대로 남습니다.`} label="빼기" />
         </div>
       ),
     },

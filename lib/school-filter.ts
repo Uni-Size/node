@@ -1,6 +1,6 @@
 import { prisma } from "@/lib/prisma";
 
-// 운영·재고 화면 공통 학교 필터(?school=<id>). 목록에 없는 id는 무시하고 전체로 본다.
+// 운영·예약 화면 공통 학교 필터(?school=<id>). 목록에 없는 id는 무시하고 전체로 본다.
 export async function loadSchoolFilter(param?: string) {
   const schools = await prisma.school.findMany({
     orderBy: [{ year: "desc" }, { name: "asc" }],

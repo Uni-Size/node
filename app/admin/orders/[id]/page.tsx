@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { WorkStatus } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
-import { allocationLabel, allocationVariant, orderStatusLabel, statusVariant, workStatusLabel, workVariant } from "@/lib/presentation";
+import { itemState, orderStatusLabel, statusVariant, workStatusLabel, workVariant } from "@/lib/presentation";
 import { buttonClass } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
 import { Table, type Column } from "@/components/ui/Table";
@@ -24,9 +24,9 @@ export default async function AdminOrderPage({ params }: { params: Promise<{ id:
   });
   if (!order) notFound();
 
-  // 작업(수선·명찰)은 준비 완료 전까지, 품목 준비는 재고 배정 후부터 바꿀 수 있다(각 API와 같은 기준).
-  const workEditable = ["APPROVED", "ALLOCATED", "PREPARING"].includes(order.status);
-  const preparing = order.status === "ALLOCATED" || order.status === "PREPARING";
+  // 작업(수선·명찰)은 준비 완료 전까지, 품목 준비는 승인 후부터 바꿀 수 있다(각 API와 같은 기준).
+  const workEditable = ["APPROVED", "PREPARING"].includes(order.status);
+  const preparing = workEditable;
   const prepared = order.items.filter((i) => i.preparedQty >= i.quantity).length;
   type Item = (typeof order.items)[number];
   const label = (i: Item) => `${order.student.name} ${i.sku.product.name}`;
@@ -47,7 +47,7 @@ export default async function AdminOrderPage({ params }: { params: Promise<{ id:
 
   const columns: Column<Item>[] = [
     { key: "item", header: "품목", render: (i) => <span className="whitespace-nowrap">{i.sku.product.name} <b>{i.sku.size}</b> × {i.quantity}</span> },
-    { key: "allocation", header: "재고", render: (i) => <Badge size="small" variant={allocationVariant[i.allocation]}>{allocationLabel[i.allocation]}</Badge> },
+    { key: "state", header: "예약·출고", render: (i) => { const s = itemState(order.status, i); return s ? <Badge size="small" variant={s === "출고" ? "success" : "info"}>{s}</Badge> : <span className="text-12 text-gray-400">-</span>; } },
     { key: "alteration", header: "수선", render: (i) => work(i, "alteration") },
     { key: "nameTag", header: "명찰", render: (i) => work(i, "nameTag") },
     { key: "prepare", header: "준비", render: prep },

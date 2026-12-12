@@ -1,13 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { splitSupported, suggestedPurchaseQuantity, visibleTo } from "./orders";
-
-describe("발주 제안 수량", () => {
-  it("가용재고와 미입고 발주를 한 번씩만 차감한다", () => {
-    expect(suggestedPurchaseQuantity(6, 2, 0)).toBe(4);
-    expect(suggestedPurchaseQuantity(6, 2, 1)).toBe(3);
-  });
-  it("초과 재고가 있으면 0이다", () => expect(suggestedPurchaseQuantity(3, 5, 1)).toBe(0));
-});
+import { splitSupported, visibleTo } from "./orders";
+import { itemState } from "./presentation";
 
 describe("나라 지원 수량 나누기", () => {
   const support = new Map([["jacket", 1]]);
@@ -27,4 +20,16 @@ describe("성별별 품목 카드", () => {
     expect(visibleTo("MALE", "여")).toBe(false);
     expect(visibleTo("MALE", "기타")).toBe(true);
   });
+});
+
+describe("주문 품목 예약·출고 표시", () => {
+  const item = { quantity: 2, receivedQty: 0 };
+  it("승인 전·취소는 표시 없음", () => {
+    expect(itemState("PENDING_APPROVAL", item)).toBeNull();
+    expect(itemState("CANCELLED", item)).toBeNull();
+  });
+  it("승인 후 받아가기 전까지는 예약", () => {
+    for (const s of ["APPROVED", "PREPARING", "READY"] as const) expect(itemState(s, item)).toBe("예약");
+  });
+  it("수령하면 출고", () => expect(itemState("RECEIVED", { quantity: 2, receivedQty: 2 })).toBe("출고"));
 });
