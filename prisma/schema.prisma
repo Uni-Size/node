@@ -123,18 +123,37 @@ model Student {
 
 // 옷본(패턴). 성별·계절별로 따로 등록하고, 품목이 하나를 골라 쓴다.
 model Pattern {
-  id        String        @id @default(cuid())
-  name      String
-  gender    PatternGender
-  season    Season
-  part      GarmentPart
+  id          String              @id @default(cuid())
+  name        String
+  gender      PatternGender
+  season      Season
+  part        GarmentPart
   // ponytail: 이미지를 DB에 바이트로 저장(앱 컨테이너에 업로드 볼륨이 없어서). 패턴 수가 많아지거나 큰 이미지가 필요하면 S3 같은 오브젝트 스토리지로 옮긴다.
-  image     Bytes?
-  imageType String?
-  updatedAt DateTime      @default(now()) @updatedAt
-  products  Product[]
+  image       Bytes?
+  imageType   String?
+  updatedAt   DateTime            @default(now()) @updatedAt
+  products    Product[]
+  alterations PatternAlteration[]
 
   @@unique([name, gender, season, part])
+}
+
+// 수선 종류(바지 기장, 소매 기장 등). 매장에서 직접 추가한다.
+model AlterationType {
+  id       String              @id @default(cuid())
+  name     String              @unique
+  patterns PatternAlteration[]
+}
+
+// 패턴별 수선 가능 여부. 줄이 없으면 그 패턴은 해당 수선 불가, required면 주문 시 반드시 수선(예: HP1·HL1 바지 기장).
+model PatternAlteration {
+  patternId        String
+  alterationTypeId String
+  required         Boolean
+  pattern          Pattern        @relation(fields: [patternId], references: [id], onDelete: Cascade)
+  alterationType   AlterationType @relation(fields: [alterationTypeId], references: [id])
+
+  @@id([patternId, alterationTypeId])
 }
 
 model Product {
@@ -152,7 +171,6 @@ model SchoolProduct {
   schoolId      String
   productId     String
   price         Int
-  isRequired    Boolean                 @default(false)
   supportedQty  Int                     @default(0) // 나라에서 지원하는 수량(무료). 넘는 수량은 학생이 price로 추가 구입
   gender        PatternGender           @default(UNISEX) // 주문 화면에 카드가 보이는 학생 성별. 교체 대상으로는 성별과 무관하게 받을 수 있다
   school        School                  @relation(fields: [schoolId], references: [id])

@@ -92,7 +92,7 @@ export default async function SchoolsPage({ searchParams }: { searchParams: Prom
             {source && !editing && (
               <div className="p-3 rounded-lg bg-primary-050 text-13 text-gray-700">
                 <p className="flex items-center gap-1.5 font-semibold text-primary-700"><Copy className="w-4 h-4" /> {source.name} {source.year}학년도 입학에서 복제</p>
-                <p className="mt-1 text-12 text-gray-600">판매 품목 {source._count.products}개의 가격·필수 여부·지원 수량·대상 성별·교체 수령 설정을 함께 복사합니다. 측정 기간과 학생은 복사하지 않습니다.</p>
+                <p className="mt-1 text-12 text-gray-600">판매 품목 {source._count.products}개의 가격·지원 수량·대상 성별·교체 수령 설정을 함께 복사합니다. 측정 기간과 학생은 복사하지 않습니다.</p>
                 <input type="hidden" name="copyFrom" value={source.id} />
               </div>
             )}

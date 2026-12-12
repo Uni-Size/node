@@ -13,7 +13,7 @@ export const POST = adminHandler({ P2002: "같은 연도에 이미 등록된 학
   const school = await prisma.$transaction(async (tx) => {
     const created = await tx.school.create({ data });
     if (source) {
-      await tx.schoolProduct.createMany({ data: source.products.map(({ productId, price, isRequired, supportedQty, gender }) => ({ schoolId: created.id, productId, price, isRequired, supportedQty, gender })) });
+      await tx.schoolProduct.createMany({ data: source.products.map(({ productId, price, supportedQty, gender }) => ({ schoolId: created.id, productId, price, supportedQty, gender })) });
       await tx.schoolProductExchange.createMany({ data: source.products.flatMap((sp) => sp.exchangesTo.map(({ fromProductId, toProductId }) => ({ schoolId: created.id, fromProductId, toProductId }))) });
     }
     return created;

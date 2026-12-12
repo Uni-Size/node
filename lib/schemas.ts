@@ -4,7 +4,6 @@ import { z } from "zod";
 // 폼(FormData) 값 기준 스키마: 숫자는 문자열로, 체크박스는 "on" 또는 없음으로 들어온다.
 // 빈 날짜 칸은 null로 저장한다(수정 시 측정 기간 지우기 가능).
 const optionalDate = z.preprocess((v) => (v === "" || v === undefined ? null : v), z.coerce.date().nullable());
-const checkbox = z.preprocess((v) => v === "on" || v === true, z.boolean());
 // 받침 유무로 조사 고르기: "이름" → 이름을/이름은, "사이즈" → 사이즈를/사이즈는
 const hasBatchim = (word: string) => { const c = word.charCodeAt(word.length - 1) - 0xac00; return c >= 0 && c <= 11171 && c % 28 !== 0; };
 // 칸 자체가 빠지면(undefined) min보다 먼저 타입 검사에서 걸리므로 같은 메시지를 준다.
@@ -26,6 +25,12 @@ export const patternSchema = z.object({
   season: z.nativeEnum(Season, { message: "계절을 선택해주세요." }),
   part: z.nativeEnum(GarmentPart, { message: "상의·하의를 선택해주세요." }),
 });
+
+// 패턴 폼의 수선 칸: "alt-<수선 종류 ID>" = OPTIONAL(선택) | REQUIRED(필수). 빈 값이면 그 패턴은 수선 불가.
+export const patternAlterations = (fields: Record<string, string>) =>
+  Object.entries(fields).filter(([k, v]) => k.startsWith("alt-") && (v === "OPTIONAL" || v === "REQUIRED")).map(([k, v]) => ({ alterationTypeId: k.slice(4), required: v === "REQUIRED" }));
+
+export const alterationTypeSchema = z.object({ name: text("수선 이름") });
 
 // 업로드 이미지 검사. SVG는 스크립트를 품을 수 있어 받지 않는다.
 export const imageTypes = ["image/png", "image/jpeg", "image/webp"];
@@ -53,7 +58,6 @@ export const skuSchema = z.object({
 export const schoolProductSchema = z.object({
   productId: z.string().cuid("품목을 선택해주세요."),
   price: z.coerce.number({ message: "가격은 숫자로 입력해주세요." }).int().min(0, "가격은 0원 이상이어야 합니다.").max(10_000_000, "가격은 10,000,000원까지 입력할 수 있습니다."),
-  isRequired: checkbox,
   gender: z.nativeEnum(PatternGender, { message: "대상 성별을 선택해주세요." }),
   supportedQty: z.coerce.number({ message: "지원 수량은 숫자로 입력해주세요." }).int("지원 수량은 정수로 입력해주세요.").min(0, "지원 수량은 0 이상이어야 합니다.").max(10, "지원 수량은 10개까지 입력할 수 있습니다."),
 });
