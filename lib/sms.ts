@@ -12,10 +12,14 @@ export async function sendSms(to: string, text: string) {
   const date = new Date().toISOString();
   const salt = randomBytes(16).toString("hex");
   const signature = createHmac("sha256", secret).update(date + salt).digest("hex");
-  const res = await fetch("https://api.solapi.com/messages/v4/send", {
+  // 공식 SDK(solapi 6.x)의 send()와 같은 주소·형식. 서명 = HMAC-SHA256(시크릿, date + salt)
+  const res = await fetch("https://api.solapi.com/messages/v4/send-many/fast", {
     method: "POST",
     headers: { "content-type": "application/json", authorization: `HMAC-SHA256 apiKey=${key}, date=${date}, salt=${salt}, signature=${signature}` },
-    body: JSON.stringify({ message: { to, from, text } }),
+    body: JSON.stringify({ messages: [{ to, from, text }] }),
   });
   if (!res.ok) throw new Error(`SMS 발송 실패 (${res.status}): ${await res.text()}`);
+  // 발신번호 미등록·잔액 부족 같은 실패는 HTTP 200에 failedMessageList로 온다
+  const failed = ((await res.json()) as { failedMessageList?: { statusCode: string; statusMessage: string }[] }).failedMessageList ?? [];
+  if (failed.length > 0) throw new Error(`SMS 접수 실패 (${failed[0].statusCode}): ${failed[0].statusMessage}`);
 }
