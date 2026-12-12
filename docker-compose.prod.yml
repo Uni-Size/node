@@ -25,6 +25,7 @@ services:
       target: builder
     environment:
       DATABASE_URL: *db-url
+      APP_ENV: production   # 시드가 데모 데이터를 넣지 않도록
       ADMIN_EMAIL: ${ADMIN_EMAIL:?ADMIN_EMAIL 필요}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:?ADMIN_PASSWORD 필요}
     command: sh -c "npx prisma migrate deploy && npm run db:seed"
