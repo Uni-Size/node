@@ -86,6 +86,9 @@ export function quantityFields(body: unknown) {
   return lines;
 }
 
+// 승인 전 스태프 주문 수정: 같은 품목의 다른 사이즈, 수량(0이면 그 줄 삭제)
+export const orderItemEditSchema = z.object({ skuId: z.string().min(1, "사이즈를 선택해주세요."), quantity: z.coerce.number({ message: "수량은 숫자로 입력해주세요." }).int("수량은 정수로 입력해주세요.").min(0, "수량은 0 이상이어야 합니다.").max(20, "수량은 20개까지입니다.") });
+
 // 품목별 현장 결제 개수(0 ~ 지원분을 뺀 수량)
 export const paymentSchema = z.object({ paidQty: z.number({ message: "결제 개수를 확인해주세요." }).int().min(0, "결제 개수는 0 이상이어야 합니다.") });
 

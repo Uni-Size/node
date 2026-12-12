@@ -68,6 +68,14 @@ export function suggestedPurchaseQuantity(demand: number, available: number, inb
   return Math.max(0, demand - available - inbound);
 }
 
+// 주문 수정 후 나라 지원 수량을 처음부터 다시 나눈다(앞 줄부터, 품목별 학교 지원 한도까지). 결제 개수는 새 결제 대상을 넘지 않게 줄인다.
+export async function resplitSupport(tx: Prisma.TransactionClient, orderId: string) {
+  const order = await tx.order.findUniqueOrThrow({ where: { id: orderId }, select: { student: { select: { schoolId: true } }, items: { orderBy: { id: "asc" }, select: { id: true, quantity: true, paidQty: true, exchangedFromProductId: true, sku: { select: { productId: true } } } } } });
+  const limits = await tx.schoolProduct.findMany({ where: { schoolId: order.student.schoolId }, select: { productId: true, supportedQty: true } });
+  const split = splitSupported(order.items.map((i) => ({ ...i, productId: i.exchangedFromProductId ?? i.sku.productId })), new Map(limits.map((l) => [l.productId, l.supportedQty])));
+  for (const i of split) await tx.orderItem.update({ where: { id: i.id }, data: { supportedQty: i.supportedQty, paidQty: Math.min(i.paidQty, i.quantity - i.supportedQty) } });
+}
+
 // 주문 품목마다 나라 지원 수량을 나눈다. 지원 한도는 품목(product) 단위라, 같은 품목이 여러 줄이어도 합쳐서 한도까지만 지원한다.
 export function splitSupported<T extends { productId: string; quantity: number }>(items: T[], supportByProduct: Map<string, number>) {
   const left = new Map(supportByProduct);

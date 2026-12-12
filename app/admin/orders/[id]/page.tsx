@@ -2,13 +2,14 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { WorkStatus } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
-import { allocationLabel, allocationVariant, orderStatusLabel, statusVariant, workStatusLabel, workVariant } from "@/lib/presentation";
+import { bySize, allocationLabel, allocationVariant, orderStatusLabel, statusVariant, workStatusLabel, workVariant } from "@/lib/presentation";
 import { buttonClass } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
 import { Table, type Column } from "@/components/ui/Table";
 import { ApiButton } from "@/components/api-form";
 import { OrderActions } from "@/components/order-actions";
 import { WorkControl } from "@/components/work-control";
+import { ItemEditor } from "@/components/item-editor";
 import { OrderSlip, slipInclude } from "@/components/order-slip";
 
 export const dynamic = "force-dynamic";
@@ -23,6 +24,11 @@ export default async function AdminOrderPage({ params }: { params: Promise<{ id:
     include: { ...slipInclude, receipts: true },
   });
   if (!order) notFound();
+  // 승인 전에는 스태프가 사이즈·수량을 고칠 수 있다(같은 품목의 사이즈 목록)
+  const editable = order.status === "PENDING_APPROVAL";
+  const skusByProduct = new Map<string, { id: string; size: string }[]>();
+  if (editable) for (const s of await prisma.sku.findMany({ where: { productId: { in: order.items.map((i) => i.sku.productId) } }, select: { id: true, size: true, productId: true } }))
+    skusByProduct.set(s.productId, [...(skusByProduct.get(s.productId) ?? []), s].sort((a, b) => bySize(a.size, b.size)));
 
   // 작업(수선·명찰)은 준비 완료 전까지, 품목 준비는 재고 배정 후부터 바꿀 수 있다(각 API와 같은 기준).
   const workEditable = ["APPROVED", "ALLOCATED", "PREPARING"].includes(order.status);
@@ -64,7 +70,9 @@ export default async function AdminOrderPage({ params }: { params: Promise<{ id:
   };
 
   const columns: Column<Item>[] = [
-    { key: "item", header: "품목", render: (i) => <span className="whitespace-nowrap">{i.sku.product.name} <b>{i.sku.size}</b> × {i.quantity}</span> },
+    { key: "item", header: "품목", render: (i) => editable
+      ? <ItemEditor key={`${i.skuId}-${i.quantity}`} id={i.id} name={i.sku.product.name} skuId={i.skuId} quantity={i.quantity} skus={skusByProduct.get(i.sku.productId) ?? []} />
+      : <span className="whitespace-nowrap">{i.sku.product.name} <b>{i.sku.size}</b> × {i.quantity}</span> },
     { key: "allocation", header: "재고", render: (i) => <Badge size="small" variant={allocationVariant[i.allocation]}>{allocationLabel[i.allocation]}</Badge> },
     { key: "payment", header: "결제", render: pay },
     { key: "alteration", header: "수선", render: (i) => work(i, "alteration") },
