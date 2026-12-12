@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { readyToHand, splitSupported, visibleTo } from "./orders";
+import { readyToHand, splitSupported, subtractUsed, visibleTo } from "./orders";
 import { itemState } from "./presentation";
 
 describe("나라 지원 수량 나누기", () => {
@@ -10,6 +10,17 @@ describe("나라 지원 수량 나누기", () => {
   });
   it("같은 품목이 여러 줄이면 한도를 나눠 쓴다", () =>
     expect(splitSupported([{ productId: "jacket", quantity: 1 }, { productId: "jacket", quantity: 1 }], support).map((i) => i.supportedQty)).toEqual([1, 0]));
+});
+
+describe("이미 쓴 지원 수량 빼기", () => {
+  const support = new Map([["jacket", 1], ["skirt", 2]]);
+  it("다시 주문하면 이미 쓴 만큼 지원이 줄어든다", () => {
+    const left = subtractUsed(support, [{ productId: "jacket", supportedQty: 1 }, { productId: "skirt", supportedQty: 1 }]);
+    expect(left.get("jacket")).toBe(0);
+    expect(left.get("skirt")).toBe(1);
+    expect(splitSupported([{ productId: "jacket", quantity: 1 }], left)[0].supportedQty).toBe(0);
+  });
+  it("0 아래로 내려가지 않는다", () => expect(subtractUsed(support, [{ productId: "jacket", supportedQty: 3 }]).get("jacket")).toBe(0));
 });
 
 describe("성별별 품목 카드", () => {

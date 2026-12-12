@@ -4,7 +4,7 @@ import { z } from "zod";
 import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { SHIPPING_FEE } from "@/lib/presentation";
-import { splitSupported, visibleTo } from "@/lib/orders";
+import { remainingSupport, splitSupported, visibleTo } from "@/lib/orders";
 
 const schema = z.object({
   idempotencyKey: z.string().uuid(), studentId: z.string().cuid(),
@@ -41,23 +41,25 @@ export async function POST(request:Request){
   // 수선 내용은 손님이 적는다. 패턴에 없는 수선은 거절, 필수 수선은 내용이 꼭 있어야 하고, 체크한 선택 수선도 내용을 적어야 한다.
   if(parsed.data.items.some(i=>i.alterations?.some(c=>!patternAlts(i.skuId).some(a=>a.alterationTypeId===c.id))))return fail("선택할 수 없는 수선이 포함되어 있습니다.");
   if(parsed.data.items.some(i=>i.alterations?.some(c=>!c.note)||patternAlts(i.skuId).some(a=>a.required&&!i.alterations?.some(c=>c.id===a.alterationTypeId))))return fail("수선 내용을 적어주세요.");
-  // 지원 수량은 원래 지원 품목 기준으로 나눈다(교체했으면 교체 전 품목의 지원 수량을 쓴다)
-  const split=splitSupported(parsed.data.items.map(i=>({...i,productId:i.exchangedFromProductId??spBySku.get(i.skuId)!.productId})),new Map(schoolProducts.map(sp=>[sp.productId,sp.supportedQty])));
-  // 같은 사이즈·같은 수령 방법이 두 줄이면(예: 치마→바지 교체 + 바지 추가 구입) 한 줄로 합친다(OrderItem 유니크 키)
   // 손님이 적은 수선이 있으면 수선 대기로 넣고, 수선 내용은 "바지 기장: 2cm 줄임, 소매 길이: 1cm 줄임" 꼴로 남긴다.
   const alterationOf=(skuId:string,chosen:Map<string,string>)=>{const notes=patternAlts(skuId).filter(a=>chosen.has(a.alterationTypeId)).map(a=>`${a.alterationType.name}: ${chosen.get(a.alterationTypeId)}`);return notes.length?{alteration:"PENDING" as const,alterationNote:notes.join(", ")}:{};};
+  // 지원 수량은 원래 지원 품목 기준으로 나눈다(교체했으면 교체 전 품목의 지원 수량을 쓴다).
+  // 남은 지원 수량은 이전 주문을 읽어야 해서 아래 트랜잭션 안에서 계산한다.
+  const build=(support:Map<string,number>)=>{const split=splitSupported(parsed.data.items.map(i=>({...i,productId:i.exchangedFromProductId??spBySku.get(i.skuId)!.productId})),support);
+  // 같은 사이즈·같은 수령 방법이 두 줄이면(예: 치마→바지 교체 + 바지 추가 구입) 한 줄로 합친다(OrderItem 유니크 키)
   const merged=new Map<string,{skuId:string;fulfillment:"PICKUP"|"DELIVERY";quantity:number;supportedQty:number;exchangedFromProductId:string|null;unitPrice:number;chosen:Map<string,string>}>();
   for(const i of split){
     const key=`${i.skuId}|${i.fulfillment}`; const m=merged.get(key);
     if(m){m.quantity+=i.quantity;m.supportedQty+=i.supportedQty;m.exchangedFromProductId??=i.exchangedFromProductId??null;i.alterations?.forEach(c=>{if(!m.chosen.has(c.id))m.chosen.set(c.id,c.note);});}
     else merged.set(key,{skuId:i.skuId,fulfillment:i.fulfillment,quantity:i.quantity,supportedQty:i.supportedQty,exchangedFromProductId:i.exchangedFromProductId??null,unitPrice:spBySku.get(i.skuId)!.price,chosen:new Map(i.alterations?.map(c=>[c.id,c.note]))});
   }
+  return merged;};
   const orderNumber=`UN-${new Date().toISOString().slice(0,10).replaceAll("-","")}-${crypto.randomUUID().slice(0,6).toUpperCase()}`;
   const {idempotencyKey}=parsed.data;
   // 같은 키로 재시도하면(응답 유실 등) 새로 만들지 않고 기존 주문을 돌려준다
   const existing=await prisma.order.findUnique({where:{idempotencyKey}}); if(existing){if(existing.studentId!==student.id)return fail("학생 정보에 접근할 수 없습니다.",403);return NextResponse.json({id:existing.id,orderNumber:existing.orderNumber},{status:200});}
   // 한 학생당 진행 중 주문은 1건(취소·수령 완료 후에는 새 주문 가능). Serializable이라 두 탭에서 동시에 내도 하나만 들어간다.
-  let order; try{order=await prisma.$transaction(async tx=>{if(await tx.order.findFirst({where:{studentId:student.id,status:{notIn:[...DONE]}},select:{id:true}}))throw new Error(ACTIVE);const created=await tx.order.create({data:{orderNumber,idempotencyKey,studentId:student.id,status:"PENDING_APPROVAL",deliveryAddress:deliveryAddress??null,shippingFee:hasDelivery?SHIPPING_FEE:0,items:{create:[...merged.values()].map(({chosen,...m})=>({...m,...alterationOf(m.skuId,chosen)}))}}});await tx.auditLog.create({data:{userId:user.id,action:"ORDER_SUBMITTED",entityType:"Order",entityId:created.id}});return created;},{isolationLevel:Prisma.TransactionIsolationLevel.Serializable});}
+  let order; try{order=await prisma.$transaction(async tx=>{if(await tx.order.findFirst({where:{studentId:student.id,status:{notIn:[...DONE]}},select:{id:true}}))throw new Error(ACTIVE);const merged=build(await remainingSupport(tx,student.id,new Map(schoolProducts.map(sp=>[sp.productId,sp.supportedQty]))));const created=await tx.order.create({data:{orderNumber,idempotencyKey,studentId:student.id,status:"PENDING_APPROVAL",deliveryAddress:deliveryAddress??null,shippingFee:hasDelivery?SHIPPING_FEE:0,items:{create:[...merged.values()].map(({chosen,...m})=>({...m,...alterationOf(m.skuId,chosen)}))}}});await tx.auditLog.create({data:{userId:user.id,action:"ORDER_SUBMITTED",entityType:"Order",entityId:created.id}});return created;},{isolationLevel:Prisma.TransactionIsolationLevel.Serializable});}
   catch(e){
     if(e instanceof Error&&e.message===ACTIVE)return fail("이미 진행 중인 주문이 있습니다. 주문 현황에서 확인해주세요. 사이즈 변경은 매장 스태프에게 요청해주세요.",409);
     // 같은 키 동시 재시도(P2002) 또는 직렬화 충돌(P2034): 먼저 들어간 주문이 이 요청의 것이면 그대로 돌려준다

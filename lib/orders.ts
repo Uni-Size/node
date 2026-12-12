@@ -15,12 +15,30 @@ export async function approveOrder(orderId: string, actorId?: string) {
   await prisma.auditLog.create({ data: { userId: actorId, action: "ORDER_APPROVED", entityType: "Order", entityId: orderId } });
 }
 
-// 주문 수정 후 나라 지원 수량을 처음부터 다시 나눈다(앞 줄부터, 품목별 학교 지원 한도까지). 결제 개수는 새 결제 대상을 넘지 않게 줄인다.
+// 주문 수정 후 나라 지원 수량을 처음부터 다시 나눈다(앞 줄부터, 품목별 남은 지원 한도까지). 결제 개수는 새 결제 대상을 넘지 않게 줄인다.
+// 남은 한도 = 학교 지원 수량 − 이 학생의 다른 주문에서 이미 쓴 지원분(이 주문 자신은 빼고 센다).
 export async function resplitSupport(tx: Prisma.TransactionClient, orderId: string) {
-  const order = await tx.order.findUniqueOrThrow({ where: { id: orderId }, select: { student: { select: { schoolId: true } }, items: { orderBy: { id: "asc" }, select: { id: true, quantity: true, paidQty: true, exchangedFromProductId: true, sku: { select: { productId: true } } } } } });
+  const order = await tx.order.findUniqueOrThrow({ where: { id: orderId }, select: { studentId: true, student: { select: { schoolId: true } }, items: { orderBy: { id: "asc" }, select: { id: true, quantity: true, paidQty: true, exchangedFromProductId: true, sku: { select: { productId: true } } } } } });
   const limits = await tx.schoolProduct.findMany({ where: { schoolId: order.student.schoolId }, select: { productId: true, supportedQty: true } });
-  const split = splitSupported(order.items.map((i) => ({ ...i, productId: i.exchangedFromProductId ?? i.sku.productId })), new Map(limits.map((l) => [l.productId, l.supportedQty])));
+  const left = await remainingSupport(tx, order.studentId, new Map(limits.map((l) => [l.productId, l.supportedQty])), orderId);
+  const split = splitSupported(order.items.map((i) => ({ ...i, productId: i.exchangedFromProductId ?? i.sku.productId })), left);
   for (const i of split) await tx.orderItem.update({ where: { id: i.id }, data: { supportedQty: i.supportedQty, paidQty: Math.min(i.paidQty, i.quantity - i.supportedQty) } });
+}
+
+// 학생이 이미 받은(주문한) 지원 수량을 빼고 남은 지원 수량. 취소한 주문은 세지 않는다.
+// 교체 수령(치마 → 바지)은 원래 품목(치마)의 지원을 쓴 것으로 센다. excludeOrderId: 다시 나누는 중인 주문은 빼고 센다.
+export async function remainingSupport(db: Prisma.TransactionClient, studentId: string, supportByProduct: Map<string, number>, excludeOrderId?: string) {
+  const used = await db.orderItem.findMany({
+    where: { supportedQty: { gt: 0 }, order: { studentId, status: { not: "CANCELLED" }, ...(excludeOrderId && { id: { not: excludeOrderId } }) } },
+    select: { supportedQty: true, exchangedFromProductId: true, sku: { select: { productId: true } } },
+  });
+  return subtractUsed(supportByProduct, used.map((u) => ({ productId: u.exchangedFromProductId ?? u.sku.productId, supportedQty: u.supportedQty })));
+}
+
+export function subtractUsed(supportByProduct: Map<string, number>, used: { productId: string; supportedQty: number }[]) {
+  const left = new Map(supportByProduct);
+  for (const u of used) left.set(u.productId, Math.max(0, (left.get(u.productId) ?? 0) - u.supportedQty));
+  return left;
 }
 
 // 주문 품목마다 나라 지원 수량을 나눈다. 지원 한도는 품목(product) 단위라, 같은 품목이 여러 줄이어도 합쳐서 한도까지만 지원한다.
