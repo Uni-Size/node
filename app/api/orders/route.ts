@@ -18,6 +18,7 @@ export async function POST(request:Request){
   const hasDelivery=parsed.data.items.some(i=>i.fulfillment==="DELIVERY"); const deliveryAddress=hasDelivery?parsed.data.deliveryAddress:undefined;
   if(hasDelivery&&(!deliveryAddress||deliveryAddress.length<5))return fail("택배 수령 품목이 있으면 받을 주소를 입력해주세요.");
   const student=await prisma.student.findUnique({where:{id:parsed.data.studentId}}); if(!student||student.userId!==user.id)return fail("학생 정보에 접근할 수 없습니다.",403);
+  if(!student.admittedAt)return fail("스태프 입장 승인 후 주문할 수 있습니다.",409);
 
   const skuIds=parsed.data.items.map(i=>i.skuId);
   const schoolProducts=await prisma.schoolProduct.findMany({where:{schoolId:student.schoolId},include:{product:{select:{skus:{where:{id:{in:skuIds}},select:{id:true}},pattern:{select:{alterations:{select:{alterationTypeId:true,required:true,alterationType:{select:{name:true}}},orderBy:{alterationType:{name:"asc"}}}}}}},exchangesTo:{select:{toProductId:true}}}});

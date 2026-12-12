@@ -15,7 +15,7 @@ const groups: { title: string; keepSchool?: boolean; items: Item[] }[] = [
     { href: "/admin", label: "대시보드", Icon: BarChart3 },
     { href: "/admin/orders", label: "주문 관리", Icon: ClipboardList },
     { href: "/admin/orders/work", label: "수선·명찰", Icon: Shirt },
-    { href: "/admin", label: "학생 관리", Icon: Users, soon: true },
+    { href: "/admin/students", label: "학생 관리", Icon: Users },
   ] },
   { title: "재고", keepSchool: true, items: [
     { href: "/admin/stock", label: "재고 현황", Icon: Box },
@@ -38,7 +38,8 @@ function activeHref(pathname: string) {
 const item = (active: boolean) =>
   `flex items-center gap-2.5 h-10 px-2.5 text-15 font-medium transition-colors duration-200 hover:text-gray-900 ${active ? "text-gray-900" : "text-gray-300"}`;
 
-export function Sidebar({ user, pendingOrders }: { user: { name: string; role: "ADMIN" | "STAFF" | "CUSTOMER" }; pendingOrders: number }) {
+// badges: 메뉴 이름 → 처리 대기 건수(승인 대기 주문, 입장 대기 학생)
+export function Sidebar({ user, badges }: { user: { name: string; role: "ADMIN" | "STAFF" | "CUSTOMER" }; badges: Record<string, number> }) {
   const active = activeHref(usePathname());
   const school = useSearchParams().get("school");
   return (
@@ -52,7 +53,7 @@ export function Sidebar({ user, pendingOrders }: { user: { name: string; role: "
               <Link key={label} href={keepSchool && school && !soon ? `${href}?school=${encodeURIComponent(school)}` : href} aria-current={!soon && active === href ? "page" : undefined} className={item(!soon && active === href)}>
                 <Icon className="w-4.5 h-4.5 shrink-0" />
                 {label}
-                {label === "주문 관리" && pendingOrders > 0 && <span className="ml-auto"><Badge variant="warning" size="small">{pendingOrders}</Badge></span>}
+                {(badges[label] ?? 0) > 0 && <span className="ml-auto"><Badge variant="warning" size="small">{badges[label]}</Badge></span>}
               </Link>
             ))}
           </div>

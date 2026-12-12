@@ -110,6 +110,7 @@ model Student {
   weightKg       Int?
   phone          String?
   guardianPhone  String
+  admittedAt     DateTime? // 스태프 입장 승인 시각. 비어 있으면 입장 대기(사이즈 선택·주문 불가)
   userId         String?
   schoolId       String
   createdAt      DateTime @default(now())
