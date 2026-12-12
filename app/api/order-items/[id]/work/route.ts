@@ -1,9 +1,10 @@
 import { ApiError, adminHandler, audit, readJson } from "@/lib/admin-api";
 import { prisma } from "@/lib/prisma";
+import { OPEN_STATUSES } from "@/lib/orders";
 import { workSchema } from "@/lib/schemas";
 
 // 준비가 끝나기 전 주문만 작업을 바꿀 수 있다(수령 가능 이후에 작업이 생기면 상태가 꼬인다).
-const editable = ["APPROVED", "ALLOCATED", "PREPARING"];
+const editable: string[] = OPEN_STATUSES;
 
 export const PATCH = adminHandler<{ id: string }>({ P2025: "주문 품목을 찾을 수 없습니다." }, async (request, { id }, userId) => {
   const { type, status, note } = workSchema.parse(await readJson(request));

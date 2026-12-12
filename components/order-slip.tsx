@@ -27,6 +27,7 @@ export async function OrderSlip({ order, staff }: { order: SlipOrder; staff: boo
   const unpaid = order.items.reduce((sum, i) => sum + (i.quantity - i.supportedQty - i.paidQty) * i.unitPrice, 0);
 
   const note = (i: SlipOrder["items"][number]) => [
+    i.receivedQty >= i.quantity ? "수령 완료" : !staff && i.allocation === "BACKORDERED" && "입고 대기",
     i.exchangedFromProductId && `${fromName.get(i.exchangedFromProductId)} 대신`,
     i.fulfillment === "DELIVERY" && "택배",
     i.alteration !== "NOT_REQUIRED" && `수선${i.alterationNote ? ` ${i.alterationNote}` : ""}`,

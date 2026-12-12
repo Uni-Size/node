@@ -29,7 +29,8 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
 
   const isApproved = order.status !== "DRAFT" && order.status !== "PENDING_APPROVAL" && order.status !== "CANCELLED";
   const isReady = order.status === "READY" || order.status === "PARTIALLY_RECEIVED" || order.status === "RECEIVED";
-  const title = isReady ? "교복 수령이 가능해요" : isApproved ? "교복을 준비하고 있어요" : "주문 승인을 기다리고 있어요";
+  const partial = order.status === "PARTIALLY_RECEIVED";
+  const title = partial ? "일부 품목을 받았어요" : order.status === "RECEIVED" ? "교복을 모두 받았어요" : isReady ? "교복 수령이 가능해요" : isApproved ? "교복을 준비하고 있어요" : "주문 승인을 기다리고 있어요";
   const confirmedDate = order.approvedAt ?? order.createdAt;
 
   const steps: { label: string; sub: string; state: StepState; Icon: typeof Check }[] = [
@@ -65,7 +66,7 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
       </section>
 
       <section className="mt-2.5 bg-white p-6">
-        <b className="text-14 font-semibold text-gray-900">{isReady ? "매장에서 주문번호를 보여주세요." : "모든 품목이 준비되면 알려드릴게요."}</b>
+        <b className="text-14 font-semibold text-gray-900">{partial ? "남은 품목은 준비되면 알려드릴게요." : isReady ? "매장에서 주문번호를 보여주세요." : "모든 품목이 준비되면 알려드릴게요."}</b>
         <p className="mt-2 text-13 leading-relaxed text-gray-500 break-keep">{isReady ? "수령 처리 시 수령인 확인과 서명이 기록됩니다." : "준비 완료 문자를 받기 전에는 매장 방문을 잠시 기다려주세요."}</p>
       </section>
     </MobileShell>

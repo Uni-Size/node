@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { splitSupported, suggestedPurchaseQuantity, visibleTo } from "./orders";
+import { readyToHand, splitSupported, suggestedPurchaseQuantity, visibleTo } from "./orders";
 
 describe("발주 제안 수량", () => {
   it("가용재고와 미입고 발주를 한 번씩만 차감한다", () => {
@@ -26,5 +26,15 @@ describe("성별별 품목 카드", () => {
     expect(visibleTo("FEMALE", "남")).toBe(false);
     expect(visibleTo("MALE", "여")).toBe(false);
     expect(visibleTo("MALE", "기타")).toBe(true);
+  });
+});
+
+describe("당일 넘겨줄 품목", () => {
+  const item = { allocation: "ALLOCATED", preparedQty: 2, receivedQty: 0, quantity: 2 };
+  it("재고 배정 + 준비 완료 + 미수령만", () => {
+    expect(readyToHand(item)).toBe(true);
+    expect(readyToHand({ ...item, allocation: "BACKORDERED" })).toBe(false);
+    expect(readyToHand({ ...item, preparedQty: 1 })).toBe(false);
+    expect(readyToHand({ ...item, receivedQty: 2 })).toBe(false);
   });
 });
