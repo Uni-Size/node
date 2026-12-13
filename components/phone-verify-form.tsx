@@ -8,7 +8,8 @@ import { Input } from "@/components/ui/Input";
 import { consentNotice } from "@/lib/privacy";
 
 // 학부모 휴대폰 인증: 번호 입력 → 인증번호 받기 → 6자리 입력 → 확인되면 화면을 새로 그려 학생 목록을 보여 준다.
-export function PhoneVerifyForm() {
+// skipCode(로컬 개발): 인증번호 없이 번호·동의만으로 바로 들어간다(서버도 같은 기준 — lib/auth PHONE_VERIFY_SKIP).
+export function PhoneVerifyForm({ skipCode = false }: { skipCode?: boolean }) {
   const router = useRouter();
   const [phone, setPhone] = useState("");
   const [sent, setSent] = useState(false);
@@ -21,6 +22,7 @@ export function PhoneVerifyForm() {
   const send = () => run("/api/auth/sms/send", { phone }, () => setSent(true));
   function verify(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    if (skipCode) return run("/api/auth/sms/verify", { phone, agreed: true }, () => router.refresh());
     if (!sent) return send();
     run("/api/auth/sms/verify", { phone, code: new FormData(e.currentTarget).get("code"), agreed: true }, () => router.refresh());
   }
@@ -50,8 +52,9 @@ export function PhoneVerifyForm() {
           <a href="/privacy" target="_blank" className="mt-2 inline-block text-primary-500 underline">개인정보 처리방침 전문</a>
         </details>
       </div>
+      {skipCode && <p className="text-12 text-gray-500">로컬 개발 환경이라 인증번호 없이 들어갑니다.</p>}
       {error && <ErrorMessage>{error}</ErrorMessage>}
-      <Button type="submit" size="large" disabled={loading}>{loading ? "확인 중..." : sent ? "인증 확인" : "인증번호 받기"}</Button>
+      <Button type="submit" size="large" disabled={loading}>{loading ? "확인 중..." : skipCode ? "확인" : sent ? "인증 확인" : "인증번호 받기"}</Button>
       {sent && <button type="button" onClick={send} disabled={loading} className="text-13 text-gray-500 underline">인증번호 다시 받기</button>}
     </form>
   );
