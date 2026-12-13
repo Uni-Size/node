@@ -19,7 +19,7 @@ const next: Partial<Record<OrderStatus, { action: string; label: string }>> = {
 };
 const partial: OrderStatus[] = ["APPROVED", "PREPARING", "PARTIALLY_RECEIVED"];
 
-export function OrderActions({ id, status, handover = 0, payment = "NONE", due = 0 }: { id: string; status: OrderStatus; handover?: number; payment?: PaymentState; due?: number }) {
+export function OrderActions({ id, status, handover = 0, payment = "NONE", due = 0, showPay = true }: { id: string; status: OrderStatus; handover?: number; payment?: PaymentState; due?: number; showPay?: boolean }) {
   const router = useRouter();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -56,8 +56,8 @@ export function OrderActions({ id, status, handover = 0, payment = "NONE", due =
   return (
     <div className="flex flex-col items-start gap-1">
       <div className="flex items-center gap-2">
-        {payment === "AWAITING" && button("PAY", `결제 완료 (${due.toLocaleString("ko-KR")}원)`)}
-        {main && button(main.action, main.label, payment !== "AWAITING")}
+        {showPay && payment === "AWAITING" && button("PAY", `결제 완료 (${due.toLocaleString("ko-KR")}원)`)}
+        {main && button(main.action, main.label, !showPay || payment !== "AWAITING")}
         {partial.includes(status) && handover > 0 && button("RECEIVED", `준비된 ${handover}개 품목 수령`, !main)}
       </div>
       {error && <ErrorMessage compact>{error}</ErrorMessage>}

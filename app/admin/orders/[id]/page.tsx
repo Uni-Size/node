@@ -12,7 +12,8 @@ import { WorkControl } from "@/components/work-control";
 import { ItemEditor } from "@/components/item-editor";
 import { ItemAdder } from "@/components/item-adder";
 import { EditLockProvider } from "@/components/edit-lock";
-import { EDITABLE_STATUSES, OPEN_STATUSES, altered, amountDue, lineLocked, paymentState, readyToHand, visibleTo } from "@/lib/orders";
+import { EDITABLE_STATUSES, OPEN_STATUSES, altered, lineLocked, paymentSummary, readyToHand, visibleTo } from "@/lib/orders";
+import { PaymentPanel } from "@/components/payment-panel";
 import { OrderSlip, slipInclude } from "@/components/order-slip";
 
 export const dynamic = "force-dynamic";
@@ -24,7 +25,7 @@ export default async function AdminOrderPage({ params }: { params: Promise<{ id:
   const { id } = await params;
   const order = await prisma.order.findUnique({
     where: { id },
-    include: { ...slipInclude, receipts: true },
+    include: { ...slipInclude, receipts: true, payments: { orderBy: { paidAt: "asc" }, include: { user: { select: { name: true } } } } },
   });
   if (!order) notFound();
   // 수령 완료·취소 전에는 스태프가 품목을 더하고, 결제·수령 전인 줄은 사이즈·수량을 고치거나 뺄 수 있다(각 API와 같은 기준)
@@ -43,7 +44,8 @@ export default async function AdminOrderPage({ params }: { params: Promise<{ id:
   const workEditable = OPEN_STATUSES.includes(order.status);
   const preparing = OPEN_STATUSES.includes(order.status);
   const prepared = order.items.filter((i) => i.preparedQty >= i.quantity).length;
-  const payment = paymentState(order.items);
+  const pay = paymentSummary(order);
+  const payment = pay.state;
   // 재고 확인은 승인 후 받아가기 전 품목만(재고 API와 같은 기준)
   const stockEditable = (RESERVED_STATUSES as readonly string[]).includes(order.status);
   type Item = (typeof order.items)[number];
@@ -63,24 +65,6 @@ export default async function AdminOrderPage({ params }: { params: Promise<{ id:
     if (busy(i.alteration) || busy(i.nameTag)) return <span className="text-12 text-gray-500">작업 완료 후 준비</span>;
     if (i.stock === "RESERVED") return <span className="text-12 text-gray-500">입고 후 준비</span>;
     return <ApiButton url={`/api/order-items/${i.id}/prepare`} body={{ prepared: true }} label="준비 완료" lockable />;
-  };
-
-  // 현장 결제: 지원분을 뺀 개수만 결제 대상. 취소 주문·받아간 품목은 바꿀 수 없다.
-  const pay = (i: Item) => {
-    const payable = i.quantity - i.supportedQty;
-    if (payable === 0) return <span className="text-12 text-gray-400">지원</span>;
-    const url = `/api/order-items/${i.id}/payment`;
-    const done = i.paidQty >= payable;
-    return (
-      <div className="flex items-center gap-2 whitespace-nowrap">
-        <Badge size="small" variant={done ? "success" : "warning"}>{i.paidQty}/{payable}</Badge>
-        {order.status !== "CANCELLED" && i.receivedQty === 0 && <>
-          {i.paidQty > 0 && !altered(i) && <ApiButton url={url} body={{ paidQty: i.paidQty - 1 }} label="−1" variant="muted" lockable />}
-          {!done && <ApiButton url={url} body={{ paidQty: i.paidQty + 1 }} label="+1" variant="muted" lockable />}
-          {!done && <ApiButton url={url} body={{ paidQty: payable }} label="결제 완료" lockable />}
-        </>}
-      </div>
-    );
   };
 
   // 재고 확인: 매장에 있으면 재고 있음, 없으면 예약(입고 대기). 입고되면 '입고'로 다시 재고 있음.
@@ -103,7 +87,6 @@ export default async function AdminOrderPage({ params }: { params: Promise<{ id:
       ? <ItemEditor key={`${i.skuId}-${i.quantity}`} id={i.id} name={i.sku.product.name} skuId={i.skuId} quantity={i.quantity} skus={skusByProduct.get(i.sku.productId) ?? []} sizeOnly={lineLocked(i)} />
       : <span className="whitespace-nowrap">{i.sku.product.name} <b>{i.sku.size}</b> × {i.quantity}{altered(i) && i.receivedQty === 0 && <small className="block text-11 text-red-500">수선 진행 · 교환·환불 불가</small>}</span> },
     { key: "state", header: "재고·준비", render: stockCell },
-    { key: "payment", header: "결제", render: pay },
     { key: "alteration", header: "수선", render: (i) => work(i, "alteration") },
     { key: "nameTag", header: "명찰", render: (i) => work(i, "nameTag") },
     { key: "prepare", header: "준비", render: prep },
@@ -123,7 +106,7 @@ export default async function AdminOrderPage({ params }: { params: Promise<{ id:
           <p className="mt-1 text-12 text-gray-400">{timeline.map(([k, v]) => `${k} ${v}`).join(" · ")}</p>
         </div>
         <div className="flex items-center gap-3">
-          <OrderActions id={order.id} status={order.status} handover={order.items.filter(readyToHand).length} payment={payment} due={amountDue(order.items)} />
+          <OrderActions id={order.id} status={order.status} handover={order.items.filter(readyToHand).length} payment={payment} showPay={false} />
           <Link href="/admin/orders" className={buttonClass("outline", "small")}>주문 목록</Link>
         </div>
       </header>
@@ -135,6 +118,9 @@ export default async function AdminOrderPage({ params }: { params: Promise<{ id:
           <h2 className="text-16 font-semibold text-gray-900">작업 처리</h2>
           {preparing && <span className="text-13 text-gray-600">준비 <b>{prepared}</b> / {order.items.length} · 품목마다 재고를 확인(재고 있음·예약)하면 결제 대기가 됩니다. 결제가 끝나면 준비된 품목부터 수령할 수 있습니다</span>}
         </div>
+        <PaymentPanel orderId={order.id} {...pay} revertable={order.status !== "RECEIVED"}
+          entries={order.payments.map((p) => ({ id: p.id, amount: p.amount, method: p.method, note: p.note, paidAt: p.paidAt.toISOString(), by: p.user?.name ?? null }))} />
+        <div className="mt-4" />
         <Table columns={columns} data={order.items} getRowKey={(i) => i.id} />
         {editable && <ItemAdder orderId={order.id} products={addable} />}
         {editable && <p className="mt-2 text-12 text-gray-500">결제를 기록한 품목은 사이즈만 바꿀 수 있고, 수량을 바꾸거나 빼려면 결제를 −1로 되돌려 주세요. 수선이 들어간 품목과 받아간 품목은 교환·환불할 수 없습니다. 품목을 바꾸면 지원 수량을 다시 나눕니다.</p>}
