@@ -141,7 +141,8 @@ export function OrderItemsEditor({ orderId, lines, products, editable }: { order
               {products.map((p) => (
                 <button key={p.id} type="button" onClick={() => addProduct(p)} disabled={p.skus.length === 0} className="px-2.5 py-1.5 rounded-full border border-gray-200 text-12 text-gray-800 hover:border-primary-500 disabled:opacity-40">
                   ＋ {p.name} <span className="text-gray-500">{won(p.price)}</span>
-                  {!!p.supportLeft && <span className="ml-1 text-primary-600">지원 {p.supportLeft}</span>}
+                  {p.recommendedSkuId && <span className="ml-1 text-gray-700">· 추천 {sizeOf(p.skus, p.recommendedSkuId)}</span>}
+                  {!!p.supportLeft && <span className="ml-1 text-primary-600">· 지원 {p.supportLeft}벌 남음</span>}
                 </button>
               ))}
             </div>

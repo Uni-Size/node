@@ -11,7 +11,8 @@ import { OrderActions } from "@/components/order-actions";
 import { WorkControl } from "@/components/work-control";
 import { OrderItemsEditor } from "@/components/order-items-editor";
 import { EditLockProvider } from "@/components/edit-lock";
-import { EDITABLE_STATUSES, OPEN_STATUSES, altered, paymentSummary, readyToHand, visibleTo } from "@/lib/orders";
+import { EDITABLE_STATUSES, OPEN_STATUSES, altered, paymentSummary, readyToHand, remainingSupport, visibleTo } from "@/lib/orders";
+import { recommendedSku } from "@/lib/size-chart";
 import { PaymentPanel } from "@/components/payment-panel";
 import { OrderSlip, slipInclude } from "@/components/order-slip";
 
@@ -30,13 +31,16 @@ export default async function AdminOrderPage({ params }: { params: Promise<{ id:
   // 수령 완료·취소 전에는 스태프가 품목을 더하고, 결제·수령 전인 줄은 사이즈·수량을 고치거나 뺄 수 있다(각 API와 같은 기준)
   const editable = EDITABLE_STATUSES.includes(order.status);
   const skusByProduct = new Map<string, { id: string; size: string }[]>();
-  const sellable = editable ? (await prisma.schoolProduct.findMany({ where: { schoolId: order.student.schoolId }, select: { price: true, gender: true, product: { select: { id: true, name: true, skus: { select: { id: true, size: true } } } } }, orderBy: { product: { name: "asc" } } })) : [];
+  const sellable = editable ? (await prisma.schoolProduct.findMany({ where: { schoolId: order.student.schoolId }, select: { price: true, gender: true, supportedQty: true, product: { select: { id: true, name: true, skus: { select: { id: true, size: true } }, pattern: { select: { sizes: { orderBy: { sortOrder: "asc" } } } } } } }, orderBy: { product: { name: "asc" } } })) : [];
   for (const sp of sellable) skusByProduct.set(sp.product.id, sp.product.skus.toSorted((a, b) => bySize(a.size, b.size)));
   // 이미 들어간 줄(교체 수령 등 카드에 안 보이는 품목 포함)도 사이즈를 바꿀 수 있게 목록을 채운다
   const missing = editable ? order.items.map((i) => i.sku.productId).filter((pid) => !skusByProduct.has(pid)) : [];
   if (missing.length) for (const s of await prisma.sku.findMany({ where: { productId: { in: missing } }, select: { id: true, size: true, productId: true } }))
     skusByProduct.set(s.productId, [...(skusByProduct.get(s.productId) ?? []), s].sort((a, b) => bySize(a.size, b.size)));
-  const addable = sellable.filter((sp) => visibleTo(sp.gender, order.student.gender)).map((sp) => ({ id: sp.product.id, name: sp.product.name, price: sp.price, skus: skusByProduct.get(sp.product.id) ?? [] }));
+  // 품목 추가 칩: 학생 키·몸무게로 추천 사이즈를 먼저 고르고, 남은 나라 지원 수량을 보여준다
+  const supportLeft = editable ? await remainingSupport(prisma, order.studentId, new Map(sellable.map((sp) => [sp.product.id, sp.supportedQty]))) : new Map<string, number>();
+  const addable = sellable.filter((sp) => visibleTo(sp.gender, order.student.gender)).map((sp) => ({ id: sp.product.id, name: sp.product.name, price: sp.price, skus: skusByProduct.get(sp.product.id) ?? [],
+    recommendedSkuId: recommendedSku(sp.product.skus, sp.product.pattern.sizes, order.student.heightCm, order.student.weightKg), supportLeft: supportLeft.get(sp.product.id) ?? 0 }));
 
   // 작업(수선·명찰)은 준비 완료 전까지, 품목 준비는 승인 후부터 바꿀 수 있다(각 API와 같은 기준).
   // 승인 후(일부 수령 포함) 품목마다 준비하고, 준비된 품목은 먼저 넘겨줄 수 있다.

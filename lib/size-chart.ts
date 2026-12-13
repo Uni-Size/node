@@ -35,3 +35,10 @@ export function recommendSize(rows: SizeRow[], heightCm: number | null, weightKg
   }
   return best!.size;
 }
+
+// 품목이 실제로 파는 사이즈 중 학생 키·몸무게에 맞는 SKU(학부모 주문·어드민 품목 추가가 같이 쓴다)
+export function recommendedSku(skus: { id: string; size: string }[], sizes: SizeRow[], heightCm: number | null, weightKg: number | null) {
+  const have = new Set(skus.map((s) => s.size));
+  const size = recommendSize(sizes.filter((s) => have.has(s.size)), heightCm, weightKg);
+  return skus.find((s) => s.size === size)?.id ?? null;
+}
