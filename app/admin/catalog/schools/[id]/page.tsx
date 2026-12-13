@@ -9,10 +9,12 @@ import { Table, type Column } from "@/components/ui/Table";
 import { ApiForm, DeleteButton } from "@/components/api-form";
 import { ProductFields } from "@/components/product-fields";
 import { supportPolicy } from "@/lib/support-policy";
+import { staffPage } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
 export default async function SchoolDetailPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ edit?: string; add?: string }> }) {
+  await staffPage();
   const [{ id }, { edit, add }] = await Promise.all([params, searchParams]);
   const [school, allProducts, patterns] = await Promise.all([
     prisma.school.findUnique({

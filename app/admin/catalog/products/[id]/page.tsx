@@ -6,6 +6,7 @@ import { buttonClass } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { ApiForm, DeleteButton } from "@/components/api-form";
 import { ProductFields } from "@/components/product-fields";
+import { staffPage } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -13,6 +14,7 @@ export default async function ProductDetailPage({ params, searchParams }: {
   params: Promise<{ id: string }>;
   searchParams: Promise<{ school?: string }>;
 }) {
+  await staffPage();
   const [{ id }, { school }] = await Promise.all([params, searchParams]);
   const [product, patterns] = await Promise.all([prisma.product.findUnique({
     where: { id },
