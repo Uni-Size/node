@@ -6,3 +6,18 @@ coverage
 *.log
 app/tokens.generated.css
 gha_deploy*
+
+# AI data and generated artifacts may contain personal information or be large.
+ai/data/raw/*
+ai/data/processed/*
+ai/models/artifacts/*
+ai/.env
+ai/**/*.ipynb_checkpoints/
+*.dump
+*.sqlite
+*.db
+
+# Keep the intended directory structure in Git.
+!ai/data/raw/.gitkeep
+!ai/data/processed/.gitkeep
+!ai/models/artifacts/.gitkeep
