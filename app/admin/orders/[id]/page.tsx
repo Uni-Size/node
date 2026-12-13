@@ -60,7 +60,7 @@ export default async function AdminOrderPage({ params }: { params: Promise<{ id:
     return <ApiButton url={`/api/order-items/${i.id}/prepare`} body={{ prepared: true }} label="준비 완료" />;
   };
 
-  // 현장 결제: 지원분을 뺀 개수만 결제 대상. 취소 주문은 바꿀 수 없다.
+  // 현장 결제: 지원분을 뺀 개수만 결제 대상. 취소 주문·받아간 품목은 바꿀 수 없다.
   const pay = (i: Item) => {
     const payable = i.quantity - i.supportedQty;
     if (payable === 0) return <span className="text-12 text-gray-400">지원</span>;
@@ -69,7 +69,7 @@ export default async function AdminOrderPage({ params }: { params: Promise<{ id:
     return (
       <div className="flex items-center gap-2 whitespace-nowrap">
         <Badge size="small" variant={done ? "success" : "warning"}>{i.paidQty}/{payable}</Badge>
-        {order.status !== "CANCELLED" && <>
+        {order.status !== "CANCELLED" && i.receivedQty === 0 && <>
           {i.paidQty > 0 && <ApiButton url={url} body={{ paidQty: i.paidQty - 1 }} label="−1" variant="muted" />}
           {!done && <ApiButton url={url} body={{ paidQty: i.paidQty + 1 }} label="+1" variant="muted" />}
           {!done && <ApiButton url={url} body={{ paidQty: payable }} label="결제 완료" />}
