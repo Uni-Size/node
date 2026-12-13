@@ -24,6 +24,7 @@ env:
 
 jobs:
   check:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -111,7 +112,7 @@ jobs:
   # 배포 결과를 디스코드로 (시크릿 DISCORD_DEPLOY_WEBHOOK 없으면 건너뜀)
   notify:
     needs: [check, deploy]
-    if: always()
+    if: always() && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
       - name: Discord
