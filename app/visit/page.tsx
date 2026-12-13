@@ -12,7 +12,7 @@ import { registrationOpen } from "@/lib/school-filter";
 export const dynamic = "force-dynamic";
 
 const tel = (p: string) => p.replace(/^(\d{3})(\d{3,4})(\d{4})$/, "$1-$2-$3");
-const privacy = <p className="flex items-center justify-center gap-1.5 mt-8 text-11 text-gray-500"><LockKeyhole className="w-3.5 h-3.5"/> 개인정보는 주문 처리 목적으로만 사용됩니다.</p>;
+const privacy = <p className="flex items-center justify-center gap-1.5 mt-8 text-11 text-gray-500"><LockKeyhole className="w-3.5 h-3.5"/> 개인정보는 주문 처리 목적으로만 사용됩니다. <Link href="/privacy" className="underline">개인정보 처리방침</Link></p>;
 
 // 1) 학부모 휴대폰 인증 → 2) 이 번호로 등록된 학생 목록(형제·자매 여러 명) + 학생 추가
 export default async function VisitPage() {
