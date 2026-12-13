@@ -11,8 +11,8 @@ export async function POST(request: Request) {
   if (!parsed.success) return NextResponse.json({ message: "아이디와 비밀번호를 확인해주세요." }, { status: 400 });
   const user = await prisma.user.findUnique({ where: { loginId: parsed.data.loginId } });
   if (!user || (user.role !== "ADMIN" && user.role !== "STAFF") || !verifyPassword(parsed.data.password, user.passwordHash)) {
-    // 실패도 접속기록으로 남긴다(무차별 대입 확인용). 없는 계정이면 입력한 이메일을 대상으로 적는다.
-    await prisma.auditLog.create({ data: { userId: user?.id, action: "SIGN_IN_FAILED", entityType: "User", entityId: user?.id ?? parsed.data.email, metadata: { ip: await clientIp() } } });
+    // 실패도 접속기록으로 남긴다(무차별 대입 확인용). 없는 계정이면 입력한 아이디를 대상으로 적는다.
+    await prisma.auditLog.create({ data: { userId: user?.id, action: "SIGN_IN_FAILED", entityType: "User", entityId: user?.id ?? parsed.data.loginId, metadata: { ip: await clientIp() } } });
     return NextResponse.json({ message: "로그인 정보가 올바르지 않습니다." }, { status: 401 });
   }
   await createSession(user.id, "staff");
