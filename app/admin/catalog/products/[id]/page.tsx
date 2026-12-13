@@ -1,8 +1,8 @@
 import Link from "next/link";
+import { ArrowLeft } from "lucide-react";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { bySize, patternLabel } from "@/lib/presentation";
-import { buttonClass } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { DeleteButton, ModalForm } from "@/components/api-form";
 import { ProductFields } from "@/components/product-fields";
@@ -38,7 +38,9 @@ export default async function ProductDetailPage({ params, searchParams }: {
     <>
       <header className="flex items-center justify-between gap-3">
         <div>
-          <h1 className="text-20 sm:text-24 font-bold text-gray-900">{product.name} <small className="text-14 font-medium text-gray-500">{patternLabel(product.pattern)}</small></h1>
+          <h1 className="flex flex-wrap items-center gap-x-2 text-20 sm:text-24 font-bold text-gray-900">
+            <Link href={listHref} aria-label={fromSchool ? "이 학교 품목 목록" : "품목 목록"} title={fromSchool ? "이 학교 품목 목록" : "품목 목록"} className="-ml-1.5 grid place-items-center size-8 rounded-md text-gray-500 hover:bg-gray-100 hover:text-gray-900"><ArrowLeft className="size-5" /></Link>
+            {product.name} <small className="text-14 font-medium text-gray-500">{patternLabel(product.pattern)}</small></h1>
           <p className="mt-1 text-13 text-gray-500">
             판매 학교:{" "}
             {product.schools.length === 0 ? "없음" : product.schools.map((sp, i) => (
@@ -47,23 +49,24 @@ export default async function ProductDetailPage({ params, searchParams }: {
           </p>
         </div>
         <div className="flex flex-wrap items-center justify-end gap-3">
-          <ModalForm trigger="사이즈 추가" url={`/api/products/${id}/skus`} title="사이즈 추가" submitLabel="추가">
-            <Input name="size" label="사이즈" placeholder="85, 90, 95" size="sm" required fullWidth />
-            <p className="-mt-1 text-12 text-gray-500">쉼표나 띄어쓰기로 여러 사이즈를 한 번에 추가합니다.</p>
-          </ModalForm>
           <ModalForm trigger="품목 정보 수정" url={`/api/products/${id}`} method="PATCH" title="품목 정보 수정" submitLabel="저장" redirectTo={detailHref}>
             {product.schools.length > 1 && <p className="text-12 text-gray-500">품목 정보와 판매 사이즈는 연결된 {product.schools.length}개 학교에서 공통으로 사용합니다.</p>}
             <ProductFields product={product} patterns={patterns} />
           </ModalForm>
           {!fromSchool && <DeleteButton url={`/api/products/${id}`} confirmText={`'${product.name}' 품목을 삭제할까요?`} redirectTo={listHref} label="품목 삭제" />}
-          <Link href={listHref} className={buttonClass("outline", "small")}>{fromSchool ? "이 학교 품목 목록" : "품목 목록"}</Link>
         </div>
       </header>
       <section className="mt-7">
-          <h2 className="flex items-baseline gap-2 mb-3 text-16 font-semibold text-gray-900">
-            판매 사이즈
-            {skus.length > 0 && <small className="text-12 font-normal text-gray-500">{skus.length}개 사이즈</small>}
-          </h2>
+          <div className="flex items-center justify-between gap-3 mb-3">
+            <h2 className="flex items-baseline gap-2 text-16 font-semibold text-gray-900">
+              판매 사이즈
+              {skus.length > 0 && <small className="text-12 font-normal text-gray-500">{skus.length}개 사이즈</small>}
+            </h2>
+            <ModalForm trigger="사이즈 추가" url={`/api/products/${id}/skus`} title="사이즈 추가" submitLabel="추가">
+              <Input name="size" label="사이즈" placeholder="85, 90, 95" size="sm" required fullWidth />
+              <p className="-mt-1 text-12 text-gray-500">쉼표나 띄어쓰기로 여러 사이즈를 한 번에 추가합니다.</p>
+            </ModalForm>
+          </div>
           <p className="-mt-1 mb-3 text-12 text-gray-500">
             <Link href={`/admin/catalog/patterns?edit=${product.patternId}`} className="text-primary-600 hover:underline">패턴 추천 사이즈표</Link>
             {" · "}{recommendationCount > 0 ? `적용 가능한 판매 사이즈 ${recommendationCount}개` :
