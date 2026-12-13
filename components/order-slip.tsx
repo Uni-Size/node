@@ -1,7 +1,8 @@
 import type { Prisma, Season } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { itemState, seasonLabel } from "@/lib/presentation";
-import { paymentSummary } from "@/lib/orders";
+import { EDITABLE_STATUSES } from "@/lib/orders";
+import { DeliveryAddressInput } from "@/components/delivery-address-input";
 
 // 매장에서 쓰던 종이 송장(학교·이름·연락처 + 동복/하복 품목표: 사이즈·수량·예약·비고)을 화면으로 옮긴 것.
 // 어드민과 학생 주문 화면이 같이 쓴다. 학생에게는 예약·출고 칸과 키·몸무게를 보이지 않는다.
@@ -24,9 +25,10 @@ export async function OrderSlip({ order, staff }: { order: SlipOrder; staff: boo
   const fromIds = order.items.flatMap((i) => i.exchangedFromProductId ?? []);
   const fromName = new Map((await prisma.product.findMany({ where: { id: { in: fromIds } }, select: { id: true, name: true } })).map((p) => [p.id, p.name]));
   // 상품 금액에서 나라 지원분을 빼고 택배비를 더한 것이 학생 결제 금액
+  // 택배 품목이 있고 수령 완료·취소 전이면 택배비 아래에서 주소를 입력·변경한다(학생·스태프 모두)
+  const addressEditable = order.items.some((i) => i.fulfillment === "DELIVERY") && EDITABLE_STATUSES.includes(order.status);
   const total = order.items.reduce((sum, i) => sum + i.quantity * i.unitPrice, 0);
   const support = order.items.reduce((sum, i) => sum + i.supportedQty * i.unitPrice, 0);
-  const { balance, state } = paymentSummary(order);
 
   const note = (i: SlipOrder["items"][number]) => [
     i.receivedQty >= i.quantity ? "수령 완료" : !staff && order.status === "PARTIALLY_RECEIVED" && "추후 수령",
@@ -71,7 +73,8 @@ export async function OrderSlip({ order, staff }: { order: SlipOrder; staff: boo
                 <th className={`${cell} w-14`}>사이즈</th>
                 <th className={`${cell} w-12`}>수량</th>
                 {staff && <th className={`${cell} w-14`}>예약</th>}
-                <th className={`${cell} text-left`}>비고</th>
+                <th className={`${cell} w-20 text-right`}>금액</th>
+                <th className={`${cell} w-24`}>비고</th>
               </tr>
             </thead>
             <tbody>
@@ -81,10 +84,11 @@ export async function OrderSlip({ order, staff }: { order: SlipOrder; staff: boo
                   <td className={`${cell} text-center`}>{i.sku.size}</td>
                   <td className={`${cell} text-center`}>
                     {i.quantity}
-                    {i.supportedQty > 0 && <small className="block text-11 text-primary-600">지원 {i.supportedQty}</small>}
+                    {i.supportedQty > 0 && <small className="block text-11 text-primary-600 whitespace-nowrap">{i.supportedQty}개 지원</small>}
                   </td>
-                  {staff && <td className={`${cell} text-center text-12`}>{itemState(order.status, i)}</td>}
-                  <td className={`${cell} text-12 text-gray-600 break-keep`}>{note(i)}</td>
+                  {staff && <td className={`${cell} text-center text-12`}>{itemState(order.status, i) === "예약(입고 대기)" && "입고 대기"}</td>}
+                  <td className={`${cell} text-right whitespace-nowrap`}>{won((i.quantity - i.supportedQty) * i.unitPrice)}</td>
+                  <td className={`${cell} text-center text-12 text-gray-600 break-keep`}>{note(i)}</td>
                 </tr>
               ))}
             </tbody>
@@ -93,13 +97,10 @@ export async function OrderSlip({ order, staff }: { order: SlipOrder; staff: boo
       })}
 
       <footer className="px-3 py-2.5 space-y-1 text-13 text-gray-600">
-        <p className="flex justify-between"><span>상품 금액</span><span>{won(total)}</span></p>
-        {support > 0 && <p className="flex justify-between text-primary-600"><span>나라 지원</span><span>−{won(support)}</span></p>}
         {order.shippingFee > 0 && <p className="flex justify-between"><span>택배비</span><span>{won(order.shippingFee)}</span></p>}
+        {addressEditable && <DeliveryAddressInput orderId={order.id} address={order.deliveryAddress} />}
         <p className="flex justify-between pt-1.5 border-t border-gray-200 text-14 font-semibold text-gray-900"><span>결제 금액</span><span>{won(total - support + order.shippingFee)}</span></p>
-        {state === "NONE" && <p className="flex justify-between text-12 text-gray-500"><span>현장 결제</span><span>없음 (0원)</span></p>}
-        {state !== "NONE" && <p className={`flex justify-between text-12 ${balance === 0 ? "text-green-600" : "text-red-500"}`}><span>현장 결제</span><span>{balance === 0 ? "완료" : balance > 0 ? `남은 금액 ${won(balance)}` : `환불할 금액 ${won(-balance)}`}</span></p>}
-        {order.shippingFee > 0 && order.deliveryAddress && <p className="break-keep">배송지 {order.deliveryAddress}</p>}
+        {!addressEditable && order.shippingFee > 0 && order.deliveryAddress && <p className="break-keep">배송지 {order.deliveryAddress}</p>}
       </footer>
     </article>
   );

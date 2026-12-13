@@ -40,7 +40,7 @@ export default async function AdminOrderPage({ params, searchParams }: { params:
   // 수령 완료·취소 전에는 품목을 더하고, 받아가지 않았고 수선이 들어가지 않은 줄은 고치거나 뺄 수 있다(각 API와 같은 기준)
   const editable = EDITABLE_STATUSES.includes(order.status);
   const skusByProduct = new Map<string, { id: string; size: string }[]>();
-  const sellable = editable ? (await prisma.schoolProduct.findMany({ where: { schoolId: order.student.schoolId }, select: { productId: true, price: true, gender: true, supportedQty: true, exchangesTo: { select: { toProductId: true } }, product: { select: { id: true, name: true, category: true, itemType: true, skus: { select: { id: true, size: true } }, pattern: { select: { waistSizeChart: true, sizes: { orderBy: { sortOrder: "asc" } } } } } } } })).sort((a, b) => byProduct(a.product, b.product)) : [];
+  const sellable = editable ? (await prisma.schoolProduct.findMany({ where: { schoolId: order.student.schoolId }, select: { productId: true, price: true, gender: true, supportedQty: true, exchangesTo: { select: { toProductId: true } }, product: { select: { id: true, name: true, category: true, itemType: true, skus: { select: { id: true, size: true } }, pattern: { select: { season: true, waistSizeChart: true, sizes: { orderBy: { sortOrder: "asc" } } } } } } } })).sort((a, b) => byProduct(a.product, b.product)) : [];
   for (const sp of sellable) skusByProduct.set(sp.product.id, sp.product.skus.toSorted((a, b) => bySize(a.size, b.size)));
   // 이미 들어간 줄(교체 수령 등 카드에 안 보이는 품목 포함)도 사이즈를 바꿀 수 있게 목록을 채운다
   const missing = editable ? order.items.map((i) => i.sku.productId).filter((pid) => !skusByProduct.has(pid)) : [];
@@ -116,7 +116,7 @@ export default async function AdminOrderPage({ params, searchParams }: { params:
     work: [{ key: "item", header: "품목", render: itemCell }, { key: "alteration", header: "수선", render: (i) => work(i, "alteration") }, { key: "nameTag", header: "명찰", render: (i) => work(i, "nameTag") }],
     prep: [{ key: "item", header: "품목", render: itemCell }, { key: "state", header: "상태", render: stateBadge }, { key: "prepare", header: "준비", render: prep },
       // 수령 방법은 어드민이 정한다(학생은 고르지 않음). 택배로 바꿀 때 주소를 받는다.
-      { key: "fulfillment", header: "수령 방법", render: (i) => <FulfillmentControl id={i.id} fulfillment={i.fulfillment} address={order.deliveryAddress} editable={editable && i.receivedQty === 0} /> }],
+      { key: "fulfillment", header: "수령 방법", render: (i) => <FulfillmentControl id={i.id} fulfillment={i.fulfillment} editable={editable && i.receivedQty === 0} /> }],
   };
 
   const editorLines = order.items.map((i) => ({ id: i.id, name: i.sku.product.name, skuId: i.skuId, quantity: i.quantity, unitPrice: i.unitPrice,
@@ -172,6 +172,13 @@ export default async function AdminOrderPage({ params, searchParams }: { params:
               <div className="flex flex-wrap items-center justify-between gap-3 p-3 bg-white border border-gray-200 rounded-xl">
                 <span className="text-13 text-gray-600">{payment === "REFUND" ? `넘겨줄 수 있어요. 카운터에서 ${(-pay.balance).toLocaleString("ko-KR")}원 환불을 기록해야 해요.` : payment === "NONE" ? "0원 주문이라 결제 단계가 없어요. 준비된 품목부터 넘겨줄 수 있어요." : settled(payment) ? "결제가 끝났어요. 준비된 품목부터 넘겨줄 수 있어요." : payment === "BEFORE" ? "재고 확인과 결제가 끝나야 넘겨줄 수 있어요." : `결제 카운터에서 ${pay.balance.toLocaleString("ko-KR")}원을 받아야 넘겨줄 수 있어요.`}</span>
                 <OrderActions id={order.id} status={order.status} handover={order.items.filter(readyToHand).length} payment={payment} showPay={false} />
+              </div>
+            )}
+            {editable && order.items.some((i) => i.receivedQty === 0) && (
+              <div className="flex flex-wrap items-center justify-end gap-2">
+                <span className="mr-auto text-13 text-gray-600">수령 방법 일괄 변경 <small className="text-gray-400">(받아가지 않은 품목만)</small></span>
+                <ApiButton url={`/api/orders/${order.id}/fulfillment`} body={{ fulfillment: "PICKUP" }} label="일괄 매장 수령" variant="muted" lockable />
+                <ApiButton url={`/api/orders/${order.id}/fulfillment`} body={{ fulfillment: "DELIVERY" }} label="일괄 택배" lockable />
               </div>
             )}
             <Table columns={columns.prep} data={order.items} getRowKey={(i) => i.id} />
