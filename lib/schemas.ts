@@ -82,4 +82,6 @@ export const customerAddSchema = orderItemAddSchema.extend({ alterations: z.arra
 export const paymentSchema = z.object({ paidQty: z.number({ message: "결제 개수를 확인해주세요." }).int().min(0, "결제 개수는 0 이상이어야 합니다.") });
 
 // 품목별 준비 완료(true) / 준비 취소(false)
+// 품목 재고 확인: 매장에 있음 / 예약(없음 → 입고 대기). 입고되면 다시 재고 있음으로.
+export const stockSchema = z.object({ stock: z.enum(["IN_STOCK", "RESERVED"], { message: "재고 상태를 확인해주세요." }) });
 export const prepareSchema = z.object({ prepared: z.boolean({ message: "준비 여부를 확인해주세요." }) });
