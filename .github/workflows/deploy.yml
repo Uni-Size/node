@@ -107,3 +107,34 @@ jobs:
           cluster: ${{ env.ECS_CLUSTER }}
           service: ${{ env.ECS_SERVICE }}
           wait-for-service-stability: true
+
+  # 배포 결과를 디스코드로 (시크릿 DISCORD_DEPLOY_WEBHOOK 없으면 건너뜀)
+  notify:
+    needs: [check, deploy]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Discord
+        env:
+          WEBHOOK: ${{ secrets.DISCORD_DEPLOY_WEBHOOK }}
+          CHECK: ${{ needs.check.result }}
+          DEPLOY: ${{ needs.deploy.result }}
+          ECS_READY: ${{ vars.ECS_READY }}
+          SHA: ${{ github.sha }}
+          ACTOR: ${{ github.actor }}
+          MSG: ${{ github.event.head_commit.message }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          [ -z "$WEBHOOK" ] && { echo "DISCORD_DEPLOY_WEBHOOK 없음, 건너뜀"; exit 0; }
+          if [ "$CHECK" = success ] && [ "$DEPLOY" = success ]; then
+            TITLE="✅ 배포 성공"; COLOR=3066993
+            [ "$ECS_READY" != true ] && TITLE="✅ 이미지 빌드 성공 (ECS 배포 꺼짐)"
+          elif [ "$CHECK" = cancelled ] || [ "$DEPLOY" = cancelled ]; then
+            TITLE="⚪ 배포 취소"; COLOR=9807270
+          else
+            TITLE="🚨 배포 실패 (test: $CHECK, deploy: $DEPLOY)"; COLOR=15158332
+          fi
+          jq -n --arg t "$TITLE" --arg d "$(printf '%s' "$MSG" | head -1 | cut -c1-200)" --arg u "$RUN_URL" \
+                --arg f "${SHA:0:7} · $ACTOR" --argjson c $COLOR \
+            '{embeds:[{title:$t,description:$d,url:$u,color:$c,footer:{text:$f}}]}' \
+          | curl -sS -f -H "Content-Type: application/json" -d @- "$WEBHOOK"
