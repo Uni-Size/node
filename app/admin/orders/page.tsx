@@ -10,8 +10,11 @@ import { Input } from "@/components/ui/Input";
 import { Table, type Column } from "@/components/ui/Table";
 import { OrderActions } from "@/components/order-actions";
 import { SchoolFilter } from "@/components/school-filter";
+import { RefreshButton } from "@/components/auto-refresh";
 
 export const dynamic = "force-dynamic";
+
+const time = (d: Date) => d.toLocaleString("ko-KR", { timeZone: "Asia/Seoul", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
 
 // ponytail: 최근 200건까지만 그린다. 학교·상태·검색으로 좁히는 전제. 그래도 넘치는 일이 잦으면 페이지 나누기를 붙인다.
 const LIMIT = 200;
@@ -40,7 +43,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
   const awaiting = (o: Parameters<typeof paymentSummary>[0]) => ["AWAITING", "REFUND"].includes(paymentSummary(o).state);
   // ponytail: 결제 대기 탭·개수는 진행 중 주문을 모두 불러와 거른다. 진행 중 주문이 수천 건이 되면 결제 상태를 컬럼으로 저장한다.
   const [found, total, active, ...counts] = await Promise.all([
-    prisma.order.findMany({ where, ...(!tab.awaitingPayment && { take: LIMIT }), orderBy: { createdAt: "desc" }, include: { student: { include: { school: true } }, items: true, payments: { select: { amount: true } } } }),
+    prisma.order.findMany({ where, ...(!tab.awaitingPayment && { take: LIMIT }), orderBy: { createdAt: tab.statuses ? "asc" : "desc" }, include: { student: { include: { school: true } }, items: true, payments: { select: { amount: true } } } }),
     prisma.order.count({ where }),
     prisma.order.findMany({ where: { ...scope, status: { in: [...RESERVED_STATUSES] } }, select: { status: true, shippingFee: true, items: { select: { quantity: true, supportedQty: true, unitPrice: true, stock: true } }, payments: { select: { amount: true } } } }),
     ...tabs.map((t) => t.awaitingPayment ? Promise.resolve(0) : prisma.order.count({ where: { ...scope, ...(t.statuses && { status: { in: t.statuses } }) } })),
@@ -57,6 +60,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
 
   const columns: Column<(typeof orders)[number]>[] = [
     { key: "orderNumber", header: "주문번호", render: (o) => <Link href={`/admin/orders/${o.id}`} className="font-semibold text-primary-600 hover:underline">{o.orderNumber}</Link> },
+    { key: "createdAt", header: "주문 시각", render: (o) => <span className="whitespace-nowrap text-gray-600">{time(o.createdAt)}</span> },
     { key: "student", header: "학생", render: (o) => o.student.name },
     ...(school ? [] : [{ key: "school", header: "학교", render: (o: (typeof orders)[number]) => o.student.school.name }]),
     { key: "qty", header: "품목", align: "right", render: (o) => `${o.items.reduce((sum, item) => sum + item.quantity, 0)}개` },
@@ -89,7 +93,8 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
           </form>
           <SchoolFilter schools={schools} value={schoolId} />
         </div>
-        <nav className="flex gap-6 mt-4 mb-3 border-b border-gray-200 text-13 overflow-x-auto" aria-label="주문 상태">
+        <div className="flex items-end gap-3 mt-4 mb-3 border-b border-gray-200">
+        <nav className="flex flex-1 gap-6 text-13 overflow-x-auto" aria-label="주문 상태">
           {tabs.map((t, i) => (
             <Link key={t.key} href={link(t.key)} aria-current={t === tab ? "page" : undefined}
               className={`flex items-center gap-1.5 pb-2.5 whitespace-nowrap ${t === tab ? "-mb-px border-b-2 border-primary-900 font-semibold text-primary-900" : "text-gray-500 hover:text-gray-900"}`}>
@@ -97,6 +102,8 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
             </Link>
           ))}
         </nav>
+        <div className="pb-1.5 shrink-0"><RefreshButton /></div>
+        </div>
         <Table columns={columns} data={orders} getRowKey={(o) => o.id} emptyMessage={search ? `'${search}' 검색 결과가 없습니다.` : "해당하는 주문이 없습니다."} />
         {shown > LIMIT && <p className="mt-3 text-12 text-gray-500">최근 {LIMIT}건만 표시합니다(전체 {shown}건). 학교·상태·검색으로 좁혀주세요.</p>}
       </section>
