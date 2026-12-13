@@ -8,7 +8,7 @@ import { MobileShell } from "@/components/mobile-shell";
 import { Badge } from "@/components/ui/Badge";
 import { getCurrentUser, requireStaff } from "@/lib/auth";
 import { CustomerOrderEditor } from "@/components/customer-order-editor";
-import { EDITABLE_STATUSES, altered, amountDue, paymentState, remainingSupport, visibleTo } from "@/lib/orders";
+import { EDITABLE_STATUSES, altered, paymentSummary, remainingSupport, settled, visibleTo } from "@/lib/orders";
 import { bySize } from "@/lib/presentation";
 import { registrationOpen } from "@/lib/school-filter";
 
@@ -50,9 +50,8 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
   const partial = order.status === "PARTIALLY_RECEIVED";
   const done = order.status === "RECEIVED";
   // 결제는 품목 준비와 따로: 스태프가 모든 품목 재고를 확인하면 결제 대기 → 결제 카운터 안내
-  const pay = paymentState(order.items);
-  const paid = pay === "PAID" || pay === "NONE";
-  const due = amountDue(order.items);
+  const { state: pay, balance: due } = paymentSummary(order);
+  const paid = settled(pay);
   const awaitingPay = isApproved && !done && pay === "AWAITING";
   const canPickUp = isReady && paid;
   const title = done ? "교복을 모두 받았어요" : awaitingPay ? "결제 카운터로 와주세요" : partial ? "일부 품목을 받았어요" : canPickUp ? "교복 수령이 가능해요" : isApproved ? "교복을 준비하고 있어요" : "주문 승인을 기다리고 있어요";

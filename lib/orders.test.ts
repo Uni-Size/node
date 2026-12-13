@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { altered, owesPayment, paymentState, readyToHand, splitSupported, subtractUsed, visibleTo } from "./orders";
+import { altered, paymentSummary, readyToHand, splitSupported, subtractUsed, visibleTo } from "./orders";
 import { itemState } from "./presentation";
 
 describe("나라 지원 수량 나누기", () => {
@@ -59,20 +59,23 @@ describe("주문 품목 준비 상태 표시", () => {
   it("수령하면 출고", () => expect(itemState("RECEIVED", { ...item, receivedQty: 2 })).toBe("출고"));
 });
 
-describe("owesPayment", () => {
-  it("지원분을 뺀 개수만큼 결제해야 끝난다", () => {
-    expect(owesPayment({ quantity: 2, supportedQty: 1, paidQty: 0 })).toBe(true);
-    expect(owesPayment({ quantity: 2, supportedQty: 1, paidQty: 1 })).toBe(false);
-    expect(owesPayment({ quantity: 1, supportedQty: 1, paidQty: 0 })).toBe(false);
+describe("paymentSummary(결제 장부)", () => {
+  type Stock = "UNCHECKED" | "IN_STOCK" | "RESERVED";
+  const line = (o: Partial<{ quantity: number; supportedQty: number; unitPrice: number; stock: Stock }> = {}) => ({ quantity: 1, supportedQty: 0, unitPrice: 70000, stock: "IN_STOCK" as Stock, ...o });
+  const order = (items: ReturnType<typeof line>[], payments: number[] = [], o: Partial<{ status: "APPROVED" | "CANCELLED"; shippingFee: number }> = {}) =>
+    paymentSummary({ status: "APPROVED", shippingFee: 0, items, payments: payments.map((amount) => ({ amount })), ...o });
+  it("전부 지원이면 결제 없음", () => expect(order([line({ supportedQty: 1, stock: "UNCHECKED" })]).state).toBe("NONE"));
+  it("확인 전 품목이 있으면 결제 전", () => expect(order([line(), line({ stock: "UNCHECKED" })]).state).toBe("BEFORE"));
+  it("모두 확인(예약 포함)됐으면 결제 대기, 택배비도 받는다", () => {
+    expect(order([line(), line({ stock: "RESERVED" })], [], { shippingFee: 4000 })).toEqual({ total: 144000, paid: 0, balance: 144000, state: "AWAITING" });
   });
-});
-
-describe("paymentState", () => {
-  const line = (o: Partial<{ quantity: number; supportedQty: number; paidQty: number; stock: "UNCHECKED" | "IN_STOCK" | "RESERVED" }>) => ({ quantity: 1, supportedQty: 0, paidQty: 0, stock: "IN_STOCK" as const, ...o });
-  it("전부 지원이면 결제 없음", () => expect(paymentState([line({ supportedQty: 1, stock: "UNCHECKED" })])).toBe("NONE"));
-  it("확인 전 품목이 있으면 결제 전", () => expect(paymentState([line({}), line({ stock: "UNCHECKED", supportedQty: 1 })])).toBe("BEFORE"));
-  it("모두 확인(예약 포함)됐고 낼 돈이 남으면 결제 대기", () => expect(paymentState([line({}), line({ stock: "RESERVED" })])).toBe("AWAITING"));
-  it("다 냈으면 결제 완료(나중에 확인 전 품목이 생겨도 낼 돈이 없으면 완료)", () => expect(paymentState([line({ paidQty: 1 }), line({ supportedQty: 1, stock: "UNCHECKED" })])).toBe("PAID"));
+  it("다 냈으면 결제 완료", () => expect(order([line()], [70000]).state).toBe("PAID"));
+  it("결제 후 품목을 더하면 차액만 결제 대기", () => expect(order([line({ quantity: 2 })], [70000])).toMatchObject({ balance: 70000, state: "AWAITING" }));
+  it("결제 후 품목을 빼면 환불 필요, 환불을 기록하면 완료", () => {
+    expect(order([line()], [140000])).toMatchObject({ balance: -70000, state: "REFUND" });
+    expect(order([line()], [140000, -70000]).state).toBe("PAID");
+  });
+  it("취소한 주문은 낸 돈 전부 환불", () => expect(order([line()], [70000], { status: "CANCELLED" })).toMatchObject({ total: 0, balance: -70000, state: "REFUND" }));
 });
 
 describe("altered", () => {

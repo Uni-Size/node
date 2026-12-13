@@ -13,9 +13,15 @@ export const orderStatusLabel: Record<OrderStatus, string> = {
 
 // 승인 후 받아가기 전까지는 예약, 받아가면 출고. 예약 현황 표도 같은 기준으로 센다.
 export const RESERVED_STATUSES = ["APPROVED", "PREPARING", "READY", "PARTIALLY_RECEIVED"] as const satisfies OrderStatus[];
+// 주문 상세 담당 탭을 기억하는 쿠키(components/order-tabs가 쓰고 주문 상세가 읽는다)
+export const ORDER_TAB_COOKIE = "unisize_order_tab";
+
+// 환불 방법(환불 기록 폼·API 검증이 같이 쓴다)
+export const REFUND_METHODS = ["카드 취소", "현금", "계좌이체"] as const;
+
 export const stockLabel: Record<StockState, string> = { UNCHECKED: "확인 전", IN_STOCK: "재고 있음", RESERVED: "예약(입고 대기)" };
-export const paymentStateLabel: Record<PaymentState, string> = { NONE: "결제 없음", BEFORE: "결제 전", AWAITING: "결제 대기", PAID: "결제 완료" };
-export const paymentVariant: Record<PaymentState, BadgeProps["variant"]> = { NONE: "default", BEFORE: "default", AWAITING: "warning", PAID: "success" };
+export const paymentStateLabel: Record<PaymentState, string> = { NONE: "결제 없음", BEFORE: "결제 전", AWAITING: "결제 대기", PAID: "결제 완료", REFUND: "환불 필요" };
+export const paymentVariant: Record<PaymentState, BadgeProps["variant"]> = { NONE: "default", BEFORE: "default", AWAITING: "warning", PAID: "success", REFUND: "error" };
 
 // 품목 준비 상태(결제와 따로): 출고 > 준비 완료 > 수선 중·대기 > 재고 확인 상태. 승인 전·취소면 없음.
 export function itemState(status: OrderStatus, item: { quantity: number; receivedQty: number; preparedQty: number; alteration: WorkStatus; stock: StockState }) {

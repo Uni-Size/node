@@ -72,6 +72,7 @@ model User {
   students     Student[]
   auditLogs    AuditLog[]
   sessions     Session[]
+  payments     Payment[]
 }
 
 model Session {
@@ -263,7 +264,6 @@ model OrderItem {
   nameTag                WorkStatus        @default(NOT_REQUIRED)
   stock                  StockState        @default(UNCHECKED)
   preparedQty            Int               @default(0)
-  paidQty                Int               @default(0) // 현장 결제한 개수. 결제할 개수 = quantity - supportedQty(지원분은 무료)
   receivedQty            Int               @default(0)
   order                  Order             @relation(fields: [orderId], references: [id])
   sku                    Sku               @relation(fields: [skuId], references: [id])
@@ -271,13 +271,20 @@ model OrderItem {
   @@unique([orderId, skuId, fulfillment])
 }
 
+// 주문 결제 장부: 결제는 +, 환불은 −. 낸 돈 = 합계, 낼 돈 = 주문 결제 금액(지원 제외 + 택배비). 차액이 추가 결제·환불.
+// 부분 결제는 없다(주문 단위 한 번). 환불은 어드민에서만 기록한다(note에 환불 내용).
 model Payment {
   id      String   @id @default(cuid())
   orderId String
   amount  Int
   method  String
+  note    String?
+  userId  String?
   paidAt  DateTime @default(now())
   order   Order    @relation(fields: [orderId], references: [id])
+  user    User?    @relation(fields: [userId], references: [id])
+
+  @@index([orderId])
 }
 
 model Receipt {

@@ -1,5 +1,6 @@
 import { GarmentPart, PatternGender, Season, WorkStatus } from "@prisma/client";
 import { z } from "zod";
+import { REFUND_METHODS } from "./presentation";
 
 // 폼(FormData) 값 기준 스키마: 숫자는 문자열로, 체크박스는 "on" 또는 없음으로 들어온다.
 // 빈 날짜 칸은 null로 저장한다(수정 시 측정 기간 지우기 가능).
@@ -68,8 +69,11 @@ export const workSchema = z.object({
   note: z.string().trim().max(200, "수선 내용은 200자까지 입력할 수 있습니다.").optional(),
 });
 
-// 승인 전 스태프 주문 수정: 같은 품목의 다른 사이즈, 수량(0이면 그 줄 삭제)
-export const orderItemEditSchema = z.object({ skuId: z.string().min(1, "사이즈를 선택해주세요."), quantity: z.coerce.number({ message: "수량은 숫자로 입력해주세요." }).int("수량은 정수로 입력해주세요.").min(0, "수량은 0 이상이어야 합니다.").max(20, "수량은 20개까지입니다.") });
+// 스태프 품목 일괄 수정(품목 수정 모드): 줄 변경(사이즈·수량, 0이면 삭제)과 추가를 한 번에 저장
+export const orderItemsBatchSchema = z.object({
+  changes: z.array(z.object({ id: z.string().min(1), skuId: z.string().min(1, "사이즈를 선택해주세요."), quantity: z.number().int().min(0).max(20, "수량은 20개까지입니다.") })).max(50),
+  adds: z.array(z.object({ skuId: z.string().min(1, "사이즈를 선택해주세요."), quantity: z.number().int().min(1).max(20, "수량은 20개까지입니다.") })).max(50),
+}).refine((b) => b.changes.length + b.adds.length > 0, "바꾼 내용이 없습니다.");
 
 export const orderItemAddSchema = z.object({ skuId: z.string().min(1, "사이즈를 선택해주세요."), quantity: z.coerce.number({ message: "수량은 숫자로 입력해주세요." }).int("수량은 정수로 입력해주세요.").min(1, "수량은 1개 이상이어야 합니다.").max(20, "수량은 20개까지입니다.") });
 
@@ -79,7 +83,8 @@ export const customerExchangeSchema = z.object({ itemId: z.string().min(1, "품�
 export const customerAddSchema = orderItemAddSchema.extend({ alterations: z.array(z.object({ id: z.string().min(1), note: z.string().trim().max(100, "수선 내용은 100자까지 입력할 수 있습니다.") })).max(10).default([]) });
 
 // 품목별 현장 결제 개수(0 ~ 지원분을 뺀 수량)
-export const paymentSchema = z.object({ paidQty: z.number({ message: "결제 개수를 확인해주세요." }).int().min(0, "결제 개수는 0 이상이어야 합니다.") });
+// 환불 기록: 돌려준 방법과 내용(어드민만)
+export const refundSchema = z.object({ method: z.enum(REFUND_METHODS, { message: "환불 방법을 골라주세요." }), note: z.string().trim().min(1, "환불 내용을 적어주세요.").max(200, "환불 내용은 200자까지 입력할 수 있습니다.") });
 
 // 품목별 준비 완료(true) / 준비 취소(false)
 // 품목 재고 확인: 매장에 있음 / 예약(없음 → 입고 대기). 입고되면 다시 재고 있음으로.
