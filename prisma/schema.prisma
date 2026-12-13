@@ -67,6 +67,7 @@ model User {
   loginId      String?    @unique // 스태프 로그인 아이디
   role         Role
   passwordHash String?
+  consentedAt  DateTime? // 학부모의 개인정보 수집·이용(법정대리인) 동의 시각
   createdAt    DateTime   @default(now())
   updatedAt    DateTime   @updatedAt
   students     Student[]

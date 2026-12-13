@@ -37,7 +37,7 @@ export const adminHandler = <P = object>(messages: PrismaMessages, fn: (request:
   handler(requireStaff, "권한이 없습니다.", messages, fn);
 // 학부모 API: 학부모 휴대폰 인증을 마친 손님만(계정 id로 자기 학생인지는 핸들러에서 확인)
 export const customerHandler = <P = object>(messages: PrismaMessages, fn: (request: Request, params: P, userId: string) => Promise<unknown>) =>
-  handler(async () => { const u = await getCurrentUser("customer"); return u?.phone ? u : null; }, "학부모 휴대폰 인증을 다시 해주세요.", messages, fn);
+  handler(async () => { const u = await getCurrentUser("customer"); return u?.phone && u.consentedAt ? u : null; }, "학부모 휴대폰 인증을 다시 해주세요.", messages, fn);
 
 export const readJson = (request: Request) => request.json().catch(() => null);
 
