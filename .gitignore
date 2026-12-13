@@ -21,3 +21,6 @@ ai/**/*.ipynb_checkpoints/
 !ai/data/raw/.gitkeep
 !ai/data/processed/.gitkeep
 !ai/models/artifacts/.gitkeep
+
+# TypeScript 증분 빌드 캐시
+*.tsbuildinfo
