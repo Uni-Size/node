@@ -10,7 +10,7 @@ import { Badge } from "@/components/ui/Badge";
 import { getCurrentUser, requireStaff } from "@/lib/auth";
 import { CustomerOrderEditor } from "@/components/customer-order-editor";
 import { EDITABLE_STATUSES, altered, paymentSummary, remainingSupport, settled, visibleTo } from "@/lib/orders";
-import { bySize } from "@/lib/presentation";
+import { byProduct, bySize } from "@/lib/presentation";
 import { sharedPurchaseTargets, supportPolicy } from "@/lib/support-policy";
 import { registrationOpen } from "@/lib/school-filter";
 import { awaitingOrderApproval } from "@/lib/order-approval-events";
@@ -34,9 +34,10 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
   if (!order) notFound();
   const isStaff = !!staff;
   if (!isStaff && order.student.userId !== user.id) notFound();
+  order.items.sort((a, b) => byProduct(a.sku.product, b.sku.product));
 
   // 학부모: 측정 기간에 받아가기 전 품목은 사이즈 교환, 품목 추가 구입(규칙은 lib/orders의 changeItem·addItem과 같다)
-  const school = isStaff ? null : await prisma.school.findUnique({ where: { id: order.student.school.id }, select: { fittingStartsAt: true, fittingEndsAt: true, products: { select: { productId: true, price: true, gender: true, supportedQty: true, exchangesTo: { select: { toProductId: true } }, product: { select: { name: true, itemType: true, skus: { select: { id: true, size: true } }, pattern: { select: { alterations: { select: { alterationTypeId: true, required: true, alterationType: { select: { name: true } } }, orderBy: { alterationType: { name: "asc" } } } } } } } }, orderBy: { product: { name: "asc" } } } } });
+  const school = isStaff ? null : await prisma.school.findUnique({ where: { id: order.student.school.id }, select: { fittingStartsAt: true, fittingEndsAt: true, products: { select: { productId: true, price: true, gender: true, supportedQty: true, exchangesTo: { select: { toProductId: true } }, product: { select: { name: true, category: true, itemType: true, skus: { select: { id: true, size: true } }, pattern: { select: { alterations: { select: { alterationTypeId: true, required: true, alterationType: { select: { name: true } } }, orderBy: { alterationType: { name: "asc" } } } } } } } }, orderBy: { product: { name: "asc" } } } } });
   const canEdit = !!school && EDITABLE_STATUSES.includes(order.status) && registrationOpen(school);
   let editor = null;
   if (canEdit) {
@@ -47,7 +48,7 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
     const lines = order.items.filter((i) => i.receivedQty === 0 && !altered(i)).map((i) => ({ id: i.id, name: i.sku.product.name, skuId: i.skuId, quantity: i.quantity, skus: sizesOf.get(i.sku.productId) ?? [{ id: i.skuId, size: i.sku.size }] }));
     const visibleIds = new Set(school.products.filter((sp) => visibleTo(sp.gender, order.student.gender)).map((sp) => sp.productId));
     const purchaseTargets = sharedPurchaseTargets(school.products, visibleIds);
-    const products = school.products.filter((sp) => visibleIds.has(sp.productId) || purchaseTargets.has(sp.productId)).map((sp) => ({ id: sp.productId, name: sp.product.name, price: sp.price, supportLeft: left.get(policy.keyFor(sp.productId)) ?? 0, skus: sizesOf.get(sp.productId) ?? [], alterations: sp.product.pattern.alterations.map((a) => ({ id: a.alterationTypeId, name: a.alterationType.name, required: a.required })) }));
+    const products = school.products.filter((sp) => visibleIds.has(sp.productId) || purchaseTargets.has(sp.productId)).toSorted((a, b) => byProduct(a.product, b.product)).map((sp) => ({ id: sp.productId, name: sp.product.name, price: sp.price, supportLeft: left.get(policy.keyFor(sp.productId)) ?? 0, skus: sizesOf.get(sp.productId) ?? [], alterations: sp.product.pattern.alterations.map((a) => ({ id: a.alterationTypeId, name: a.alterationType.name, required: a.required })) }));
     editor = <CustomerOrderEditor orderId={order.id} lines={lines} products={products} />;
   }
 

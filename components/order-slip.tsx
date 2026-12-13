@@ -8,7 +8,7 @@ import { paymentSummary } from "@/lib/orders";
 export const slipInclude = {
   student: { include: { school: { select: { id: true, name: true } } } },
   payments: { select: { amount: true } },
-  items: { include: { sku: { include: { product: { select: { name: true, pattern: { select: { season: true } } } } } } }, orderBy: { id: "asc" } },
+  items: { include: { sku: { include: { product: { select: { name: true, category: true, itemType: true, pattern: { select: { season: true } } } } } } }, orderBy: { id: "asc" } },
 } as const satisfies Prisma.OrderInclude;
 type SlipOrder = Prisma.OrderGetPayload<{ include: typeof slipInclude }>;
 

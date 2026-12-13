@@ -1,6 +1,6 @@
 import type { GarmentPart, PatternGender, Prisma, Season } from "@prisma/client";
 import { prisma } from "./prisma";
-import { bySize, RESERVED_STATUSES } from "./presentation";
+import { byProduct, bySize, RESERVED_STATUSES } from "./presentation";
 import { fittingEnd, untilFittingEnd } from "./school-filter";
 
 // 예약 현황(화면·엑셀 다운로드·학생 목록이 같이 쓴다): 학교 × 품목 × 사이즈별로 전체 학생이 주문한 수량.
@@ -38,8 +38,7 @@ export async function loadStockReport(shown: School[], period: Period) {
   const [sold, items, outside] = await Promise.all([
     prisma.schoolProduct.findMany({
       where: { schoolId: { in: shown.map((s) => s.id) } },
-      orderBy: { product: { name: "asc" } },
-      select: { schoolId: true, product: { select: { id: true, name: true, pattern: { select: { part: true, gender: true, season: true } }, skus: { select: { id: true, size: true } } } } },
+      select: { schoolId: true, product: { select: { id: true, name: true, category: true, itemType: true, pattern: { select: { part: true, gender: true, season: true } }, skus: { select: { id: true, size: true } } } } },
     }),
     // ponytail: 주문 줄을 모두 불러와 학교·SKU별로 더한다(groupBy는 학생의 학교로 묶지 못함). 주문이 수만 줄이 되면 SQL GROUP BY로.
     prisma.orderItem.findMany({
@@ -61,7 +60,7 @@ export async function loadStockReport(shown: School[], period: Period) {
   }
 
   const sections = shown.map((school) => {
-    const rows: ReportRow[] = sold.filter((sp) => sp.schoolId === school.id).map(({ product: p }) => ({
+    const rows: ReportRow[] = sold.filter((sp) => sp.schoolId === school.id).sort((a, b) => byProduct(a.product, b.product)).map(({ product: p }) => ({
       id: p.id, name: p.name, gender: p.pattern.gender, season: p.pattern.season, part: p.pattern.part,
       sizes: p.skus.toSorted((a, b) => bySize(a.size, b.size)).map((k) => ({ skuId: k.id, size: k.size, count: counts.get(`${school.id}:${k.id}`) ?? zero })),
     }));

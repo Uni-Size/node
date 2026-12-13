@@ -54,6 +54,16 @@ export const seasonLabel: Record<Season, string> = { WINTER: "동복", SUMMER: "
 export const partLabel: Record<GarmentPart, string> = { TOP: "상의", BOTTOM: "하의" };
 // "95", "100", "76", "M" 같은 사이즈를 숫자 우선으로 정렬
 export const bySize = (a: string, b: string) => a.localeCompare(b, "ko", { numeric: true });
+// 품목 목록 순서: 상의(아우터 → 조끼 → 긴팔·반팔티 → 블라우스 → 셔츠 → 넥타이·리본) → 하의 → 체육복(상의 → 하의). 같은 종류끼리는 이름순.
+// ponytail: 종류(itemType)는 자유 입력이라 목록에 없는 새 종류는 하의 뒤·체육복 앞에 붙는다. 새 종류가 생기면 여기에 끼워 넣는다.
+const ITEM_ORDER = ["자켓", "후드", "조끼", "카라긴팔티", "카라반팔티", "라운드티", "반팔", "블라우스", "셔츠", "넥타이", "리본", "바지", "치마", "반바지"];
+const productRank = (p: { category: string; itemType: string }) => {
+  if (p.category === "체육복") return ITEM_ORDER.length + 1 + (p.itemType === "하의" ? 1 : 0);
+  const i = ITEM_ORDER.indexOf(p.itemType);
+  return i < 0 ? ITEM_ORDER.length : i;
+};
+export const byProduct = (a: { category: string; itemType: string; name: string }, b: { category: string; itemType: string; name: string }) =>
+  productRank(a) - productRank(b) || a.name.localeCompare(b.name, "ko", { numeric: true });
 export const patternLabel = (p: { name: string; gender: PatternGender; season: Season; part: GarmentPart }) => `${p.name} · ${partLabel[p.part]} · ${genderLabel[p.gender]} · ${seasonLabel[p.season]}`;
 export const workStatusLabel: Record<WorkStatus, string> = { NOT_REQUIRED: "없음", PENDING: "대기", IN_PROGRESS: "작업 중", DONE: "완료" };
 export const workVariant: Record<WorkStatus, BadgeProps["variant"]> = { NOT_REQUIRED: "default", PENDING: "warning", IN_PROGRESS: "info", DONE: "success" };
