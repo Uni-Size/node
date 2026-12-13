@@ -7,27 +7,32 @@ import {
   partLabel,
   seasonLabel,
 } from "@/lib/presentation";
-import { loadSchoolFilter, untilFittingEnd } from "@/lib/school-filter";
+import { fittingEnded, loadSchoolFilter, untilFittingEnd } from "@/lib/school-filter";
+import { ApiForm } from "@/components/api-form";
 import { SchoolFilter } from "@/components/school-filter";
-import { RESERVED_STATUSES } from "@/lib/presentation";
+import { RESERVED_STATUSES, selectClass } from "@/lib/presentation";
 
 export const dynamic = "force-dynamic";
 
 // 예약 = 승인됐지만 아직 받아가지 않은 수량, 출고 = 받아간 수량,
-// 발주 = 그중 스태프가 매장에 없다고(예약·입고 대기) 표시한 수량 — 추가 발주할 양. 재고를 세지는 않는다.
-type Count = { reserved: number; shipped: number; order: number };
+// 발주 = 그중 스태프가 매장에 없다고(예약·입고 대기) 표시한 수량 + 측정 종료일이 지난 학교의 확인 전 수량(unchecked, 따로 표시).
+// 추가 발주할 양이고, 입고 처리하면 빠진다. 재고를 세지는 않는다.
+type Count = { reserved: number; shipped: number; order: number; unchecked: number };
+const zero: Count = { reserved: 0, shipped: 0, order: 0, unchecked: 0 };
 const sum = (list: Count[]) =>
-  list.reduce((t, c) => ({ reserved: t.reserved + c.reserved, shipped: t.shipped + c.shipped, order: t.order + c.order }), { reserved: 0, shipped: 0, order: 0 });
+  list.reduce((t, c) => ({ reserved: t.reserved + c.reserved, shipped: t.shipped + c.shipped, order: t.order + c.order, unchecked: t.unchecked + c.unchecked }), zero);
+const orderTotal = (c: Count) => c.order + c.unchecked;
 
 const td = "p-0 text-center border-b border-l border-gray-100";
 function Cell({ count }: { count?: Count }) {
   if (!count) return <td className={`${td} text-gray-300`}><div className="flex items-center justify-center h-14">·</div></td>;
   return (
     <td className={`${td} ${count.reserved > 0 ? "text-gray-900" : "text-gray-400"}`}>
-      <div className="flex flex-col items-center justify-center h-14 px-2">
+      <div className="flex flex-col items-center justify-center min-h-14 py-1 px-2">
         <b className="text-15 font-bold">{count.reserved}</b>
         <small className="text-11 opacity-75 whitespace-nowrap">출고 {count.shipped}</small>
-        {count.order > 0 && <small className="text-11 font-semibold text-red-600 whitespace-nowrap">발주 {count.order}</small>}
+        {orderTotal(count) > 0 && <small className="text-11 font-semibold text-red-600 whitespace-nowrap">발주 {orderTotal(count)}</small>}
+        {count.unchecked > 0 && <small className="text-10 text-orange-600 whitespace-nowrap">확인 전 {count.unchecked} 포함</small>}
       </div>
     </td>
   );
@@ -45,7 +50,9 @@ export default async function ReservationPage({
   const cutoff = untilFittingEnd(school ? [school] : schools);
   const scope = { ...(schoolId && { student: { schoolId } }), ...(!allPeriod && cutoff) };
   const periodHref = (all: boolean) => `?${new URLSearchParams({ ...(schoolId && { school: schoolId }), ...(all && { period: "all" }) })}`;
-  const [products, counts, waiting, lateOrders] = await Promise.all([
+  // 측정 종료일이 지난 학교는 확인 전 품목도 발주로 센다
+  const endedIds = (school ? [school] : schools).filter((s) => fittingEnded(s)).map((s) => s.id);
+  const [products, counts, waiting, unchecked, lateOrders] = await Promise.all([
     prisma.product.findMany({
       where: schoolId ? { schools: { some: { schoolId } } } : undefined,
       orderBy: { name: "asc" },
@@ -67,18 +74,32 @@ export default async function ReservationPage({
       where: { stock: "RESERVED", order: { status: { in: [...RESERVED_STATUSES] }, ...scope } },
       _sum: { quantity: true, receivedQty: true },
     }),
+    prisma.orderItem.groupBy({
+      by: ["skuId"],
+      where: { stock: "UNCHECKED", order: { status: { in: [...RESERVED_STATUSES] }, AND: [scope, { student: { schoolId: { in: endedIds } } }] } },
+      _sum: { quantity: true, receivedQty: true },
+    }),
     // 종료일 이후 들어와 위 집계에서 빠진 주문 수
     prisma.order.count({
       where: { status: { in: [...RESERVED_STATUSES, "RECEIVED"] }, ...(schoolId && { student: { schoolId } }), NOT: cutoff },
     }),
   ]);
-  const toOrder = new Map(waiting.map((c) => [c.skuId, (c._sum.quantity ?? 0) - (c._sum.receivedQty ?? 0)]));
-  const bySku = new Map(counts.map((c) => [c.skuId, { reserved: (c._sum.quantity ?? 0) - (c._sum.receivedQty ?? 0), shipped: c._sum.receivedQty ?? 0, order: toOrder.get(c.skuId) ?? 0 }]));
+  const left = (c: { _sum: { quantity: number | null; receivedQty: number | null } }) => (c._sum.quantity ?? 0) - (c._sum.receivedQty ?? 0);
+  const toOrder = new Map(waiting.map((c) => [c.skuId, left(c)]));
+  const toCheck = new Map(unchecked.map((c) => [c.skuId, left(c)]));
+  const bySku = new Map(counts.map((c) => [c.skuId, { reserved: left(c), shipped: c._sum.receivedQty ?? 0, order: toOrder.get(c.skuId) ?? 0, unchecked: toCheck.get(c.skuId) ?? 0 }]));
 
   const rows = products.map((p) => ({
     ...p,
-    stock: new Map(p.skus.map((s) => [s.size, bySku.get(s.id) ?? { reserved: 0, shipped: 0, order: 0 }])),
+    stock: new Map(p.skus.map((s) => [s.size, bySku.get(s.id) ?? zero])),
   }));
+  // 일괄 입고 선택지: 발주 수량이 있는 사이즈만
+  const receivable = products.flatMap((p) =>
+    p.skus.flatMap((s) => {
+      const c = bySku.get(s.id);
+      return c && orderTotal(c) > 0 ? [{ id: s.id, label: `${p.name} ${s.size} — 발주 ${orderTotal(c)}`, size: s.size, name: p.name }] : [];
+    }),
+  ).sort((a, b) => a.name.localeCompare(b.name) || bySize(a.size, b.size));
 
   return (
     <>
@@ -88,6 +109,7 @@ export default async function ReservationPage({
         </h1>
         <p className="mt-1 text-13 text-gray-500">
           품목 × 사이즈별 <b>예약 수량</b>입니다. 승인됐지만 아직 받아가지 않은 수량이고, 칸 아래 숫자는 이미 받아간 <b>출고</b> 수량, 빨간 <b>발주</b>는 매장에 없어 입고를 기다리는(추가 발주할) 수량입니다.
+          측정 종료일이 지난 학교는 아직 <b>확인 전</b>인 품목도 발주에 넣고 따로 표시합니다.
         </p>
       </header>
 
@@ -112,6 +134,25 @@ export default async function ReservationPage({
           : "전체 학교: 학교마다 자기 측정 종료일로 자릅니다."}
         {lateOrders > 0 && (allPeriod ? ` · 측정 종료일 이후 주문 ${lateOrders}건 포함` : ` · 측정 종료일 이후 주문 ${lateOrders}건 제외`)}
       </p>
+
+      {receivable.length > 0 && (
+        <div className="mt-5 max-w-xl">
+          <ApiForm url="/api/stock/receive" title="사이즈별 일괄 입고" submitLabel="입고 처리">
+            <p className="text-12 text-gray-500">
+              들어온 개수만큼 예약 품목부터, 그다음 확인 전 품목을 오래된 주문 순으로 입고(재고 있음) 처리합니다.
+              {school ? ` ${school.name} 주문만 처리합니다.` : " 전체 학교 주문을 처리합니다."} 주문 한 줄은 통째로만 입고합니다.
+            </p>
+            <input type="hidden" name="schoolId" value={schoolId ?? ""} />
+            <div className="flex gap-2">
+              <select name="skuId" required defaultValue="" className={selectClass} aria-label="입고할 사이즈">
+                <option value="" disabled>품목·사이즈 선택</option>
+                {receivable.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
+              </select>
+              <input name="quantity" type="number" min={1} max={1000} required placeholder="개수" aria-label="입고 개수" className={`${selectClass} w-24!`} />
+            </div>
+          </ApiForm>
+        </div>
+      )}
 
       {/* 1차: 동복/하복, 2차: 상의/하의(사이즈 체계가 달라 표를 나눈다) */}
       {(["WINTER", "SUMMER"] as Season[]).map((season) => {

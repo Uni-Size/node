@@ -85,3 +85,10 @@ export const paymentSchema = z.object({ paidQty: z.number({ message: "결제 개
 // 품목 재고 확인: 매장에 있음 / 예약(없음 → 입고 대기). 입고되면 다시 재고 있음으로.
 export const stockSchema = z.object({ stock: z.enum(["IN_STOCK", "RESERVED"], { message: "재고 상태를 확인해주세요." }) });
 export const prepareSchema = z.object({ prepared: z.boolean({ message: "준비 여부를 확인해주세요." }) });
+
+// 사이즈 단위 일괄 입고: 들어온 개수만큼 오래된 주문부터 입고 처리. schoolId가 비면 전체 학교.
+export const stockReceiveSchema = z.object({
+  skuId: z.string({ message: "사이즈를 선택해주세요." }).min(1, "사이즈를 선택해주세요."),
+  quantity: z.coerce.number({ message: "입고 개수는 숫자로 입력해주세요." }).int("입고 개수는 정수로 입력해주세요.").min(1, "입고 개수는 1개 이상이어야 합니다.").max(1000, "입고 개수는 1000개까지입니다."),
+  schoolId: z.string().optional().transform((v) => v || undefined),
+});

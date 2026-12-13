@@ -8,21 +8,25 @@ import { ErrorMessage } from "@/components/ui/ErrorMessage";
 
 // 어드민 카드형 폼. 필드는 children으로 받고, FormData를 그대로 JSON으로 보낸다.
 // 성공하면 redirectTo가 있으면 이동, 없으면 폼을 비운다. 파일 칸이 있으면 multipart를 켠다.
+// 응답에 notice가 있으면 폼 아래에 보여준다(일괄 입고 결과 등).
 export function ApiForm({ url, method = "POST", title, submitLabel, cancelHref, redirectTo, multipart = false, children }: {
   url: string; method?: "POST" | "PATCH"; title: string; submitLabel: string; cancelHref?: string; redirectTo?: string; multipart?: boolean; children: React.ReactNode;
 }) {
   const router = useRouter();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = event.currentTarget;
     setLoading(true);
     setError("");
+    setNotice("");
     try {
       const data = new FormData(form);
-      await postJson(url, multipart ? data : Object.fromEntries(data), method);
+      const result = await postJson<{ notice?: string } | null>(url, multipart ? data : Object.fromEntries(data), method);
+      setNotice(result?.notice ?? "");
       if (redirectTo) router.push(redirectTo);
       else form.reset();
       router.refresh();
@@ -38,6 +42,7 @@ export function ApiForm({ url, method = "POST", title, submitLabel, cancelHref, 
       <h2 className="text-16 font-semibold text-gray-900">{title}</h2>
       {children}
       {error && <ErrorMessage>{error}</ErrorMessage>}
+      {notice && <p role="status" className="text-13 text-green-700">{notice}</p>}
       <div className="flex gap-2">
         {cancelHref && <Link href={cancelHref} className={buttonClass("outline", "small", "h-9! flex-1")}>취소</Link>}
         <Button type="submit" size="small" disabled={loading} className="h-9! flex-1">{loading ? "저장 중..." : submitLabel}</Button>

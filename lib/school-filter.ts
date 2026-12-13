@@ -19,6 +19,12 @@ export function fittingEnd(s: { fittingEndsAt: Date | null }) {
   return end;
 }
 
+// 측정 종료일이 지났는지. 종료일이 없으면 false(아직 측정 중으로 본다).
+export function fittingEnded(s: { fittingEndsAt: Date | null }, now = new Date()) {
+  const end = fittingEnd(s);
+  return !!end && end < now;
+}
+
 // 측정 종료일까지 들어온 주문만. 학교마다 종료일이 달라 학교별 조건을 OR로 묶는다(종료일이 없는 학교는 전부).
 export function untilFittingEnd(schools: { id: string; fittingEndsAt: Date | null }[]): Prisma.OrderWhereInput {
   return {
