@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { WorkStatus } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
-import { bySize, itemState, orderStatusLabel, statusVariant, workStatusLabel, workVariant } from "@/lib/presentation";
+import { bySize, itemState, itemStateVariant, orderStatusLabel, paymentStateLabel, paymentVariant, RESERVED_STATUSES, statusVariant, workStatusLabel, workVariant } from "@/lib/presentation";
 import { buttonClass } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
 import { Table, type Column } from "@/components/ui/Table";
@@ -11,7 +11,7 @@ import { OrderActions } from "@/components/order-actions";
 import { WorkControl } from "@/components/work-control";
 import { ItemEditor } from "@/components/item-editor";
 import { ItemAdder } from "@/components/item-adder";
-import { EDITABLE_STATUSES, OPEN_STATUSES, lineLocked, owesPayment, readyToHand, visibleTo } from "@/lib/orders";
+import { EDITABLE_STATUSES, OPEN_STATUSES, altered, amountDue, lineLocked, paymentState, readyToHand, visibleTo } from "@/lib/orders";
 import { OrderSlip, slipInclude } from "@/components/order-slip";
 
 export const dynamic = "force-dynamic";
@@ -42,6 +42,9 @@ export default async function AdminOrderPage({ params }: { params: Promise<{ id:
   const workEditable = OPEN_STATUSES.includes(order.status);
   const preparing = OPEN_STATUSES.includes(order.status);
   const prepared = order.items.filter((i) => i.preparedQty >= i.quantity).length;
+  const payment = paymentState(order.items);
+  // 재고 확인은 승인 후 받아가기 전 품목만(재고 API와 같은 기준)
+  const stockEditable = (RESERVED_STATUSES as readonly string[]).includes(order.status);
   type Item = (typeof order.items)[number];
   const label = (i: Item) => `${order.student.name} ${i.sku.product.name}`;
   const work = (i: Item, type: "alteration" | "nameTag") => {
@@ -57,6 +60,7 @@ export default async function AdminOrderPage({ params }: { params: Promise<{ id:
       <div className="flex items-center gap-2"><Badge size="small" variant="success">준비 완료</Badge><ApiButton url={`/api/order-items/${i.id}/prepare`} body={{ prepared: false }} label="취소" variant="muted" /></div>
     );
     if (busy(i.alteration) || busy(i.nameTag)) return <span className="text-12 text-gray-500">작업 완료 후 준비</span>;
+    if (i.stock === "RESERVED") return <span className="text-12 text-gray-500">입고 후 준비</span>;
     return <ApiButton url={`/api/order-items/${i.id}/prepare`} body={{ prepared: true }} label="준비 완료" />;
   };
 
@@ -70,7 +74,7 @@ export default async function AdminOrderPage({ params }: { params: Promise<{ id:
       <div className="flex items-center gap-2 whitespace-nowrap">
         <Badge size="small" variant={done ? "success" : "warning"}>{i.paidQty}/{payable}</Badge>
         {order.status !== "CANCELLED" && i.receivedQty === 0 && <>
-          {i.paidQty > 0 && <ApiButton url={url} body={{ paidQty: i.paidQty - 1 }} label="−1" variant="muted" />}
+          {i.paidQty > 0 && !altered(i) && <ApiButton url={url} body={{ paidQty: i.paidQty - 1 }} label="−1" variant="muted" />}
           {!done && <ApiButton url={url} body={{ paidQty: i.paidQty + 1 }} label="+1" variant="muted" />}
           {!done && <ApiButton url={url} body={{ paidQty: payable }} label="결제 완료" />}
         </>}
@@ -78,11 +82,26 @@ export default async function AdminOrderPage({ params }: { params: Promise<{ id:
     );
   };
 
+  // 재고 확인: 매장에 있으면 재고 있음, 없으면 예약(입고 대기). 입고되면 '입고'로 다시 재고 있음.
+  const stockCell = (i: Item) => {
+    const s = itemState(order.status, i);
+    const badge = s ? <Badge size="small" variant={itemStateVariant(s)}>{s}</Badge> : <span className="text-12 text-gray-400">-</span>;
+    if (!stockEditable || i.receivedQty > 0 || i.preparedQty >= i.quantity) return badge;
+    const url = `/api/order-items/${i.id}/stock`;
+    return (
+      <div className="flex items-center gap-1.5 whitespace-nowrap">
+        {badge}
+        {i.stock !== "IN_STOCK" && <ApiButton url={url} body={{ stock: "IN_STOCK" }} label={i.stock === "RESERVED" ? "입고" : "재고 있음"} variant="muted" />}
+        {i.stock !== "RESERVED" && <ApiButton url={url} body={{ stock: "RESERVED" }} label="예약" variant="muted" />}
+      </div>
+    );
+  };
+
   const columns: Column<Item>[] = [
-    { key: "item", header: "품목", render: (i) => editable && i.receivedQty === 0
+    { key: "item", header: "품목", render: (i) => editable && i.receivedQty === 0 && !altered(i)
       ? <ItemEditor key={`${i.skuId}-${i.quantity}`} id={i.id} name={i.sku.product.name} skuId={i.skuId} quantity={i.quantity} skus={skusByProduct.get(i.sku.productId) ?? []} sizeOnly={lineLocked(i)} />
-      : <span className="whitespace-nowrap">{i.sku.product.name} <b>{i.sku.size}</b> × {i.quantity}</span> },
-    { key: "state", header: "예약·출고", render: (i) => { const s = itemState(order.status, i); return s ? <Badge size="small" variant={s === "출고" ? "success" : "info"}>{s}</Badge> : <span className="text-12 text-gray-400">-</span>; } },
+      : <span className="whitespace-nowrap">{i.sku.product.name} <b>{i.sku.size}</b> × {i.quantity}{altered(i) && i.receivedQty === 0 && <small className="block text-11 text-red-500">수선 진행 · 교환·환불 불가</small>}</span> },
+    { key: "state", header: "재고·준비", render: stockCell },
     { key: "payment", header: "결제", render: pay },
     { key: "alteration", header: "수선", render: (i) => work(i, "alteration") },
     { key: "nameTag", header: "명찰", render: (i) => work(i, "nameTag") },
@@ -95,7 +114,7 @@ export default async function AdminOrderPage({ params }: { params: Promise<{ id:
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="flex items-center gap-2 text-20 sm:text-24 font-bold text-gray-900">
-            {order.orderNumber} <Badge variant={statusVariant(order.status)}>{orderStatusLabel[order.status]}</Badge>
+            {order.orderNumber} <Badge variant={statusVariant(order.status)}>{orderStatusLabel[order.status]}</Badge> <Badge variant={paymentVariant[payment]}>{paymentStateLabel[payment]}</Badge>
           </h1>
           <p className="mt-1 text-13 text-gray-500">
             {order.student.name} · <Link href={`/admin/orders?school=${order.student.school.id}`} className="hover:underline">{order.student.school.name}</Link>
@@ -103,7 +122,7 @@ export default async function AdminOrderPage({ params }: { params: Promise<{ id:
           <p className="mt-1 text-12 text-gray-400">{timeline.map(([k, v]) => `${k} ${v}`).join(" · ")}</p>
         </div>
         <div className="flex items-center gap-3">
-          <OrderActions id={order.id} status={order.status} handover={order.items.filter(readyToHand).length} unpaid={order.items.filter((i) => readyToHand(i) && owesPayment(i)).length} />
+          <OrderActions id={order.id} status={order.status} handover={order.items.filter(readyToHand).length} payment={payment} due={amountDue(order.items)} />
           <Link href="/admin/orders" className={buttonClass("outline", "small")}>주문 목록</Link>
         </div>
       </header>
@@ -113,11 +132,11 @@ export default async function AdminOrderPage({ params }: { params: Promise<{ id:
         <div>
         <div className="flex items-end justify-between mb-3">
           <h2 className="text-16 font-semibold text-gray-900">작업 처리</h2>
-          {preparing && <span className="text-13 text-gray-600">준비 <b>{prepared}</b> / {order.items.length} · 모두 준비되면 자동으로 수령 가능이 됩니다. 아직 준비 중인 품목이 있어도 준비·결제가 끝난 품목은 먼저 수령 처리할 수 있습니다</span>}
+          {preparing && <span className="text-13 text-gray-600">준비 <b>{prepared}</b> / {order.items.length} · 품목마다 재고를 확인(재고 있음·예약)하면 결제 대기가 됩니다. 결제가 끝나면 준비된 품목부터 수령할 수 있습니다</span>}
         </div>
         <Table columns={columns} data={order.items} getRowKey={(i) => i.id} />
         {editable && <ItemAdder orderId={order.id} products={addable} />}
-        {editable && <p className="mt-2 text-12 text-gray-500">결제를 기록한 품목은 사이즈만 바꿀 수 있고, 수량을 바꾸거나 빼려면 결제를 −1로 되돌려 주세요. 받아간 품목은 고칠 수 없습니다. 품목을 바꾸면 지원 수량을 다시 나눕니다.</p>}
+        {editable && <p className="mt-2 text-12 text-gray-500">결제를 기록한 품목은 사이즈만 바꿀 수 있고, 수량을 바꾸거나 빼려면 결제를 −1로 되돌려 주세요. 수선이 들어간 품목과 받아간 품목은 교환·환불할 수 없습니다. 품목을 바꾸면 지원 수량을 다시 나눕니다.</p>}
         {order.receipts.length > 0 && <p className="mt-3 text-12 text-gray-500">수령인: {order.receipts.map((r) => `${r.receiverName} (${day(r.createdAt)})`).join(", ")}</p>}
         </div>
       </section>

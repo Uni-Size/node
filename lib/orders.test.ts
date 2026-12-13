@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { owesPayment, readyToHand, splitSupported, subtractUsed, visibleTo } from "./orders";
+import { altered, owesPayment, paymentState, readyToHand, splitSupported, subtractUsed, visibleTo } from "./orders";
 import { itemState } from "./presentation";
 
 describe("나라 지원 수량 나누기", () => {
@@ -42,16 +42,21 @@ describe("당일 넘겨줄 품목", () => {
   });
 });
 
-describe("주문 품목 예약·출고 표시", () => {
-  const item = { quantity: 2, receivedQty: 0 };
+describe("주문 품목 준비 상태 표시", () => {
+  const item = { quantity: 2, receivedQty: 0, preparedQty: 0, alteration: "NOT_REQUIRED" as const, stock: "UNCHECKED" as const };
   it("승인 전·취소는 표시 없음", () => {
     expect(itemState("PENDING_APPROVAL", item)).toBeNull();
     expect(itemState("CANCELLED", item)).toBeNull();
   });
-  it("승인 후 받아가기 전까지는 예약", () => {
-    for (const s of ["APPROVED", "PREPARING", "READY", "PARTIALLY_RECEIVED"] as const) expect(itemState(s, item)).toBe("예약");
+  it("승인 후에는 재고 확인 상태", () => {
+    expect(itemState("APPROVED", item)).toBe("확인 전");
+    expect(itemState("PREPARING", { ...item, stock: "RESERVED" })).toBe("예약(입고 대기)");
   });
-  it("수령하면 출고", () => expect(itemState("RECEIVED", { quantity: 2, receivedQty: 2 })).toBe("출고"));
+  it("수선이 재고보다, 준비 완료가 수선보다 먼저", () => {
+    expect(itemState("PREPARING", { ...item, stock: "IN_STOCK", alteration: "IN_PROGRESS" })).toBe("수선 중");
+    expect(itemState("READY", { ...item, preparedQty: 2, alteration: "DONE" })).toBe("준비 완료");
+  });
+  it("수령하면 출고", () => expect(itemState("RECEIVED", { ...item, receivedQty: 2 })).toBe("출고"));
 });
 
 describe("owesPayment", () => {
@@ -59,5 +64,22 @@ describe("owesPayment", () => {
     expect(owesPayment({ quantity: 2, supportedQty: 1, paidQty: 0 })).toBe(true);
     expect(owesPayment({ quantity: 2, supportedQty: 1, paidQty: 1 })).toBe(false);
     expect(owesPayment({ quantity: 1, supportedQty: 1, paidQty: 0 })).toBe(false);
+  });
+});
+
+describe("paymentState", () => {
+  const line = (o: Partial<{ quantity: number; supportedQty: number; paidQty: number; stock: "UNCHECKED" | "IN_STOCK" | "RESERVED" }>) => ({ quantity: 1, supportedQty: 0, paidQty: 0, stock: "IN_STOCK" as const, ...o });
+  it("전부 지원이면 결제 없음", () => expect(paymentState([line({ supportedQty: 1, stock: "UNCHECKED" })])).toBe("NONE"));
+  it("확인 전 품목이 있으면 결제 전", () => expect(paymentState([line({}), line({ stock: "UNCHECKED", supportedQty: 1 })])).toBe("BEFORE"));
+  it("모두 확인(예약 포함)됐고 낼 돈이 남으면 결제 대기", () => expect(paymentState([line({}), line({ stock: "RESERVED" })])).toBe("AWAITING"));
+  it("다 냈으면 결제 완료(나중에 확인 전 품목이 생겨도 낼 돈이 없으면 완료)", () => expect(paymentState([line({ paidQty: 1 }), line({ supportedQty: 1, stock: "UNCHECKED" })])).toBe("PAID"));
+});
+
+describe("altered", () => {
+  it("수선을 시작했거나 끝냈으면 교환·환불 불가, 대기는 가능", () => {
+    expect(altered({ alteration: "IN_PROGRESS" })).toBe(true);
+    expect(altered({ alteration: "DONE" })).toBe(true);
+    expect(altered({ alteration: "PENDING" })).toBe(false);
+    expect(altered({ alteration: "NOT_REQUIRED" })).toBe(false);
   });
 });

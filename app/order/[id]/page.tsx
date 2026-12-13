@@ -1,5 +1,6 @@
 import { notFound, redirect } from "next/navigation";
-import { Check, Clock3, Package, Shirt } from "lucide-react";
+import { Check, Clock3, CreditCard, Package, Shirt } from "lucide-react";
+import { AutoRefresh } from "@/components/auto-refresh";
 import { OrderSlip, slipInclude } from "@/components/order-slip";
 import { prisma } from "@/lib/prisma";
 import { orderStatusLabel, statusVariant } from "@/lib/presentation";
@@ -7,7 +8,7 @@ import { MobileShell } from "@/components/mobile-shell";
 import { Badge } from "@/components/ui/Badge";
 import { getCurrentUser, requireStaff } from "@/lib/auth";
 import { CustomerOrderEditor } from "@/components/customer-order-editor";
-import { EDITABLE_STATUSES, remainingSupport, visibleTo } from "@/lib/orders";
+import { EDITABLE_STATUSES, altered, amountDue, paymentState, remainingSupport, visibleTo } from "@/lib/orders";
 import { bySize } from "@/lib/presentation";
 import { registrationOpen } from "@/lib/school-filter";
 
@@ -38,7 +39,8 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
   if (canEdit) {
     const left = await remainingSupport(prisma, order.studentId, new Map(school.products.map((sp) => [sp.productId, sp.supportedQty])));
     const sizesOf = new Map(school.products.map((sp) => [sp.productId, sp.product.skus.toSorted((a, b) => bySize(a.size, b.size))]));
-    const lines = order.items.filter((i) => i.receivedQty === 0).map((i) => ({ id: i.id, name: i.sku.product.name, skuId: i.skuId, quantity: i.quantity, skus: sizesOf.get(i.sku.productId) ?? [{ id: i.skuId, size: i.sku.size }] }));
+    // 수선이 들어간 품목은 교환·환불 불가라 교환 목록에서 뺀다
+    const lines = order.items.filter((i) => i.receivedQty === 0 && !altered(i)).map((i) => ({ id: i.id, name: i.sku.product.name, skuId: i.skuId, quantity: i.quantity, skus: sizesOf.get(i.sku.productId) ?? [{ id: i.skuId, size: i.sku.size }] }));
     const products = school.products.filter((sp) => visibleTo(sp.gender, order.student.gender)).map((sp) => ({ id: sp.productId, name: sp.product.name, price: sp.price, supportLeft: left.get(sp.productId) ?? 0, skus: sizesOf.get(sp.productId) ?? [], alterations: sp.product.pattern.alterations.map((a) => ({ id: a.alterationTypeId, name: a.alterationType.name, required: a.required })) }));
     editor = <CustomerOrderEditor orderId={order.id} lines={lines} products={products} />;
   }
@@ -46,13 +48,21 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
   const isApproved = order.status !== "DRAFT" && order.status !== "PENDING_APPROVAL" && order.status !== "CANCELLED";
   const isReady = order.status === "READY" || order.status === "PARTIALLY_RECEIVED" || order.status === "RECEIVED";
   const partial = order.status === "PARTIALLY_RECEIVED";
-  const title = partial ? "일부 품목을 받았어요" : order.status === "RECEIVED" ? "교복을 모두 받았어요" : isReady ? "교복 수령이 가능해요" : isApproved ? "교복을 준비하고 있어요" : "주문 승인을 기다리고 있어요";
+  const done = order.status === "RECEIVED";
+  // 결제는 품목 준비와 따로: 스태프가 모든 품목 재고를 확인하면 결제 대기 → 결제 카운터 안내
+  const pay = paymentState(order.items);
+  const paid = pay === "PAID" || pay === "NONE";
+  const due = amountDue(order.items);
+  const awaitingPay = isApproved && !done && pay === "AWAITING";
+  const canPickUp = isReady && paid;
+  const title = done ? "교복을 모두 받았어요" : awaitingPay ? "결제 카운터로 와주세요" : partial ? "일부 품목을 받았어요" : canPickUp ? "교복 수령이 가능해요" : isApproved ? "교복을 준비하고 있어요" : "주문 승인을 기다리고 있어요";
   const confirmedDate = order.approvedAt ?? order.createdAt;
 
   const steps: { label: string; sub: string; state: StepState; Icon: typeof Check }[] = [
     { label: "주문 확정", sub: confirmedDate.toLocaleDateString("ko-KR", { month: "long", day: "numeric" }), state: isApproved ? "done" : "active", Icon: Check },
+    { label: "결제", sub: !isApproved ? "승인 후" : paid ? (pay === "NONE" ? "지원" : "완료") : awaitingPay ? `${due.toLocaleString("ko-KR")}원` : "재고 확인 중", state: isApproved && paid ? "done" : awaitingPay ? "active" : "todo", Icon: CreditCard },
     { label: "상품 준비", sub: isReady ? "완료" : isApproved ? "진행 중" : "준비 전", state: isReady ? "done" : isApproved ? "active" : "todo", Icon: Package },
-    { label: "수령 가능", sub: isReady ? "수령 가능" : "준비 전", state: isReady ? "active" : "todo", Icon: Shirt },
+    { label: "수령 가능", sub: canPickUp ? "수령 가능" : "준비 전", state: canPickUp ? "active" : "todo", Icon: Shirt },
   ];
 
   return (
@@ -81,11 +91,18 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
         <OrderSlip order={order} staff={isStaff} />
       </section>
 
+      {!done && order.status !== "CANCELLED" && <AutoRefresh seconds={10} />}
+      {awaitingPay && (
+        <section className="mt-2.5 bg-white p-6 border-l-4 border-primary-500">
+          <b className="text-16 font-bold text-gray-900">결제 카운터에서 {due.toLocaleString("ko-KR")}원을 결제해주세요.</b>
+          <p className="mt-2 text-13 leading-relaxed text-gray-500 break-keep">주문번호 <b className="text-gray-900">{order.orderNumber}</b>를 보여주세요. 결제가 끝나면 준비된 품목부터 받을 수 있어요.</p>
+        </section>
+      )}
       {editor}
 
       <section className="mt-2.5 bg-white p-6">
-        <b className="text-14 font-semibold text-gray-900">{partial ? "남은 품목은 준비되면 알려드릴게요." : isReady ? "매장에서 주문번호를 보여주세요." : "모든 품목이 준비되면 알려드릴게요."}</b>
-        <p className="mt-2 text-13 leading-relaxed text-gray-500 break-keep">{isReady ? "수령 처리 시 수령인 확인과 서명이 기록됩니다." : "준비 완료 문자를 받기 전에는 매장 방문을 잠시 기다려주세요."}</p>
+        <b className="text-14 font-semibold text-gray-900">{partial ? "남은 품목이 준비되면 이 화면에 표시돼요." : canPickUp ? "매장에서 주문번호를 보여주세요." : "모든 품목이 준비되면 이 화면에 표시돼요."}</b>
+        <p className="mt-2 text-13 leading-relaxed text-gray-500 break-keep">{isReady ? "수령 처리 시 수령인 확인과 서명이 기록됩니다." : "이 화면은 자동으로 새로고침돼요."}</p>
       </section>
     </MobileShell>
   );

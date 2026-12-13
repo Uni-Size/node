@@ -46,7 +46,7 @@ export function CustomerOrderEditor({ orderId, lines, products }: { orderId: str
   return (
     <section className="mt-2.5 bg-white p-6">
       <h2 className="text-16 font-bold text-gray-900">사이즈 교환 · 추가 구입</h2>
-      <p className="mt-1 text-13 text-gray-500 break-keep">측정 기간에는 받기 전 품목의 사이즈를 바꾸거나 품목을 더할 수 있어요. 수량을 줄이거나 빼려면 매장에 말씀해주세요.</p>
+      <p className="mt-1 text-13 text-gray-500 break-keep">측정 기간에는 받기 전 품목의 사이즈를 바꾸거나 품목을 더할 수 있어요. 수량을 줄이거나 빼려면 매장에 말씀해주세요. 수선이 들어간 품목은 교환·환불할 수 없어요.</p>
 
       {lines.length > 0 && (
         <ul className="mt-5 flex flex-col gap-2.5">

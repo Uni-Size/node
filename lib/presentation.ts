@@ -1,5 +1,6 @@
 import type { BadgeProps } from "@/components/ui/Badge";
-import { GarmentPart, OrderStatus, PatternGender, Season, WorkStatus } from "@prisma/client";
+import { GarmentPart, OrderStatus, PatternGender, Season, StockState, WorkStatus } from "@prisma/client";
+import type { PaymentState } from "@/lib/orders";
 
 // 택배 품목이 하나라도 있으면 주문당 한 번 붙는 택배비
 export const SHIPPING_FEE = 4000;
@@ -12,10 +13,21 @@ export const orderStatusLabel: Record<OrderStatus, string> = {
 
 // 승인 후 받아가기 전까지는 예약, 받아가면 출고. 예약 현황 표도 같은 기준으로 센다.
 export const RESERVED_STATUSES = ["APPROVED", "PREPARING", "READY", "PARTIALLY_RECEIVED"] as const satisfies OrderStatus[];
-export function itemState(status: OrderStatus, item: { quantity: number; receivedQty: number }) {
+export const stockLabel: Record<StockState, string> = { UNCHECKED: "확인 전", IN_STOCK: "재고 있음", RESERVED: "예약(입고 대기)" };
+export const paymentStateLabel: Record<PaymentState, string> = { NONE: "결제 없음", BEFORE: "결제 전", AWAITING: "결제 대기", PAID: "결제 완료" };
+export const paymentVariant: Record<PaymentState, BadgeProps["variant"]> = { NONE: "default", BEFORE: "default", AWAITING: "warning", PAID: "success" };
+
+// 품목 준비 상태(결제와 따로): 출고 > 준비 완료 > 수선 중·대기 > 재고 확인 상태. 승인 전·취소면 없음.
+export function itemState(status: OrderStatus, item: { quantity: number; receivedQty: number; preparedQty: number; alteration: WorkStatus; stock: StockState }) {
   if (item.receivedQty >= item.quantity) return "출고";
-  return (RESERVED_STATUSES as readonly OrderStatus[]).includes(status) ? "예약" : null;
+  if (!(RESERVED_STATUSES as readonly OrderStatus[]).includes(status)) return null;
+  if (item.preparedQty >= item.quantity) return "준비 완료";
+  if (item.alteration === "IN_PROGRESS") return "수선 중";
+  if (item.alteration === "PENDING") return "수선 대기";
+  return stockLabel[item.stock];
 }
+export const itemStateVariant = (s: string): BadgeProps["variant"] =>
+  s === "출고" || s === "준비 완료" ? "success" : s === "예약(입고 대기)" ? "warning" : s === "확인 전" ? "default" : "info";
 
 /** 주문 상태 → Badge variant. 승인 대기만 주의(warning), 진행 중은 info, 수령 단계는 success. */
 export function statusVariant(status: OrderStatus): BadgeProps["variant"] {
