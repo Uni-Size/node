@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { owesPayment, readyToHand, splitSupported, subtractUsed, visibleTo } from "./orders";
+import { altered, owesPayment, paymentState, readyToHand, splitSupported, subtractUsed, visibleTo } from "./orders";
 import { itemState } from "./presentation";
 
 describe("나라 지원 수량 나누기", () => {
@@ -59,5 +59,22 @@ describe("owesPayment", () => {
     expect(owesPayment({ quantity: 2, supportedQty: 1, paidQty: 0 })).toBe(true);
     expect(owesPayment({ quantity: 2, supportedQty: 1, paidQty: 1 })).toBe(false);
     expect(owesPayment({ quantity: 1, supportedQty: 1, paidQty: 0 })).toBe(false);
+  });
+});
+
+describe("paymentState", () => {
+  const line = (o: Partial<{ quantity: number; supportedQty: number; paidQty: number; stock: "UNCHECKED" | "IN_STOCK" | "RESERVED" }>) => ({ quantity: 1, supportedQty: 0, paidQty: 0, stock: "IN_STOCK" as const, ...o });
+  it("전부 지원이면 결제 없음", () => expect(paymentState([line({ supportedQty: 1, stock: "UNCHECKED" })])).toBe("NONE"));
+  it("확인 전 품목이 있으면 결제 전", () => expect(paymentState([line({}), line({ stock: "UNCHECKED", supportedQty: 1 })])).toBe("BEFORE"));
+  it("모두 확인(예약 포함)됐고 낼 돈이 남으면 결제 대기", () => expect(paymentState([line({}), line({ stock: "RESERVED" })])).toBe("AWAITING"));
+  it("다 냈으면 결제 완료(나중에 확인 전 품목이 생겨도 낼 돈이 없으면 완료)", () => expect(paymentState([line({ paidQty: 1 }), line({ supportedQty: 1, stock: "UNCHECKED" })])).toBe("PAID"));
+});
+
+describe("altered", () => {
+  it("수선을 시작했거나 끝냈으면 교환·환불 불가, 대기는 가능", () => {
+    expect(altered({ alteration: "IN_PROGRESS" })).toBe(true);
+    expect(altered({ alteration: "DONE" })).toBe(true);
+    expect(altered({ alteration: "PENDING" })).toBe(false);
+    expect(altered({ alteration: "NOT_REQUIRED" })).toBe(false);
   });
 });
