@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { postJson } from "@/lib/api";
 import { selectClass } from "@/lib/presentation";
 import { ErrorMessage } from "@/components/ui/ErrorMessage";
+import { useEditing } from "@/components/edit-lock";
 
 // 받아가기 전 주문 줄: 사이즈·수량을 고쳐 저장하거나 삭제(수량 0으로 저장해도 삭제).
 // sizeOnly: 결제를 기록한 줄 — 사이즈만 바꿀 수 있다(수량·삭제는 결제를 되돌린 뒤).
@@ -15,6 +16,7 @@ export function ItemEditor({ id, name, skuId, quantity, skus, sizeOnly = false }
   const [saving, setSaving] = useState(false);
   const [refreshing, startTransition] = useTransition();
   const changed = sku !== skuId || qty !== quantity;
+  useEditing(changed || saving || refreshing);
 
   async function save(quantity = qty) {
     if (quantity === 0 && !window.confirm(`${name} 줄을 주문에서 뺄까요?`)) return;

@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { postJson } from "@/lib/api";
 import { selectClass } from "@/lib/presentation";
 import { ErrorMessage } from "@/components/ui/ErrorMessage";
+import { useEditing } from "@/components/edit-lock";
 
 type Product = { id: string; name: string; price: number; skus: { id: string; size: string }[] };
 
@@ -17,6 +18,7 @@ export function ItemAdder({ orderId, products }: { orderId: string; products: Pr
   const [saving, setSaving] = useState(false);
   const [refreshing, startTransition] = useTransition();
   const product = products.find((p) => p.id === productId);
+  useEditing(!!productId || saving || refreshing);
 
   async function add() {
     setSaving(true);
