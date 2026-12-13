@@ -5,6 +5,7 @@ import { postJson } from "@/lib/api";
 import { ErrorMessage } from "@/components/ui/ErrorMessage";
 import type { OrderStatus } from "@prisma/client";
 import type { PaymentState } from "@/lib/orders";
+import { LOCKED_TITLE, useEditLocked } from "@/components/edit-lock";
 
 // 주문 상태별 다음 처리 버튼. handover: 지금 넘겨줄 수 있는(준비 완료·미수령) 품목 수 —
 // 다른 품목이 아직 준비 중이어도 준비된 품목은 먼저 수령 처리(일부 수령)할 수 있다.
@@ -43,8 +44,10 @@ export function OrderActions({ id, status, handover = 0, payment = "NONE", due =
     }
   }
 
-  const button = (action: string, label: string, primary = true) => (
-    <button key={label} onClick={() => act(action)} disabled={loading}
+  // 결제·전체 준비 완료는 품목 추가·수정 중에 막는다(주문 상세에서만 — components/edit-lock)
+  const editLocked = useEditLocked();
+  const button = (action: string, label: string, primary = true, locked = editLocked && (action === "PAY" || action === "READY")) => (
+    <button key={label} onClick={() => act(action)} disabled={loading || locked} title={locked ? LOCKED_TITLE : undefined}
       className={`px-2.5 py-1.5 rounded-md text-12 whitespace-nowrap disabled:opacity-50 ${primary ? "bg-primary-900 text-white" : "border border-primary-900 text-primary-900"}`}>
       {loading ? "처리 중" : label}
     </button>

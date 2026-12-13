@@ -11,6 +11,7 @@ import { OrderActions } from "@/components/order-actions";
 import { WorkControl } from "@/components/work-control";
 import { ItemEditor } from "@/components/item-editor";
 import { ItemAdder } from "@/components/item-adder";
+import { EditLockProvider } from "@/components/edit-lock";
 import { EDITABLE_STATUSES, OPEN_STATUSES, altered, amountDue, lineLocked, paymentState, readyToHand, visibleTo } from "@/lib/orders";
 import { OrderSlip, slipInclude } from "@/components/order-slip";
 
@@ -61,7 +62,7 @@ export default async function AdminOrderPage({ params }: { params: Promise<{ id:
     );
     if (busy(i.alteration) || busy(i.nameTag)) return <span className="text-12 text-gray-500">작업 완료 후 준비</span>;
     if (i.stock === "RESERVED") return <span className="text-12 text-gray-500">입고 후 준비</span>;
-    return <ApiButton url={`/api/order-items/${i.id}/prepare`} body={{ prepared: true }} label="준비 완료" />;
+    return <ApiButton url={`/api/order-items/${i.id}/prepare`} body={{ prepared: true }} label="준비 완료" lockable />;
   };
 
   // 현장 결제: 지원분을 뺀 개수만 결제 대상. 취소 주문·받아간 품목은 바꿀 수 없다.
@@ -74,9 +75,9 @@ export default async function AdminOrderPage({ params }: { params: Promise<{ id:
       <div className="flex items-center gap-2 whitespace-nowrap">
         <Badge size="small" variant={done ? "success" : "warning"}>{i.paidQty}/{payable}</Badge>
         {order.status !== "CANCELLED" && i.receivedQty === 0 && <>
-          {i.paidQty > 0 && !altered(i) && <ApiButton url={url} body={{ paidQty: i.paidQty - 1 }} label="−1" variant="muted" />}
-          {!done && <ApiButton url={url} body={{ paidQty: i.paidQty + 1 }} label="+1" variant="muted" />}
-          {!done && <ApiButton url={url} body={{ paidQty: payable }} label="결제 완료" />}
+          {i.paidQty > 0 && !altered(i) && <ApiButton url={url} body={{ paidQty: i.paidQty - 1 }} label="−1" variant="muted" lockable />}
+          {!done && <ApiButton url={url} body={{ paidQty: i.paidQty + 1 }} label="+1" variant="muted" lockable />}
+          {!done && <ApiButton url={url} body={{ paidQty: payable }} label="결제 완료" lockable />}
         </>}
       </div>
     );
@@ -110,7 +111,7 @@ export default async function AdminOrderPage({ params }: { params: Promise<{ id:
 
   const timeline = [["주문", day(order.createdAt)], ["승인", day(order.approvedAt)], ["수령 가능", day(order.readyAt)], ["수령", day(order.receivedAt)]].filter(([, v]) => v);
   return (
-    <>
+    <EditLockProvider>
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="flex items-center gap-2 text-20 sm:text-24 font-bold text-gray-900">
@@ -140,6 +141,6 @@ export default async function AdminOrderPage({ params }: { params: Promise<{ id:
         {order.receipts.length > 0 && <p className="mt-3 text-12 text-gray-500">수령인: {order.receipts.map((r) => `${r.receiverName} (${day(r.createdAt)})`).join(", ")}</p>}
         </div>
       </section>
-    </>
+    </EditLockProvider>
   );
 }
