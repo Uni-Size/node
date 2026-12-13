@@ -5,10 +5,22 @@ on:
     branches: [main]
   workflow_dispatch:
 
-# 배포가 겹치지 않게 하나씩 실행
+permissions:
+  id-token: write
+  contents: read
+
 concurrency:
-  group: deploy-ec2
+  group: deploy
   cancel-in-progress: false
+
+env:
+  AWS_REGION: ap-northeast-2
+  ECS_CLUSTER: unisize
+  ECR_REPO: unisize-web
+  ECS_SERVICE: web
+  TASK_FAMILY: unisize-web
+  MIGRATE_FAMILY: unisize-migrate
+  CONTAINER: web
 
 jobs:
   check:
@@ -26,29 +38,67 @@ jobs:
 
   deploy:
     needs: check
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04-arm
     steps:
-      - name: SSH 설정
-        run: |
-          mkdir -p ~/.ssh
-          echo "${{ secrets.EC2_SSH_KEY }}" > ~/.ssh/id_ed25519
-          echo "${{ secrets.EC2_KNOWN_HOSTS }}" > ~/.ssh/known_hosts
-          chmod 600 ~/.ssh/id_ed25519
+      - uses: actions/checkout@v4
 
-      # ponytail: EC2에서 직접 빌드(배포 중 수십 초 다운타임). 무중단 필요하면 Actions에서 이미지 빌드 → ECR pull로 전환
-      - name: EC2 배포
-        run: |
-          ssh ${{ secrets.EC2_USER }}@${{ secrets.EC2_HOST }} 'set -e
-            cd ~/unisize
-            git fetch origin main
-            git reset --hard origin/main
-            docker compose -f docker-compose.prod.yml up -d --build
-            docker image prune -f'
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
 
-      - name: 헬스체크
+      - id: ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      # 앱 이미지(runner)와 마이그레이션 이미지(builder: prisma CLI, tsx 포함)
+      - name: Build and push
         run: |
-          for i in $(seq 1 30); do
-            curl -fsS https://${{ secrets.SITE_ADDRESS }}/api/health && exit 0
-            sleep 5
-          done
-          echo "헬스체크 실패" && exit 1
+          REPO=${{ steps.ecr.outputs.registry }}/$ECR_REPO
+          docker build --target builder -t "$REPO:migrate-${{ github.sha }}" .
+          docker build -t "$REPO:${{ github.sha }}" .
+          docker push "$REPO:migrate-${{ github.sha }}"
+          docker push "$REPO:${{ github.sha }}"
+          echo "IMAGE=$REPO:${{ github.sha }}" >> "$GITHUB_ENV"
+          echo "MIGRATE_IMAGE=$REPO:migrate-${{ github.sha }}" >> "$GITHUB_ENV"
+
+      # 배포 전에 마이그레이션 + 관리자 시드. 실패하면 배포 중단
+      - name: Migrate database
+        if: vars.ECS_READY == 'true'
+        run: |
+          aws ecs describe-task-definition --task-definition $MIGRATE_FAMILY \
+            --query taskDefinition > migrate-def.json
+          jq --arg img "$MIGRATE_IMAGE" '.containerDefinitions[0].image=$img
+            | {family,taskRoleArn,executionRoleArn,networkMode,containerDefinitions,requiresCompatibilities,cpu,memory,runtimePlatform}' \
+            migrate-def.json > migrate-new.json
+          DEF=$(aws ecs register-task-definition --cli-input-json file://migrate-new.json \
+            --query taskDefinition.taskDefinitionArn --output text)
+          TASK=$(aws ecs run-task --cluster $ECS_CLUSTER --launch-type FARGATE --task-definition "$DEF" \
+            --network-configuration "awsvpcConfiguration={subnets=[${{ vars.MIGRATE_SUBNETS }}],securityGroups=[${{ vars.MIGRATE_SG }}],assignPublicIp=DISABLED}" \
+            --query 'tasks[0].taskArn' --output text)
+          aws ecs wait tasks-stopped --cluster $ECS_CLUSTER --tasks "$TASK"
+          CODE=$(aws ecs describe-tasks --cluster $ECS_CLUSTER --tasks "$TASK" \
+            --query 'tasks[0].containers[0].exitCode' --output text)
+          echo "migrate exit code: $CODE"
+          test "$CODE" = "0"
+
+      - name: Download current task definition
+        if: vars.ECS_READY == 'true'
+        run: |
+          aws ecs describe-task-definition --task-definition $TASK_FAMILY \
+            --query taskDefinition > task-def.json
+
+      - id: render
+        if: vars.ECS_READY == 'true'
+        uses: aws-actions/amazon-ecs-render-task-definition@v1
+        with:
+          task-definition: task-def.json
+          container-name: ${{ env.CONTAINER }}
+          image: ${{ env.IMAGE }}
+
+      - if: vars.ECS_READY == 'true'
+        uses: aws-actions/amazon-ecs-deploy-task-definition@v2
+        with:
+          task-definition: ${{ steps.render.outputs.task-definition }}
+          cluster: ${{ env.ECS_CLUSTER }}
+          service: ${{ env.ECS_SERVICE }}
+          wait-for-service-stability: true
