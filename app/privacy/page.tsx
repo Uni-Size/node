@@ -1,11 +1,11 @@
 import { Brand } from "@/components/brand";
 import { MobileShell } from "@/components/mobile-shell";
-import { PRIVACY_OFFICER as officer, POLICY_EFFECTIVE_DATE, RETENTION_YEARS, consentNotice, studentPhoneNotice } from "@/lib/privacy";
+import { PRIVACY_OFFICER as officer, POLICY_EFFECTIVE_DATE, PROCESSOR_NAME, RETENTION_YEARS, consentNotice, studentPhoneNotice } from "@/lib/privacy";
 
 // 개인정보 처리방침(법 제30조). 문구를 바꾸면 lib/privacy.ts의 시행일도 바꾼다.
 const sections: [string, React.ReactNode][] = [
   ["1. 처리 목적", <p key="p">개인정보는 다음 목적으로만 처리하며, 목적이 바뀌면 다시 동의를 받습니다: {consentNotice.purpose}.</p>],
-  ["2. 처리 항목", <ul key="i" className="list-disc pl-5"><li>필수: {consentNotice.items}</li><li>선택: {studentPhoneNotice.items}</li><li>매장 직원: 이름, 이메일, 비밀번호(암호화 저장), 접속·작업 기록</li><li>자동 수집: 로그인 유지용 쿠키, 접속 기록</li></ul>],
+  ["2. 처리 항목", <ul key="i" className="list-disc pl-5"><li>필수: {consentNotice.items}</li><li>선택: {studentPhoneNotice.items}</li><li>매장 직원: 이름, 아이디, 비밀번호(암호화 저장), 접속·작업 기록</li><li>자동 수집: 로그인 유지용 쿠키, 접속 기록</li></ul>],
   ["3. 만 14세 미만 아동", <p key="c">학생 정보는 학부모(법정대리인)가 휴대폰 인증 후 직접 입력하며, 입력 전에 법정대리인 동의를 받고 동의 확인 사실을 학부모 휴대폰 문자로 알립니다.</p>],
   ["4. 보유 기간", <p key="r">마지막 주문 처리일로부터 {RETENTION_YEARS}년간 보관합니다. 다른 법령이 보존을 요구하는 경우 그 기간 동안 해당 정보만 분리해 보관합니다.</p>],
   ["5. 파기 절차와 방법", <p key="d">보유 기간이 지난 정보는 매년 시즌 종료 후 확인해 지체 없이 파기합니다. 전자 파일은 복구할 수 없도록 삭제하고, 출력물은 분쇄합니다. 파기 일시는 기록으로 남깁니다.</p>],
@@ -25,6 +25,7 @@ export default function PrivacyPage() {
       <article className="px-7 py-8 text-14 leading-relaxed text-gray-700 break-keep">
         <h1 className="text-24 font-bold text-gray-900">개인정보 처리방침</h1>
         <p className="mt-2 text-12 text-gray-500">시행일 {POLICY_EFFECTIVE_DATE}</p>
+        <p className="mt-4">{PROCESSOR_NAME}(이하 &lsquo;매장&rsquo;)은 「개인정보 보호법」에 따라 학생과 학부모의 개인정보를 보호하고 관련 고충을 원활하게 처리하기 위해 다음과 같이 개인정보 처리방침을 둡니다.</p>
         {sections.map(([title, body]) => <section key={title} className="mt-6"><h2 className="mb-2 text-16 font-semibold text-gray-900">{title}</h2>{body}</section>)}
       </article>
     </MobileShell>

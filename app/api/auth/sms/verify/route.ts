@@ -28,9 +28,8 @@ export async function POST(request: Request) {
   // 문자 실패로 로그인을 막지는 않고, 보냈는지를 감사 로그에 남긴다.
   let consent: { noticeSent: boolean } | undefined;
   if (!user.consentedAt) {
-    const at = new Date();
-    await prisma.user.update({ where: { id: user.id }, data: { consentedAt: at } });
-    consent = { noticeSent: await sendSms(phone, consentConfirmText(at)).then(() => true, (e) => { console.error("[consent-notice]", e); return false; }) };
+    await prisma.user.update({ where: { id: user.id }, data: { consentedAt: new Date() } });
+    consent = { noticeSent: await sendSms(phone, consentConfirmText).then(() => true, (e) => { console.error("[consent-notice]", e); return false; }) };
   }
   await createSession(user.id, "customer");
   await prisma.auditLog.create({ data: { userId: user.id, action: "GUARDIAN_VERIFIED", entityType: "User", entityId: user.id, metadata: consent && { consent: true, ...consent } } });

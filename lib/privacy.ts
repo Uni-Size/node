@@ -1,6 +1,9 @@
 // 개인정보 고지 문구: 동의 화면과 처리방침 페이지가 같은 내용을 쓴다. 바꾸면 처리방침 시행일도 바꾼다.
 export const RETENTION_YEARS = 5; // 파기 스크립트(prisma/purge-expired.ts)도 이 값을 쓴다
 
+// 개인정보처리자(처리방침·동의 확인 문자에 같은 이름을 쓴다)
+export const PROCESSOR_NAME = "유니사이즈·스마트학생복 청주점";
+
 export const PRIVACY_OFFICER = { name: "한기선", phone: "010-4810-2606", email: "unisize.info@gmail.com" };
 
 export const consentNotice = {
@@ -18,7 +21,7 @@ export const studentPhoneNotice = {
 };
 
 // 법 시행령 제17조의2 제1항 제1호: 동의 표시를 확인했음을 법정대리인 휴대폰 문자로 알린다.
-export const consentConfirmText = (at: Date) =>
-  `[유니사이즈] ${at.toLocaleDateString("ko-KR", { timeZone: "Asia/Seoul" })} 법정대리인으로서 자녀 개인정보 수집·이용 동의가 확인되었습니다. 철회·문의: ${PRIVACY_OFFICER.phone}`;
+// SMS 한도(90바이트, 한글 2바이트)를 넘으면 LMS로 비싸게 나간다. 날짜는 수신 시각·consentedAt에 남으므로 뺐다.
+export const consentConfirmText = `[${PROCESSOR_NAME}] 법정대리인 개인정보 수집·이용 동의가 확인되었습니다.`;
 
 export const POLICY_EFFECTIVE_DATE = "2026년 12월 13일";
