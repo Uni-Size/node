@@ -7,7 +7,7 @@ import type { WorkStatus } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { byProduct, bySize, itemState, itemStateVariant, ORDER_TAB_COOKIE, orderStatusLabel, paymentStateLabel, paymentVariant, RESERVED_STATUSES, statusVariant, workStatusLabel, workVariant } from "@/lib/presentation";
 import { OrderTabs } from "@/components/order-tabs";
-import { buttonClass } from "@/components/ui/Button";
+import { BackLink } from "@/components/back-link";
 import { Badge } from "@/components/ui/Badge";
 import { Table, type Column } from "@/components/ui/Table";
 import { ApiButton } from "@/components/api-form";
@@ -16,6 +16,7 @@ import { WorkControl } from "@/components/work-control";
 import { OrderItemsEditor } from "@/components/order-items-editor";
 import { EditLockProvider } from "@/components/edit-lock";
 import { EDITABLE_STATUSES, OPEN_STATUSES, altered, paymentSummary, readyToHand, remainingSupport, settled, visibleTo } from "@/lib/orders";
+import { estimateWaistCm } from "@/lib/estimated-waist";
 import { recommendedSku } from "@/lib/size-chart";
 import { PaymentPanel } from "@/components/payment-panel";
 import { OrderSlip, slipInclude } from "@/components/order-slip";
@@ -34,11 +35,12 @@ export default async function AdminOrderPage({ params, searchParams }: { params:
     include: { ...slipInclude, receipts: true, payments: { orderBy: { paidAt: "asc" }, include: { user: { select: { name: true } } } } },
   });
   if (!order) notFound();
+  const estimatedWaistCm = estimateWaistCm(order.student);
   order.items.sort((a, b) => byProduct(a.sku.product, b.sku.product));
   // 수령 완료·취소 전에는 품목을 더하고, 받아가지 않았고 수선이 들어가지 않은 줄은 고치거나 뺄 수 있다(각 API와 같은 기준)
   const editable = EDITABLE_STATUSES.includes(order.status);
   const skusByProduct = new Map<string, { id: string; size: string }[]>();
-  const sellable = editable ? (await prisma.schoolProduct.findMany({ where: { schoolId: order.student.schoolId }, select: { productId: true, price: true, gender: true, supportedQty: true, exchangesTo: { select: { toProductId: true } }, product: { select: { id: true, name: true, category: true, itemType: true, skus: { select: { id: true, size: true } }, pattern: { select: { sizes: { orderBy: { sortOrder: "asc" } } } } } } } })).sort((a, b) => byProduct(a.product, b.product)) : [];
+  const sellable = editable ? (await prisma.schoolProduct.findMany({ where: { schoolId: order.student.schoolId }, select: { productId: true, price: true, gender: true, supportedQty: true, exchangesTo: { select: { toProductId: true } }, product: { select: { id: true, name: true, category: true, itemType: true, skus: { select: { id: true, size: true } }, pattern: { select: { waistSizeChart: true, sizes: { orderBy: { sortOrder: "asc" } } } } } } } })).sort((a, b) => byProduct(a.product, b.product)) : [];
   for (const sp of sellable) skusByProduct.set(sp.product.id, sp.product.skus.toSorted((a, b) => bySize(a.size, b.size)));
   // 이미 들어간 줄(교체 수령 등 카드에 안 보이는 품목 포함)도 사이즈를 바꿀 수 있게 목록을 채운다
   const missing = editable ? order.items.map((i) => i.sku.productId).filter((pid) => !skusByProduct.has(pid)) : [];
@@ -50,7 +52,7 @@ export default async function AdminOrderPage({ params, searchParams }: { params:
   const visibleIds = new Set(sellable.filter((sp) => visibleTo(sp.gender, order.student.gender)).map((sp) => sp.productId));
   const purchaseTargets = sharedPurchaseTargets(sellable, visibleIds);
   const addable = sellable.filter((sp) => visibleIds.has(sp.productId) || purchaseTargets.has(sp.productId)).map((sp) => ({ id: sp.product.id, name: sp.product.name, price: sp.price, skus: skusByProduct.get(sp.product.id) ?? [],
-    recommendedSkuId: recommendedSku(sp.product.skus, sp.product.pattern.sizes, order.student.heightCm, order.student.weightKg), supportLeft: supportLeft.get(policy.keyFor(sp.product.id)) ?? 0 }));
+    recommendedSkuId: recommendedSku(sp.product.skus, sp.product.pattern.sizes, order.student.heightCm, order.student.weightKg, sp.product.pattern.waistSizeChart, estimatedWaistCm), supportLeft: supportLeft.get(policy.keyFor(sp.product.id)) ?? 0 }));
 
   // 담당별 탭: 시착 / 카운터(결제) / 재고 확인 / 수선·명찰 / 준비·수령(품목 수정 포함). 탭 이름 옆 숫자는 그 담당이 처리할 일.
   const workEditable = OPEN_STATUSES.includes(order.status);
@@ -69,8 +71,8 @@ export default async function AdminOrderPage({ params, searchParams }: { params:
   const tab = tabs.find((t) => t.key === wanted)?.key ?? "counter";
   // 시착: 학생 키·몸무게로 고른 추천 사이즈와 주문 사이즈를 나란히 보여 준다(사이즈 변경은 준비 담당이 품목 수정으로)
   const fitProducts = tab === "fitting" ? await prisma.product.findMany({ where: { id: { in: order.items.map((i) => i.sku.productId) } },
-    select: { id: true, skus: { select: { id: true, size: true } }, pattern: { select: { sizes: { orderBy: { sortOrder: "asc" } } } } } }) : [];
-  const recommendedSize = new Map(fitProducts.map((p) => { const id = recommendedSku(p.skus, p.pattern.sizes, order.student.heightCm, order.student.weightKg); return [p.id, p.skus.find((s) => s.id === id)?.size]; }));
+    select: { id: true, skus: { select: { id: true, size: true } }, pattern: { select: { waistSizeChart: true, sizes: { orderBy: { sortOrder: "asc" } } } } } }) : [];
+  const recommendedSize = new Map(fitProducts.map((p) => { const id = recommendedSku(p.skus, p.pattern.sizes, order.student.heightCm, order.student.weightKg, p.pattern.waistSizeChart, estimatedWaistCm); return [p.id, p.skus.find((s) => s.id === id)?.size]; }));
 
   type Item = (typeof order.items)[number];
   const lock = (i: Item) => (i.receivedQty > 0 ? "수령 완료 · 교환·환불 불가" : altered(i) ? "수선 진행 · 교환·환불 불가" : null);
@@ -126,7 +128,8 @@ export default async function AdminOrderPage({ params, searchParams }: { params:
     <EditLockProvider>
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="flex items-center gap-2 text-20 sm:text-24 font-bold text-gray-900">
+          <h1 className="flex flex-wrap items-center gap-2 text-20 sm:text-24 font-bold text-gray-900">
+            <BackLink href="/admin/orders" label="주문 목록" />
             {order.orderNumber} <Badge variant={statusVariant(order.status)}>{orderStatusLabel[order.status]}</Badge> <Badge variant={paymentVariant[payment]}>{paymentStateLabel[payment]}</Badge>
           </h1>
           <p className="mt-1 text-13 text-gray-500">
@@ -136,7 +139,6 @@ export default async function AdminOrderPage({ params, searchParams }: { params:
         </div>
         <div className="flex items-center gap-3">
           {order.status === "PENDING_APPROVAL" && <OrderActions id={order.id} status={order.status} />}
-          <Link href="/admin/orders" className={buttonClass("outline", "small")}>주문 목록</Link>
         </div>
       </header>
 

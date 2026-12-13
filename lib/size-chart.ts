@@ -36,8 +36,34 @@ export function recommendSize(rows: SizeRow[], heightCm: number | null, weightKg
   return best!.size;
 }
 
-// 품목이 실제로 파는 사이즈 중 학생 키·몸무게에 맞는 SKU(학부모 주문·어드민 품목 추가가 같이 쓴다)
-export function recommendedSku(skus: { id: string; size: string }[], sizes: SizeRow[], heightCm: number | null, weightKg: number | null) {
+function parseWaistSizeChart(text: string) {
+  const rows: { min: number; max: number; candidates: string[] }[] = [];
+  for (const [index, line] of text.split("\n").map((line) => line.trim()).filter(Boolean).entries()) {
+    const match = /^(\d+(?:\.\d+)?)-(\d+(?:\.\d+)?)\s+(\S+(?:\s+\S+)*)$/.exec(line);
+    const min = Number(match?.[1]);
+    const max = Number(match?.[2]);
+    const previous = rows.at(-1);
+    if (!match || min < 30 || max > 200 || min >= max || (previous && min < previous.max)) {
+      throw new z.ZodError([{ code: "custom", path: ["waistSizeChart"], message: `허리둘레표 ${index + 1}번째 줄의 범위와 순서를 확인해주세요. (예: 66.5-72.5 95)` }]);
+    }
+    rows.push({ min, max, candidates: match[3].split(/\s+/) });
+  }
+  return rows;
+}
+
+export function validateWaistSizeChart(text: string | undefined) {
+  if (text === undefined) return undefined;
+  parseWaistSizeChart(text);
+  return text.trim();
+}
+
+export function recommendedSku(skus: { id: string; size: string }[], sizes: SizeRow[], heightCm: number | null, weightKg: number | null, waistSizeChart = "", waistCm: number | null = null) {
+  if (waistCm !== null && waistSizeChart) {
+    // 맞닿는 범위에서는 큰 쪽 행을 적용한다.
+    const row = parseWaistSizeChart(waistSizeChart).findLast(({ min, max }) => waistCm >= min && waistCm <= max);
+    const candidate = row?.candidates.findLast((size) => skus.some((sku) => sku.size === size));
+    return skus.find((sku) => sku.size === candidate)?.id ?? null;
+  }
   const have = new Set(skus.map((s) => s.size));
   const size = recommendSize(sizes.filter((s) => have.has(s.size)), heightCm, weightKg);
   return skus.find((s) => s.size === size)?.id ?? null;
