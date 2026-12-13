@@ -3,14 +3,13 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { SHIPPING_FEE } from "@/lib/presentation";
 import { remainingSupport, splitSupported, visibleTo } from "@/lib/orders";
 
 const schema = z.object({
   idempotencyKey: z.string().uuid(), studentId: z.string().cuid(),
-  items: z.array(z.object({ skuId: z.string().cuid(), quantity: z.number().int().min(1).max(20), fulfillment: z.enum(["PICKUP", "DELIVERY"]), exchangedFromProductId: z.string().cuid().optional(), alterations: z.array(z.object({ id: z.string().cuid(), note: z.string().trim().max(100) })).max(10).optional() })).min(1),
-  deliveryAddress: z.string().trim().max(200).optional(),
+  items: z.array(z.object({ skuId: z.string().cuid(), quantity: z.number().int().min(1).max(20), exchangedFromProductId: z.string().cuid().optional(), alterations: z.array(z.object({ id: z.string().cuid(), note: z.string().trim().max(100) })).max(10).optional() })).min(1),
 });
+// 수령 방법은 학생이 고르지 않는다: 주문은 모두 매장 수령으로 들어가고, 택배는 어드민이 품목별로 바꾼다(주소도 그때 받는다).
 const fail = (message: string, status = 400) => NextResponse.json({ message }, { status });
 const DONE = ["CANCELLED", "RECEIVED"] as const;
 const ACTIVE = "ACTIVE_ORDER_EXISTS";
@@ -18,8 +17,6 @@ const ACTIVE = "ACTIVE_ORDER_EXISTS";
 export async function POST(request:Request){
   const user=await getCurrentUser("customer"); if(!user)return fail("다시 학생 확인을 진행해주세요.",401);
   const parsed=schema.safeParse(await request.json().catch(()=>null)); if(!parsed.success)return fail("주문 품목을 확인해주세요.");
-  const hasDelivery=parsed.data.items.some(i=>i.fulfillment==="DELIVERY"); const deliveryAddress=hasDelivery?parsed.data.deliveryAddress:undefined;
-  if(hasDelivery&&(!deliveryAddress||deliveryAddress.length<5))return fail("택배 수령 품목이 있으면 받을 주소를 입력해주세요.");
   const student=await prisma.student.findUnique({where:{id:parsed.data.studentId}}); if(!student||student.userId!==user.id)return fail("학생 정보에 접근할 수 없습니다.",403);
   if(!student.admittedAt)return fail("스태프 입장 승인 후 주문할 수 있습니다.",409);
 
@@ -46,12 +43,12 @@ export async function POST(request:Request){
   // 지원 수량은 원래 지원 품목 기준으로 나눈다(교체했으면 교체 전 품목의 지원 수량을 쓴다).
   // 남은 지원 수량은 이전 주문을 읽어야 해서 아래 트랜잭션 안에서 계산한다.
   const build=(support:Map<string,number>)=>{const split=splitSupported(parsed.data.items.map(i=>({...i,productId:i.exchangedFromProductId??spBySku.get(i.skuId)!.productId})),support);
-  // 같은 사이즈·같은 수령 방법이 두 줄이면(예: 치마→바지 교체 + 바지 추가 구입) 한 줄로 합친다(OrderItem 유니크 키)
-  const merged=new Map<string,{skuId:string;fulfillment:"PICKUP"|"DELIVERY";quantity:number;supportedQty:number;exchangedFromProductId:string|null;unitPrice:number;chosen:Map<string,string>}>();
+  // 같은 사이즈가 두 줄이면(예: 치마→바지 교체 + 바지 추가 구입) 한 줄로 합친다(OrderItem 유니크 키)
+  const merged=new Map<string,{skuId:string;quantity:number;supportedQty:number;exchangedFromProductId:string|null;unitPrice:number;chosen:Map<string,string>}>();
   for(const i of split){
-    const key=`${i.skuId}|${i.fulfillment}`; const m=merged.get(key);
+    const key=i.skuId; const m=merged.get(key);
     if(m){m.quantity+=i.quantity;m.supportedQty+=i.supportedQty;m.exchangedFromProductId??=i.exchangedFromProductId??null;i.alterations?.forEach(c=>{if(!m.chosen.has(c.id))m.chosen.set(c.id,c.note);});}
-    else merged.set(key,{skuId:i.skuId,fulfillment:i.fulfillment,quantity:i.quantity,supportedQty:i.supportedQty,exchangedFromProductId:i.exchangedFromProductId??null,unitPrice:spBySku.get(i.skuId)!.price,chosen:new Map(i.alterations?.map(c=>[c.id,c.note]))});
+    else merged.set(key,{skuId:i.skuId,quantity:i.quantity,supportedQty:i.supportedQty,exchangedFromProductId:i.exchangedFromProductId??null,unitPrice:spBySku.get(i.skuId)!.price,chosen:new Map(i.alterations?.map(c=>[c.id,c.note]))});
   }
   return merged;};
   const orderNumber=`UN-${new Date().toISOString().slice(0,10).replaceAll("-","")}-${crypto.randomUUID().slice(0,6).toUpperCase()}`;
@@ -59,7 +56,7 @@ export async function POST(request:Request){
   // 같은 키로 재시도하면(응답 유실 등) 새로 만들지 않고 기존 주문을 돌려준다
   const existing=await prisma.order.findUnique({where:{idempotencyKey}}); if(existing){if(existing.studentId!==student.id)return fail("학생 정보에 접근할 수 없습니다.",403);return NextResponse.json({id:existing.id,orderNumber:existing.orderNumber},{status:200});}
   // 한 학생당 진행 중 주문은 1건(취소·수령 완료 후에는 새 주문 가능). Serializable이라 두 탭에서 동시에 내도 하나만 들어간다.
-  let order; try{order=await prisma.$transaction(async tx=>{if(await tx.order.findFirst({where:{studentId:student.id,status:{notIn:[...DONE]}},select:{id:true}}))throw new Error(ACTIVE);const merged=build(await remainingSupport(tx,student.id,new Map(schoolProducts.map(sp=>[sp.productId,sp.supportedQty]))));const created=await tx.order.create({data:{orderNumber,idempotencyKey,studentId:student.id,status:"PENDING_APPROVAL",deliveryAddress:deliveryAddress??null,shippingFee:hasDelivery?SHIPPING_FEE:0,items:{create:[...merged.values()].map(({chosen,...m})=>({...m,...alterationOf(m.skuId,chosen)}))}}});await tx.auditLog.create({data:{userId:user.id,action:"ORDER_SUBMITTED",entityType:"Order",entityId:created.id}});return created;},{isolationLevel:Prisma.TransactionIsolationLevel.Serializable});}
+  let order; try{order=await prisma.$transaction(async tx=>{if(await tx.order.findFirst({where:{studentId:student.id,status:{notIn:[...DONE]}},select:{id:true}}))throw new Error(ACTIVE);const merged=build(await remainingSupport(tx,student.id,new Map(schoolProducts.map(sp=>[sp.productId,sp.supportedQty]))));const created=await tx.order.create({data:{orderNumber,idempotencyKey,studentId:student.id,status:"PENDING_APPROVAL",items:{create:[...merged.values()].map(({chosen,...m})=>({...m,...alterationOf(m.skuId,chosen)}))}}});await tx.auditLog.create({data:{userId:user.id,action:"ORDER_SUBMITTED",entityType:"Order",entityId:created.id}});return created;},{isolationLevel:Prisma.TransactionIsolationLevel.Serializable});}
   catch(e){
     if(e instanceof Error&&e.message===ACTIVE)return fail("이미 진행 중인 주문이 있습니다. 주문 현황에서 확인해주세요. 사이즈 변경은 매장 스태프에게 요청해주세요.",409);
     // 같은 키 동시 재시도(P2002) 또는 직렬화 충돌(P2034): 먼저 들어간 주문이 이 요청의 것이면 그대로 돌려준다
