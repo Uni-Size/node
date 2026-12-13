@@ -12,13 +12,13 @@ import { registrationOpen } from "@/lib/school-filter";
 export const dynamic = "force-dynamic";
 
 const tel = (p: string) => p.replace(/^(\d{3})(\d{3,4})(\d{4})$/, "$1-$2-$3");
-const privacy = <p className="flex items-center justify-center gap-1.5 mt-8 text-11 text-gray-500"><LockKeyhole className="w-3.5 h-3.5"/> 개인정보는 주문 처리 목적으로만 사용됩니다.</p>;
+const privacy = <p className="flex items-center justify-center gap-1.5 mt-8 text-11 text-gray-500"><LockKeyhole className="w-3.5 h-3.5"/> 개인정보는 주문 처리 목적으로만 사용됩니다. <Link href="/privacy" className="underline">개인정보 처리방침</Link></p>;
 
 // 1) 학부모 휴대폰 인증 → 2) 이 번호로 등록된 학생 목록(형제·자매 여러 명) + 학생 추가
 export default async function VisitPage() {
   const user = await getCurrentUser("customer");
-  // 인증 전 계정(예전 방식으로 학생마다 만들어진 계정)은 번호가 없으므로 다시 인증받는다.
-  if (!user?.phone) return <MobileShell backHref="/" title={<Brand small/>}><section className="px-7 py-8"><p className="text-12 font-bold text-primary-500">학부모 인증</p><h1 className="mt-3 text-24 font-bold text-gray-900">학부모 휴대폰 번호로<br/>인증해주세요.</h1><p className="mt-2 text-14 text-gray-500">같은 번호로 형제·자매 학생을 함께 관리할 수 있어요.</p><PhoneVerifyForm/>{privacy}</section></MobileShell>;
+  // 인증 전 계정(예전 방식으로 학생마다 만들어진 계정)이나 동의 전 계정은 다시 인증·동의받는다.
+  if (!user?.phone || !user.consentedAt) return <MobileShell backHref="/" title={<Brand small/>}><section className="px-7 py-8"><p className="text-12 font-bold text-primary-500">학부모 인증</p><h1 className="mt-3 text-24 font-bold text-gray-900">학부모 휴대폰 번호로<br/>인증해주세요.</h1><p className="mt-2 text-14 text-gray-500">같은 번호로 형제·자매 학생을 함께 관리할 수 있어요.</p><PhoneVerifyForm/>{privacy}</section></MobileShell>;
 
   const [students, allSchools] = await Promise.all([
     prisma.student.findMany({ where: { userId: user.id }, orderBy: { createdAt: "asc" }, include: { school: { select: { name: true } }, orders: { orderBy: { createdAt: "desc" }, select: { id: true, orderNumber: true, status: true } } } }),

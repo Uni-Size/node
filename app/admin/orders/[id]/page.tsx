@@ -1,3 +1,4 @@
+import { logStaffView } from "@/lib/admin-api";
 import { sharedPurchaseTargets, supportPolicy } from "@/lib/support-policy";
 import Link from "next/link";
 import { cookies } from "next/headers";
@@ -27,6 +28,7 @@ const day = (d: Date | null) => (d ? d.toLocaleString("ko-KR", { month: "numeric
 
 export default async function AdminOrderPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ tab?: string }> }) {
   const { id } = await params;
+  await logStaffView(`/admin/orders/${id}`, await searchParams);
   const order = await prisma.order.findUnique({
     where: { id },
     include: { ...slipInclude, receipts: true, payments: { orderBy: { paidAt: "asc" }, include: { user: { select: { name: true } } } } },

@@ -1,3 +1,4 @@
+import { logStaffView } from "@/lib/admin-api";
 import Link from "next/link";
 import type { OrderStatus, Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
@@ -31,6 +32,7 @@ const tabs: { key: string; label: string; statuses?: OrderStatus[]; awaitingPaym
 
 export default async function OrdersPage({ searchParams }: { searchParams: Promise<{ school?: string; status?: string; q?: string }> }) {
   const params = await searchParams;
+  await logStaffView("/admin/orders", params);
   const { schools, school, schoolId } = await loadSchoolFilter(params.school);
   const tab = tabs.find((t) => t.key === params.status) ?? tabs[0];
   const search = params.q?.trim() ?? "";

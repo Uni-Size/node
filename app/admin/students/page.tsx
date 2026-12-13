@@ -1,3 +1,4 @@
+import { logStaffView } from "@/lib/admin-api";
 import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 import { loadSchoolFilter } from "@/lib/school-filter";
@@ -13,6 +14,7 @@ const time = (d: Date) => d.toLocaleString("ko-KR", { month: "numeric", day: "nu
 // 입장 대기: 사이트에서 등록을 마친 학생. 스태프가 승인하면 학생 화면이 사이즈 선택으로 바뀐다.
 export default async function StudentsPage({ searchParams }: { searchParams: Promise<{ school?: string; q?: string }> }) {
   const params = await searchParams;
+  await logStaffView("/admin/students", params);
   const { schools, school, schoolId } = await loadSchoolFilter(params.school);
   const q = params.q?.trim() ?? "";
   const digits = q.replace(/\D/g, "");

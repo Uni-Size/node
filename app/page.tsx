@@ -56,6 +56,7 @@ export default function Home() {
 
       <footer className="flex items-center justify-center gap-2 px-5 py-6 bg-primary-900 text-primary-100 text-13 text-center break-keep">
         <CheckCircle2 className="w-4 h-4 shrink-0" /> 매장에서 받은 공통 QR로 언제든 시작할 수 있어요.
+        <Link href="/privacy" className="ml-3 font-semibold underline">개인정보 처리방침</Link>
       </footer>
     </main>
   );
