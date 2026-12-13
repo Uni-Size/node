@@ -123,7 +123,7 @@ export function OrderItemsEditor({ orderId, lines, products, editable }: { order
         return (
           <div key={a.key} className={`${row} bg-primary-050`}>
             <span className="text-14 text-gray-900 min-w-24">＋ {p.name}</span>
-            <select value={a.skuId} onChange={(e) => set({ skuId: e.target.value })} aria-label={`추가할 ${p.name} 사이즈`} className={selectClass.replace("w-full", "w-20")}>
+            <select value={a.skuId} onChange={(e) => set({ skuId: e.target.value })} aria-label={`추가할 ${p.name} 사이즈`} className={selectClass.replace("w-full", "w-28")}>
               {p.skus.map((s) => <option key={s.id} value={s.id}>{s.size}{s.id === p.recommendedSkuId ? " (추천)" : ""}</option>)}
             </select>
             <Stepper value={a.quantity} onChange={(quantity) => set({ quantity })} label={p.name} />

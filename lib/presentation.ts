@@ -13,6 +13,9 @@ export const orderStatusLabel: Record<OrderStatus, string> = {
 
 // 승인 후 받아가기 전까지는 예약, 받아가면 출고. 예약 현황 표도 같은 기준으로 센다.
 export const RESERVED_STATUSES = ["APPROVED", "PREPARING", "READY", "PARTIALLY_RECEIVED"] as const satisfies OrderStatus[];
+// 주문 상세 담당 탭을 기억하는 쿠키(components/order-tabs가 쓰고 주문 상세가 읽는다)
+export const ORDER_TAB_COOKIE = "unisize_order_tab";
+
 // 환불 방법(환불 기록 폼·API 검증이 같이 쓴다)
 export const REFUND_METHODS = ["카드 취소", "현금", "계좌이체"] as const;
 
