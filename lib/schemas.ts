@@ -73,6 +73,11 @@ export const orderItemEditSchema = z.object({ skuId: z.string().min(1, "사이�
 
 export const orderItemAddSchema = z.object({ skuId: z.string().min(1, "사이즈를 선택해주세요."), quantity: z.coerce.number({ message: "수량은 숫자로 입력해주세요." }).int("수량은 정수로 입력해주세요.").min(1, "수량은 1개 이상이어야 합니다.").max(20, "수량은 20개까지입니다.") });
 
+// 학부모 사이즈 교환(같은 품목, 수량 그대로)
+export const customerExchangeSchema = z.object({ itemId: z.string().min(1, "품목을 확인해주세요."), skuId: z.string().min(1, "사이즈를 선택해주세요.") });
+// 학부모 추가 구입: 품목·사이즈·수량 + 수선(필수 수선은 내용 필수)
+export const customerAddSchema = orderItemAddSchema.extend({ alterations: z.array(z.object({ id: z.string().min(1), note: z.string().trim().max(100, "수선 내용은 100자까지 입력할 수 있습니다.") })).max(10).default([]) });
+
 // 품목별 현장 결제 개수(0 ~ 지원분을 뺀 수량)
 export const paymentSchema = z.object({ paidQty: z.number({ message: "결제 개수를 확인해주세요." }).int().min(0, "결제 개수는 0 이상이어야 합니다.") });
 

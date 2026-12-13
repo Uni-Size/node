@@ -43,7 +43,11 @@ export default async function VisitPage() {
                 <li key={s.id} className="p-4 rounded-xl border border-gray-200">
                   <div className="flex items-center justify-between gap-3">
                     <p><b className="text-16 text-gray-900">{s.name}</b> <small className="text-12 text-gray-500">{s.school.name}</small></p>
-                    <Link href={`/order/new?studentId=${s.id}`} className="shrink-0 px-3 py-1.5 rounded-md bg-primary-900 text-white text-12 font-semibold">{s.orders.length ? "추가 주문" : "사이즈 선택"}</Link>
+                    {(() => {
+                      // 진행 중 주문이 있으면 그 주문에서 사이즈 교환·추가 구입, 없으면(처음이거나 수령 완료 후) 새 주문
+                      const active = s.orders.find((o) => o.status !== "CANCELLED" && o.status !== "RECEIVED");
+                      return <Link href={active ? `/order/${active.id}` : `/order/new?studentId=${s.id}`} className="shrink-0 px-3 py-1.5 rounded-md bg-primary-900 text-white text-12 font-semibold">{active ? "교환·추가 구입" : s.orders.length ? "추가 주문" : "사이즈 선택"}</Link>;
+                    })()}
                   </div>
                   {s.orders.length > 0 && (
                     <ul className="mt-3 flex flex-col gap-1.5 text-13">
