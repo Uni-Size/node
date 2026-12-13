@@ -52,7 +52,6 @@ export const productSchema = z.object({
 
 export const skuSchema = z.object({
   size: text("사이즈", 20),
-  code: z.string().trim().max(50, "SKU 코드는 50자까지 입력할 수 있습니다.").optional(),
 });
 
 const schoolProductFields = z.object({
