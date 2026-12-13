@@ -26,7 +26,7 @@ services:
     environment:
       DATABASE_URL: *db-url
       APP_ENV: production   # 시드가 데모 데이터를 넣지 않도록
-      ADMIN_EMAIL: ${ADMIN_EMAIL:?ADMIN_EMAIL 필요}
+      ADMIN_ID: ${ADMIN_ID:?ADMIN_ID 필요}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:?ADMIN_PASSWORD 필요}
     command: sh -c "npx prisma migrate deploy && npm run db:seed"
     depends_on:
@@ -41,7 +41,7 @@ services:
       DATABASE_URL: *db-url
       APP_ENV: production
       # 로그인 폼 미리 채우기용(app/staff-login). 테스트 끝나면 함께 제거.
-      ADMIN_EMAIL: ${ADMIN_EMAIL}
+      ADMIN_ID: ${ADMIN_ID}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD}
       # 학부모 SMS 인증(Solapi). 없으면 운영에서 인증번호 발송이 실패한다.
       SOLAPI_API_KEY: ${SOLAPI_API_KEY}
