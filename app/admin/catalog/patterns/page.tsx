@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { prisma } from "@/lib/prisma";
-import { genderLabel, partLabel, seasonLabel, selectClass } from "@/lib/presentation";
+import { bySize, genderLabel, partLabel, seasonLabel, selectClass } from "@/lib/presentation";
 import { imageTypes } from "@/lib/schemas";
 import { Badge } from "@/components/ui/Badge";
 import { Input } from "@/components/ui/Input";
@@ -30,7 +30,11 @@ export default async function PatternsPage({ searchParams }: { searchParams: Pro
     prisma.pattern.findMany({
       omit: { image: true },
       orderBy: [{ name: "asc" }, { part: "asc" }, { gender: "asc" }, { season: "asc" }],
-      include: { products: { select: { id: true, name: true }, orderBy: { name: "asc" } }, alterations: { select: { alterationTypeId: true, required: true, alterationType: { select: { name: true } } }, orderBy: { alterationType: { name: "asc" } } }, sizes: { orderBy: { sortOrder: "asc" } } },
+      include: {
+        products: { select: { id: true, name: true, skus: { select: { size: true } } }, orderBy: { name: "asc" } },
+        alterations: { select: { alterationTypeId: true, required: true, alterationType: { select: { name: true } } }, orderBy: { alterationType: { name: "asc" } } },
+        sizes: { orderBy: { sortOrder: "asc" } },
+      },
     }),
     prisma.alterationType.findMany({ orderBy: { name: "asc" }, include: { _count: { select: { patterns: true } } } }),
   ]);
@@ -57,9 +61,21 @@ export default async function PatternsPage({ searchParams }: { searchParams: Pro
       ),
     },
     {
-      key: "sizes", header: "사이즈표", render: (p) => p.sizes.length === 0 ? <span className="text-gray-400">없음</span> : (
-        <span className="whitespace-nowrap" title={formatSizeChart(p.sizes)}>{p.sizes[0].size}~{p.sizes.at(-1)!.size} <small className="text-gray-400">{p.sizes.length}개</small></span>
-      ),
+      key: "sizes", header: "사이즈", render: (p) => {
+        const sizes = [...new Set(p.products.flatMap(({ skus }) => skus.map(({ size }) => size)))].sort(bySize);
+        const first = sizes[0];
+        const last = sizes.at(-1);
+        return (
+          <div className="whitespace-nowrap">
+            <div title={sizes.join(", ")}>
+              판매 {first === undefined ? "사이즈 없음" : first === last ? first : `${first} ~ ${last} (${sizes.length}개)`}
+            </div>
+            <small className="text-gray-500" title={formatSizeChart(p.sizes)}>
+              {p.sizes.length ? `추천표 ${p.sizes.length}개` : "추천표 미등록"}
+            </small>
+          </div>
+        );
+      },
     },
     {
       key: "products", header: "사용 품목", render: (p) => p.products.length === 0 ? <span className="text-gray-400">없음</span> : (
@@ -136,7 +152,7 @@ export default async function PatternsPage({ searchParams }: { searchParams: Pro
               <p className="text-12 text-gray-500">필수 수선은 주문 시 자동으로 수선 대기로 들어갑니다(예: 바지 기장).</p>
             </fieldset>
             <label className="flex flex-col gap-2 text-15 text-gray-700">
-              사이즈표 <span className="text-12 text-gray-500">학생 키·몸무게로 주문 화면에서 사이즈를 추천합니다.</span>
+              추천 사이즈표 <span className="text-12 text-gray-500">학생 키·몸무게로 주문 화면에서 사이즈를 추천합니다.</span>
               <textarea name="sizeChart" rows={6} defaultValue={editing ? formatSizeChart(editing.sizes) : ""} placeholder={"95 150-160 40-50\n100 160-170 50-60\n105 170-180"}
                 className="px-2.5 py-2 text-13 font-mono text-gray-700 border border-gray-200 rounded-lg focus:outline-none focus:border-gray-400" />
               <span className="text-12 text-gray-500">한 줄에 한 사이즈, 작은 사이즈부터: <b>사이즈 키(cm) 몸무게(kg)</b>. 몸무게는 생략 가능, 엑셀에서 복사해 붙여도 됩니다. 사이즈 이름은 품목 사이즈와 같아야 추천됩니다.</span>

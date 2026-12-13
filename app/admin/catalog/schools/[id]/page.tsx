@@ -7,22 +7,28 @@ import { buttonClass } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { Table, type Column } from "@/components/ui/Table";
 import { ApiForm, DeleteButton } from "@/components/api-form";
+import { ProductFields } from "@/components/product-fields";
 
 export const dynamic = "force-dynamic";
 
-export default async function SchoolDetailPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ edit?: string }> }) {
-  const [{ id }, { edit }] = await Promise.all([params, searchParams]);
-  const [school, allProducts] = await Promise.all([
+export default async function SchoolDetailPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ edit?: string; add?: string }> }) {
+  const [{ id }, { edit, add }] = await Promise.all([params, searchParams]);
+  const [school, allProducts, patterns] = await Promise.all([
     prisma.school.findUnique({
       where: { id },
       include: { products: { include: { product: { include: { _count: { select: { skus: true } }, pattern: { select: { part: true, season: true } } } }, exchangesTo: { select: { toProductId: true } } }, orderBy: { product: { name: "asc" } } } },
     }),
     prisma.product.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true, category: true } }),
+    add === "new" ? prisma.pattern.findMany({
+      select: { id: true, name: true, part: true, gender: true, season: true },
+      orderBy: [{ season: "asc" }, { name: "asc" }],
+    }) : [],
   ]);
   if (!school) notFound();
 
   const here = `/admin/catalog/schools/${id}`;
   const editing = school.products.find((sp) => sp.productId === edit);
+  const creating = add === "new" && !editing;
   const linked = new Set(school.products.map((sp) => sp.productId));
   const addable = allProducts.filter((p) => !linked.has(p.id));
   const nameOf = new Map(school.products.map((sp) => [sp.productId, sp.product.name]));
@@ -31,7 +37,7 @@ export default async function SchoolDetailPage({ params, searchParams }: { param
   const exchangeChecked = new Set(editing?.exchangesTo.map((e) => e.toProductId));
 
   const columns: Column<(typeof school.products)[number]>[] = [
-    { key: "name", header: "품목", render: (sp) => <Link href={`/admin/catalog/products/${sp.productId}`} className="font-semibold text-primary-600 hover:underline">{sp.product.name}</Link> },
+    { key: "name", header: "품목", render: (sp) => <Link href={`/admin/catalog/products/${sp.productId}?school=${id}`} className="font-semibold text-primary-600 hover:underline">{sp.product.name}</Link> },
     { key: "category", header: "분류", render: (sp) => `${sp.product.category} · ${sp.product.itemType}` },
     { key: "skus", header: "사이즈", align: "right", render: (sp) => `${sp.product._count.skus}개` },
     { key: "price", header: "가격", align: "right", render: (sp) => `${sp.price.toLocaleString("ko-KR")}원` },
@@ -55,7 +61,7 @@ export default async function SchoolDetailPage({ params, searchParams }: { param
           <h1 className="text-20 sm:text-24 font-bold text-gray-900">{school.name} <small className="text-14 font-medium text-gray-500">{school.year}</small></h1>
           <p className="mt-1 text-13 text-gray-500">이 학교 학생이 주문 화면에서 보는 품목과 가격입니다. 가격 변경은 이후 주문부터 적용됩니다.</p>
         </div>
-        <Link href="/admin/catalog/schools" className={buttonClass("outline", "small")}>학교 목록</Link>
+        <Link href="/admin/catalog/products" className={buttonClass("outline", "small")}>학교별 품목 목록</Link>
       </header>
       <section className="grid gap-4 mt-7 lg:grid-cols-[minmax(0,2fr)_minmax(280px,1fr)]">
         <div className="flex flex-col gap-6 self-start min-w-0">
@@ -74,18 +80,29 @@ export default async function SchoolDetailPage({ params, searchParams }: { param
             );
           })}
         </div>
-        <div className="self-start">
-          {editing || addable.length > 0 ? (
+        <div className="flex flex-col gap-3 self-start">
+          {!editing && (
+            <div className="flex flex-wrap gap-2">
+              <Link href={`${here}?add=new`} className={buttonClass(creating ? "primary" : "outline", "small")}>새 품목 등록</Link>
+              {addable.length > 0 && <Link href={here} className={buttonClass(creating ? "outline" : "primary", "small")}>기존 품목 연결</Link>}
+            </div>
+          )}
+          {editing || creating || addable.length > 0 ? (
             <ApiForm
-              key={editing?.productId ?? "new"}
+              key={editing?.productId ?? (creating ? "create" : "link")}
               url={`/api/schools/${id}/products`}
-              title={editing ? `${editing.product.name} 수정` : "판매 품목 추가"}
+              title={editing ? `${editing.product.name} 수정` : creating ? "새 판매 품목 등록" : "기존 판매 품목 연결"}
               submitLabel={editing ? "저장" : "추가"}
-              cancelHref={editing && here}
-              redirectTo={editing && here}
+              cancelHref={editing ? here : undefined}
+              redirectTo={editing || creating ? here : undefined}
             >
               {editing ? (
                 <input type="hidden" name="productId" value={editing.productId} />
+              ) : creating ? (
+                <>
+                  <input type="hidden" name="action" value="create" />
+                  <ProductFields patterns={patterns} />
+                </>
               ) : (
                 <label className="flex flex-col gap-2 text-15 text-gray-700">
                   품목
@@ -95,7 +112,7 @@ export default async function SchoolDetailPage({ params, searchParams }: { param
                   </select>
                 </label>
               )}
-              <Input name="price" label="가격(원)" type="number" min={0} step={100} size="sm" defaultValue={editing?.price} required fullWidth />
+              <Input name="price" label="가격(원)" type="number" min={0} step={1} size="sm" defaultValue={editing?.price} required fullWidth />
               <label className="flex flex-col gap-2 text-15 text-gray-700">
                 대상 학생
                 <select name="gender" required defaultValue={editing?.gender ?? "UNISEX"} className={selectClass}>
@@ -125,7 +142,7 @@ export default async function SchoolDetailPage({ params, searchParams }: { param
             </ApiForm>
           ) : (
             <p className="p-5 bg-white border border-gray-200 rounded-xl text-13 text-gray-500">
-              추가할 수 있는 품목이 없습니다. <Link href="/admin/catalog/products" className="font-semibold text-primary-600">품목 관리</Link>에서 먼저 품목을 만들어주세요.
+              연결할 기존 품목이 없습니다. 새 품목을 등록할 수 있습니다.
             </p>
           )}
         </div>

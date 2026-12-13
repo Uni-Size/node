@@ -1,11 +1,23 @@
 import { ApiError, adminHandler, audit, readJson } from "@/lib/admin-api";
 import { prisma } from "@/lib/prisma";
-import { schoolProductSchema } from "@/lib/schemas";
+import { newSchoolProductSchema, schoolProductSchema } from "@/lib/schemas";
 
 // 학교에 품목 연결 + 가격·지원 수량·교체 수령 품목 지정. 이미 연결돼 있으면 그 값만 바꾼다(추가·수정 겸용).
 // 가격 변경은 이후 주문부터 적용된다. 기존 주문은 OrderItem.unitPrice에 주문 당시 가격이 남아 있다.
 export const POST = adminHandler<{ id: string }>({ P2003: "학교나 품목을 찾을 수 없습니다." }, async (request, { id: schoolId }, userId) => {
   const body = await readJson(request);
+  if (body?.action === "create") {
+    const { price, supportedQty, gender, ...productFields } = newSchoolProductSchema.parse(body);
+    const product = await prisma.product.create({
+      data: {
+        ...productFields,
+        schools: { create: { schoolId, price, supportedQty, gender } },
+      },
+      select: { id: true },
+    });
+    await audit(userId, "PRODUCT_CREATED", "Product", product.id, { schoolId });
+    return product;
+  }
   const { productId, price, supportedQty, gender } = schoolProductSchema.parse(body);
   // 교체 대상은 체크박스 이름 "exchange-<품목ID>"로 들어온다(같은 이름 여러 개는 폼 JSON 변환에서 하나만 남기 때문).
   const exchangeTo = Object.keys(body ?? {}).filter((k) => k.startsWith("exchange-") && body[k]).map((k) => k.slice("exchange-".length));

@@ -9,20 +9,28 @@ import { ProductFields } from "@/components/product-fields";
 
 export const dynamic = "force-dynamic";
 
-export default async function ProductDetailPage({ params }: { params: Promise<{ id: string }> }) {
-  const { id } = await params;
+export default async function ProductDetailPage({ params, searchParams }: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ school?: string }>;
+}) {
+  const [{ id }, { school }] = await Promise.all([params, searchParams]);
   const [product, patterns] = await Promise.all([prisma.product.findUnique({
     where: { id },
     include: {
       skus: true,
-      pattern: { omit: { image: true } },
+      pattern: { omit: { image: true }, include: { sizes: { select: { size: true } } } },
       schools: { include: { school: { select: { id: true, name: true, year: true } } } },
     },
   }), prisma.pattern.findMany({ omit: { image: true }, orderBy: [{ name: "asc" }, { part: "asc" }, { gender: "asc" }, { season: "asc" }] })]);
   if (!product) notFound();
+  const fromSchool = product.schools.find(({ schoolId }) => schoolId === school);
+  const listHref = fromSchool ? `/admin/catalog/schools/${fromSchool.schoolId}` : "/admin/catalog/products";
+  const detailHref = `/admin/catalog/products/${id}${fromSchool ? `?school=${fromSchool.schoolId}` : ""}`;
 
   // DB 문자열 정렬은 "100"이 "85"보다 앞이라 숫자 우선으로 다시 정렬
   const skus = product.skus.toSorted((a, b) => bySize(a.size, b.size));
+  const recommendationSizes = new Set(product.pattern.sizes.map(({ size }) => size));
+  const recommendationCount = new Set(skus.filter(({ size }) => recommendationSizes.has(size)).map(({ size }) => size)).size;
 
   return (
     <>
@@ -37,16 +45,21 @@ export default async function ProductDetailPage({ params }: { params: Promise<{ 
           </p>
         </div>
         <div className="flex items-center gap-3">
-          <DeleteButton url={`/api/products/${id}`} confirmText={`'${product.name}' 품목을 삭제할까요?`} redirectTo="/admin/catalog/products" label="품목 삭제" />
-          <Link href="/admin/catalog/products" className={buttonClass("outline", "small")}>품목 목록</Link>
+          {!fromSchool && <DeleteButton url={`/api/products/${id}`} confirmText={`'${product.name}' 품목을 삭제할까요?`} redirectTo={listHref} label="품목 삭제" />}
+          <Link href={listHref} className={buttonClass("outline", "small")}>{fromSchool ? "이 학교 품목 목록" : "학교별 품목 목록"}</Link>
         </div>
       </header>
       <section className="grid gap-4 mt-7 lg:grid-cols-[minmax(0,2fr)_minmax(280px,1fr)]">
         <div>
           <h2 className="flex items-baseline gap-2 mb-3 text-16 font-semibold text-gray-900">
-            사이즈
+            판매 사이즈
             {skus.length > 0 && <small className="text-12 font-normal text-gray-500">{skus.length}개 사이즈</small>}
           </h2>
+          <p className="-mt-1 mb-3 text-12 text-gray-500">
+            <Link href={`/admin/catalog/patterns?edit=${product.patternId}`} className="text-primary-600 hover:underline">패턴 추천 사이즈표</Link>
+            {" · "}{recommendationCount > 0 ? `적용 가능한 판매 사이즈 ${recommendationCount}개` :
+              recommendationSizes.size > 0 ? "일치하는 판매 사이즈 없음" : "미등록"}
+          </p>
           {skus.length === 0 ? (
             <p className="p-12 text-center text-14 text-gray-500 bg-white rounded-xl border border-gray-200">등록된 사이즈가 없습니다. 사이즈가 없으면 주문 화면에서 고를 수 없습니다.</p>
           ) : (
@@ -70,7 +83,8 @@ export default async function ProductDetailPage({ params }: { params: Promise<{ 
             <p className="-mt-1 text-12 text-gray-500">쉼표나 띄어쓰기로 여러 사이즈를 한 번에 추가합니다.</p>
             <Input name="code" label="SKU 코드 (선택, 사이즈 하나일 때)" placeholder="비우면 자동 생성" size="sm" fullWidth />
           </ApiForm>
-          <ApiForm url={`/api/products/${id}`} method="PATCH" title="품목 정보 수정" submitLabel="저장" redirectTo={`/admin/catalog/products/${id}`}>
+          <ApiForm url={`/api/products/${id}`} method="PATCH" title="품목 정보 수정" submitLabel="저장" redirectTo={detailHref}>
+            {product.schools.length > 1 && <p className="text-12 text-gray-500">품목 정보와 판매 사이즈는 연결된 {product.schools.length}개 학교에서 공통으로 사용합니다.</p>}
             <ProductFields product={product} patterns={patterns} />
           </ApiForm>
         </div>
