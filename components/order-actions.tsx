@@ -7,6 +7,7 @@ import type { OrderStatus } from "@prisma/client";
 
 // 주문 상태별 다음 처리 버튼. handover: 지금 넘겨줄 수 있는(준비 완료·미수령) 품목 수 —
 // 다른 품목이 아직 준비 중이어도 준비된 품목은 먼저 수령 처리(일부 수령)할 수 있다.
+// unpaid: 그중 결제가 덜 된 품목 수 — 수령인 이름을 묻기 전에 먼저 막는다(서버도 같은 기준으로 다시 확인).
 const next: Partial<Record<OrderStatus, { action: string; label: string }>> = {
   PENDING_APPROVAL: { action: "APPROVE", label: "승인" },
   APPROVED: { action: "PREPARING", label: "준비 시작" },
@@ -15,7 +16,7 @@ const next: Partial<Record<OrderStatus, { action: string; label: string }>> = {
 };
 const partial: OrderStatus[] = ["APPROVED", "PREPARING", "PARTIALLY_RECEIVED"];
 
-export function OrderActions({ id, status, handover = 0 }: { id: string; status: OrderStatus; handover?: number }) {
+export function OrderActions({ id, status, handover = 0, unpaid = 0 }: { id: string; status: OrderStatus; handover?: number; unpaid?: number }) {
   const router = useRouter();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -23,6 +24,7 @@ export function OrderActions({ id, status, handover = 0 }: { id: string; status:
   async function act(action: string) {
     let receiverName: string | undefined;
     if (action === "RECEIVED") {
+      if (unpaid > 0) return setError("결제가 남은 품목이 있습니다. 결제를 먼저 처리해주세요.");
       receiverName = window.prompt("수령인 이름을 입력하세요.") ?? undefined;
       if (!receiverName) return;
     }

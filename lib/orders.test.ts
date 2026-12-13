@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { readyToHand, splitSupported, subtractUsed, visibleTo } from "./orders";
+import { owesPayment, readyToHand, splitSupported, subtractUsed, visibleTo } from "./orders";
 import { itemState } from "./presentation";
 
 describe("나라 지원 수량 나누기", () => {
@@ -52,4 +52,12 @@ describe("주문 품목 예약·출고 표시", () => {
     for (const s of ["APPROVED", "PREPARING", "READY", "PARTIALLY_RECEIVED"] as const) expect(itemState(s, item)).toBe("예약");
   });
   it("수령하면 출고", () => expect(itemState("RECEIVED", { quantity: 2, receivedQty: 2 })).toBe("출고"));
+});
+
+describe("owesPayment", () => {
+  it("지원분을 뺀 개수만큼 결제해야 끝난다", () => {
+    expect(owesPayment({ quantity: 2, supportedQty: 1, paidQty: 0 })).toBe(true);
+    expect(owesPayment({ quantity: 2, supportedQty: 1, paidQty: 1 })).toBe(false);
+    expect(owesPayment({ quantity: 1, supportedQty: 1, paidQty: 0 })).toBe(false);
+  });
 });

@@ -1,7 +1,7 @@
 import Link from "next/link";
 import type { OrderStatus, Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
-import { readyToHand } from "@/lib/orders";
+import { owesPayment, readyToHand } from "@/lib/orders";
 import { orderStatusLabel, statusVariant } from "@/lib/presentation";
 import { loadSchoolFilter } from "@/lib/school-filter";
 import { buttonClass, Button } from "@/components/ui/Button";
@@ -57,7 +57,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
     { key: "action", header: "처리", render: (o) => o.status === "PREPARING"
       // 준비는 품목별로 한다: 진행도를 보여주고 상세 화면으로
       ? <Link href={`/admin/orders/${o.id}`} className="text-12 font-semibold text-primary-600 hover:underline whitespace-nowrap">품목 준비 {o.items.filter((i) => i.preparedQty >= i.quantity).length}/{o.items.length}</Link>
-      : <OrderActions id={o.id} status={o.status} handover={o.items.filter(readyToHand).length} /> },
+      : <OrderActions id={o.id} status={o.status} handover={o.items.filter(readyToHand).length} unpaid={o.items.filter((i) => readyToHand(i) && owesPayment(i)).length} /> },
   ];
 
   return (
