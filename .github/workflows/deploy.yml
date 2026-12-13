@@ -54,10 +54,15 @@ jobs:
       - name: Build and push
         run: |
           REPO=${{ steps.ecr.outputs.registry }}/$ECR_REPO
-          docker build --target builder -t "$REPO:migrate-${{ github.sha }}" .
-          docker build -t "$REPO:${{ github.sha }}" .
-          docker push "$REPO:migrate-${{ github.sha }}"
-          docker push "$REPO:${{ github.sha }}"
+          # ECR 태그는 immutable: 같은 커밋 재실행(workflow_dispatch, rerun)이면 빌드 생략하고 기존 이미지로 배포
+          if aws ecr describe-images --repository-name $ECR_REPO --image-ids imageTag=${{ github.sha }} >/dev/null 2>&1; then
+            echo "이미지가 이미 있어 빌드를 건너뜀"
+          else
+            docker build --target builder -t "$REPO:migrate-${{ github.sha }}" .
+            docker build -t "$REPO:${{ github.sha }}" .
+            docker push "$REPO:migrate-${{ github.sha }}"
+            docker push "$REPO:${{ github.sha }}"
+          fi
           echo "IMAGE=$REPO:${{ github.sha }}" >> "$GITHUB_ENV"
           echo "MIGRATE_IMAGE=$REPO:migrate-${{ github.sha }}" >> "$GITHUB_ENV"
 
