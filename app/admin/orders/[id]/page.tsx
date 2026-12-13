@@ -11,7 +11,7 @@ import { OrderActions } from "@/components/order-actions";
 import { WorkControl } from "@/components/work-control";
 import { ItemEditor } from "@/components/item-editor";
 import { ItemAdder } from "@/components/item-adder";
-import { EDITABLE_STATUSES, OPEN_STATUSES, lineLocked, readyToHand, visibleTo } from "@/lib/orders";
+import { EDITABLE_STATUSES, OPEN_STATUSES, lineLocked, owesPayment, readyToHand, visibleTo } from "@/lib/orders";
 import { OrderSlip, slipInclude } from "@/components/order-slip";
 
 export const dynamic = "force-dynamic";
@@ -103,7 +103,7 @@ export default async function AdminOrderPage({ params }: { params: Promise<{ id:
           <p className="mt-1 text-12 text-gray-400">{timeline.map(([k, v]) => `${k} ${v}`).join(" · ")}</p>
         </div>
         <div className="flex items-center gap-3">
-          <OrderActions id={order.id} status={order.status} handover={order.items.filter(readyToHand).length} />
+          <OrderActions id={order.id} status={order.status} handover={order.items.filter(readyToHand).length} unpaid={order.items.filter((i) => readyToHand(i) && owesPayment(i)).length} />
           <Link href="/admin/orders" className={buttonClass("outline", "small")}>주문 목록</Link>
         </div>
       </header>

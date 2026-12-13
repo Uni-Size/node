@@ -9,6 +9,9 @@ export const OPEN_STATUSES: OrderStatus[] = ["APPROVED", "PREPARING", "PARTIALLY
 export const readyToHand = (i: { preparedQty: number; receivedQty: number; quantity: number }) =>
   i.preparedQty >= i.quantity && i.receivedQty < i.quantity;
 
+// 현장 결제가 덜 된 품목(결제할 개수 = 수량 − 나라 지원분). 수령은 결제가 끝난 품목만.
+export const owesPayment = (i: { quantity: number; supportedQty: number; paidQty: number }) => i.paidQty < i.quantity - i.supportedQty;
+
 // 승인 = 예약. 재고 수량은 따지지 않는다(측정 기간에는 모자라도 받아 두고 나중에 맞춘다).
 // 상태 조건부 변경이라 같은 주문을 동시에 두 번 승인해도 한 번만 바뀐다.
 export async function approveOrder(orderId: string, actorId?: string) {
