@@ -3,8 +3,9 @@ import { AdminLoginForm } from "@/components/admin-login-form";
 import { Brand } from "@/components/brand";
 import { requireStaff, safeNext } from "@/lib/auth";
 
-// 개발 환경에서만 관리자 계정을 미리 채운다. 운영에서는 페이지 소스에 비밀번호가 노출되므로 채우지 않는다.
-const devDefaults = process.env.NODE_ENV === "production" ? undefined : {
+// 로컬 개발과 develop 배포(EC2, ADMIN_LOGIN_PREFILL=true)에서만 관리자 계정을 미리 채운다.
+// 운영(ECS)에서는 페이지 소스에 비밀번호가 노출되므로 채우지 않는다.
+const devDefaults = process.env.NODE_ENV === "production" && process.env.ADMIN_LOGIN_PREFILL !== "true" ? undefined : {
   loginId: (process.env.ADMIN_EMAIL ?? "admin").split("@")[0],
   password: process.env.ADMIN_PASSWORD ?? "change-this-before-production",
 };

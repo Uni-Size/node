@@ -4,7 +4,7 @@ import { Brand } from "@/components/brand";
 import { MobileShell } from "@/components/mobile-shell";
 import { PhoneVerifyForm } from "@/components/phone-verify-form";
 import { StudentRegistrationForm } from "@/components/student-registration-form";
-import { getCurrentUser } from "@/lib/auth";
+import { getCurrentUser, PHONE_VERIFY_SKIP } from "@/lib/auth";
 import { orderStatusLabel } from "@/lib/presentation";
 import { prisma } from "@/lib/prisma";
 import { registrationOpen } from "@/lib/school-filter";
@@ -18,7 +18,7 @@ const privacy = <p className="flex items-center justify-center gap-1.5 mt-8 text
 export default async function VisitPage() {
   const user = await getCurrentUser("customer");
   // 인증 전 계정(예전 방식으로 학생마다 만들어진 계정)이나 동의 전 계정은 다시 인증·동의받는다.
-  if (!user?.phone || !user.consentedAt) return <MobileShell backHref="/" title={<Brand small/>}><section className="px-7 py-8"><p className="text-12 font-bold text-primary-500">학부모 인증</p><h1 className="mt-3 text-24 font-bold text-gray-900">학부모 휴대폰 번호로<br/>인증해주세요.</h1><p className="mt-2 text-14 text-gray-500">같은 번호로 형제·자매 학생을 함께 관리할 수 있어요.</p><PhoneVerifyForm/>{privacy}</section></MobileShell>;
+  if (!user?.phone || !user.consentedAt) return <MobileShell backHref="/" title={<Brand small/>}><section className="px-7 py-8"><p className="text-12 font-bold text-primary-500">학부모 인증</p><h1 className="mt-3 text-24 font-bold text-gray-900">학부모 휴대폰 번호로<br/>인증해주세요.</h1><p className="mt-2 text-14 text-gray-500">같은 번호로 형제·자매 학생을 함께 관리할 수 있어요.</p><PhoneVerifyForm skipCode={PHONE_VERIFY_SKIP}/>{privacy}</section></MobileShell>;
 
   const [students, allSchools] = await Promise.all([
     prisma.student.findMany({ where: { userId: user.id }, orderBy: { createdAt: "asc" }, include: { school: { select: { name: true } }, orders: { orderBy: { createdAt: "desc" }, select: { id: true, orderNumber: true, status: true } } } }),

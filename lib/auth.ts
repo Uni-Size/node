@@ -73,6 +73,8 @@ export const PHONE_RE = /^01[016789]\d{7,8}$/;
 export const normalizePhone = (raw: unknown) => String(raw ?? "").replace(/\D/g, "");
 export const CODE_TTL_MS = 3 * 60 * 1000;
 export const MAX_ATTEMPTS = 5;
+// 로컬 개발에서는 학부모 휴대폰 인증번호 단계를 건너뛴다(번호·동의만 받고 바로 로그인). 배포 이미지는 NODE_ENV=production.
+export const PHONE_VERIFY_SKIP = process.env.NODE_ENV !== "production";
 export const newCode = () => String(randomInt(0, 1_000_000)).padStart(6, "0");
 // 번호를 섞어 해시 → 같은 코드라도 번호마다 해시가 다르다.
 // ponytail: 6자리라 DB가 유출되면 해시를 역산할 수 있다. 3분 뒤 만료·확인 즉시 삭제로 버틴다. 더 막으려면 서버 비밀값으로 HMAC.

@@ -40,7 +40,8 @@ services:
     environment:
       DATABASE_URL: *db-url
       APP_ENV: production
-      # 로그인 폼 미리 채우기용(app/staff-login). 테스트 끝나면 함께 제거.
+      # 로그인 폼 미리 채우기용(app/staff-login). develop 배포 전용 — 실제 운영에 이 파일을 쓰면 세 줄 모두 제거.
+      ADMIN_LOGIN_PREFILL: "true"
       ADMIN_EMAIL: ${ADMIN_EMAIL}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD}
       # 학부모 SMS 인증(Solapi). 없으면 운영에서 인증번호 발송이 실패한다.
