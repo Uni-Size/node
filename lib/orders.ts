@@ -2,6 +2,7 @@ import type { OrderStatus, Prisma, StockState, WorkStatus } from "@prisma/client
 import { ApiError } from "./admin-api";
 import { alterationNote, badAlterationNote } from "./alteration";
 import { prisma } from "./prisma";
+import { SHIPPING_FEE } from "./presentation";
 import { registrationOpen } from "./school-filter";
 import { notifyOrderApprovalChanged } from "./order-approval-events";
 import { sharedPurchaseTargets, supportPolicy, supportProductSelect, type SupportPolicy } from "./support-policy";
@@ -183,4 +184,12 @@ export function splitSupported<T extends { productId: string; quantity: number }
 // 학교 판매 품목 카드가 이 학생에게 보이는지. 학생 성별은 등록 폼 값("남"/"여"/"기타"), "기타"는 모두 본다.
 export function visibleTo(productGender: "MALE" | "FEMALE" | "UNISEX", studentGender: string) {
   return productGender === "UNISEX" || studentGender === "기타" || productGender === (studentGender === "여" ? "FEMALE" : "MALE");
+}
+
+// 품목 수령 방법을 바꾸고 택배비를 다시 계산한다. 택배비는 택배 품목이 하나라도 있으면 주문당 한 번(없어지면 0).
+// 같은 사이즈가 매장 수령·택배 두 줄로 나뉘어 있으면 unique(orderId, skuId, fulfillment) 위반(P2002)으로 막힌다.
+export async function setFulfillment(tx: Prisma.TransactionClient, orderId: string, itemIds: string[], fulfillment: "PICKUP" | "DELIVERY", deliveryAddress?: string) {
+  await tx.orderItem.updateMany({ where: { id: { in: itemIds }, orderId }, data: { fulfillment } });
+  const delivery = await tx.orderItem.count({ where: { orderId, fulfillment: "DELIVERY" } });
+  await tx.order.update({ where: { id: orderId }, data: { shippingFee: delivery > 0 ? SHIPPING_FEE : 0, ...(deliveryAddress && { deliveryAddress }) } });
 }

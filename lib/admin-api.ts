@@ -2,7 +2,7 @@ import { Prisma } from "@prisma/client";
 import { headers } from "next/headers";
 import { NextResponse } from "next/server";
 import { ZodError } from "zod";
-import { getCurrentUser, requireStaff } from "./auth";
+import { getCurrentUser, requireStaff, staffPage } from "./auth";
 import { prisma } from "./prisma";
 
 // 핸들러에서 던지면 그 상태 코드·메시지로 응답한다(예: 409 충돌).
@@ -37,8 +37,13 @@ function handler<P>(getUser: () => Promise<{ id: string } | null>, unauthorized:
 export const adminHandler = <P = object>(messages: PrismaMessages, fn: (request: Request, params: P, userId: string) => Promise<unknown>) =>
   handler(requireStaff, "권한이 없습니다.", messages, fn);
 // 학부모 API: 학부모 휴대폰 인증을 마친 손님만(계정 id로 자기 학생인지는 핸들러에서 확인)
+const verifiedCustomer = async () => { const u = await getCurrentUser("customer"); return u?.phone && u.consentedAt ? u : null; };
 export const customerHandler = <P = object>(messages: PrismaMessages, fn: (request: Request, params: P, userId: string) => Promise<unknown>) =>
-  handler(async () => { const u = await getCurrentUser("customer"); return u?.phone && u.consentedAt ? u : null; }, "학부모 휴대폰 인증을 다시 해주세요.", messages, fn);
+  handler(verifiedCustomer, "학부모 휴대폰 인증을 다시 해주세요.", messages, fn);
+// 학생 주문 현황 화면에서 쓰는 API: 스태프가 그 화면을 열었을 때도 동작한다(스태프면 자기 학생 확인은 건너뛴다)
+export const customerOrStaffHandler = <P = object>(messages: PrismaMessages, fn: (request: Request, params: P, userId: string, staff: boolean) => Promise<unknown>) =>
+  handler(async () => (await requireStaff()) ?? verifiedCustomer(), "학부모 휴대폰 인증을 다시 해주세요.", messages,
+    (request, params: P, userId) => requireStaff().then((s) => fn(request, params, userId, !!s)));
 
 export const readJson = (request: Request) => request.json().catch(() => null);
 
@@ -65,7 +70,9 @@ export async function clientIp() {
 
 // 학생 개인정보를 보여 주는 관리자 화면에서 부른다: 누가·언제·어디서·무엇(경로·검색 조건)을 봤는지 남긴다.
 // ponytail: 화면 진입마다 한 줄. 목록 필터를 자주 바꾸면 많이 쌓이지만, 1년 보관 의무만 지키면 되고 파기 스크립트가 3년 지난 기록을 지운다.
+// 로그인하지 않았으면 여기서 로그인 화면으로 보낸다(page 렌더링 중단). 그래서 화면의 첫 줄에서 불러야 한다.
 export async function logStaffView(path: string, params: Record<string, string | string[] | undefined> = {}) {
-  const staff = await requireStaff();
-  if (staff) await audit(staff.id, "PAGE_VIEWED", "Page", path, { ...params, ip: await clientIp() } as Prisma.InputJsonObject);
+  const staff = await staffPage();
+  await audit(staff.id, "PAGE_VIEWED", "Page", path, { ...params, ip: await clientIp() } as Prisma.InputJsonObject);
+  return staff;
 }

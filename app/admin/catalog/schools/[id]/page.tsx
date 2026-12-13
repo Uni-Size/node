@@ -1,31 +1,35 @@
 import Link from "next/link";
+import { BackLink } from "@/components/back-link";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import type { Season } from "@prisma/client";
-import { genderLabel, partLabel, seasonLabel, selectClass } from "@/lib/presentation";
+import { byProduct, genderLabel, partLabel, seasonLabel, selectClass } from "@/lib/presentation";
 import { buttonClass } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { Table, type Column } from "@/components/ui/Table";
 import { ApiForm, DeleteButton } from "@/components/api-form";
 import { ProductFields } from "@/components/product-fields";
 import { supportPolicy } from "@/lib/support-policy";
+import { staffPage } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
 export default async function SchoolDetailPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ edit?: string; add?: string }> }) {
+  await staffPage();
   const [{ id }, { edit, add }] = await Promise.all([params, searchParams]);
   const [school, allProducts, patterns] = await Promise.all([
     prisma.school.findUnique({
       where: { id },
       include: { products: { include: { product: { include: { _count: { select: { skus: true } }, pattern: { select: { part: true, season: true } } } }, exchangesTo: { select: { toProductId: true } } }, orderBy: { product: { name: "asc" } } } },
     }),
-    prisma.product.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true, category: true } }),
+    prisma.product.findMany({ select: { id: true, name: true, category: true, itemType: true, pattern: { select: { season: true } } } }).then((ps) => ps.sort(byProduct)),
     add === "new" ? prisma.pattern.findMany({
       select: { id: true, name: true, part: true, gender: true, season: true },
       orderBy: [{ season: "asc" }, { name: "asc" }],
     }) : [],
   ]);
   if (!school) notFound();
+  school.products.sort((a, b) => byProduct(a.product, b.product));
 
   const here = `/admin/catalog/schools/${id}`;
   const editing = school.products.find((sp) => sp.productId === edit);
@@ -64,10 +68,9 @@ export default async function SchoolDetailPage({ params, searchParams }: { param
     <>
       <header className="flex items-center justify-between gap-3">
         <div>
-          <h1 className="text-20 sm:text-24 font-bold text-gray-900">{school.name} <small className="text-14 font-medium text-gray-500">{school.year}</small></h1>
+          <h1 className="flex flex-wrap items-center gap-x-2 text-20 sm:text-24 font-bold text-gray-900"><BackLink href="/admin/catalog/schools" label="학교 목록" />{school.name} <small className="text-14 font-medium text-gray-500">{school.year}</small></h1>
           <p className="mt-1 text-13 text-gray-500">이 학교 학생이 주문 화면에서 보는 품목과 가격입니다. 가격 변경은 이후 주문부터 적용됩니다.</p>
         </div>
-        <Link href="/admin/catalog/products" className={buttonClass("outline", "small")}>학교별 품목 목록</Link>
       </header>
       <section className="grid gap-4 mt-7 lg:grid-cols-[minmax(0,2fr)_minmax(280px,1fr)]">
         <div className="flex flex-col gap-6 self-start min-w-0">

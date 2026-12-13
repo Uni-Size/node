@@ -56,6 +56,7 @@ export function PaymentPanel({ orderId, total, paid, balance, state, entries, re
         ))}
       </dl>
 
+      {state === "NONE" && <p className="mt-3 p-3 rounded-lg bg-gray-050 text-13 text-gray-700">0원 주문이에요(전부 나라 지원). <b>결제 단계 없이</b> 준비가 끝나면 바로 수령할 수 있어요.</p>}
       {state === "BEFORE" && <p className="mt-3 text-13 text-gray-500">모든 품목의 재고 확인이 끝나면 결제할 수 있어요.</p>}
       {state === "AWAITING" && (
         <button type="button" onClick={() => run(`/api/orders/${orderId}/pay`)} disabled={busy || locked} title={locked ? LOCKED_TITLE : undefined} className={`${primary} mt-3 w-full`}>

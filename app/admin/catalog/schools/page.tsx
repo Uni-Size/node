@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { Input } from "@/components/ui/Input";
 import { buttonClass } from "@/components/ui/Button";
 import { ApiForm, DeleteButton } from "@/components/api-form";
+import { staffPage } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -14,6 +15,7 @@ const th = "px-4 py-3 text-13 font-semibold text-gray-700 border-b border-gray-2
 const td = "px-4 py-3 text-14 text-gray-900 border-b border-gray-100";
 
 export default async function SchoolsPage({ searchParams }: { searchParams: Promise<{ edit?: string; copy?: string }> }) {
+  await staffPage();
   const { edit, copy } = await searchParams;
   const schools = await prisma.school.findMany({
     orderBy: [{ name: "asc" }, { year: "desc" }],

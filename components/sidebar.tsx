@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
-import { BarChart3, Box, ClipboardList, School, Scissors, Settings, Shirt, Tag, TrendingUp, Users } from "lucide-react";
+import { BarChart3, Box, ClipboardList, School, Scissors, Settings, Shirt, Tag, TrendingUp, UserCheck, Users } from "lucide-react";
 import { Brand } from "@/components/brand";
 import { Badge } from "@/components/ui/Badge";
 
@@ -19,6 +19,7 @@ const groups: { title: string; keepSchool?: boolean; items: Item[] }[] = [
     { href: "/admin/report", label: "주문 리포트", Icon: TrendingUp },
   ] },
   { title: "예약", keepSchool: true, items: [
+    { href: "/admin/admission", label: "입장 승인", Icon: UserCheck },
     { href: "/admin/stock", label: "예약 현황", Icon: Box },
   ] },
   { title: "기준 정보", items: [

@@ -1,76 +1,97 @@
 import { logStaffView } from "@/lib/admin-api";
 import Link from "next/link";
 import { prisma } from "@/lib/prisma";
-import { loadSchoolFilter } from "@/lib/school-filter";
+import { selectClass } from "@/lib/presentation";
 import { Table, type Column } from "@/components/ui/Table";
-import { ApiButton } from "@/components/api-form";
-import { AutoRefresh } from "@/components/auto-refresh";
-import { SchoolFilter } from "@/components/school-filter";
+import { Badge } from "@/components/ui/Badge";
+import { Button, buttonClass } from "@/components/ui/Button";
+import { Pagination, pageHref, pageOf } from "@/components/pagination";
+import { activeStudentFilters, STUDENT_GENDERS, STUDENT_STATUSES, studentSearchWhere, type StudentSearch } from "@/lib/student-search";
 
 export const dynamic = "force-dynamic";
 
-const time = (d: Date) => d.toLocaleString("ko-KR", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
+const PAGE_SIZE = 20;
+const BASE = "/admin/students";
+const time = (d: Date) => d.toLocaleString("ko-KR", { timeZone: "Asia/Seoul", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
+const tel = (p: string | null) => p?.replace(/^(\d{3})(\d{3,4})(\d{4})$/, "$1-$2-$3") ?? "-";
+const field = `${selectClass} w-auto!`;
+const input = "h-9 px-3 text-13 border border-gray-200 rounded-lg";
 
-// 입장 대기: 사이트에서 등록을 마친 학생. 스태프가 승인하면 학생 화면이 사이즈 선택으로 바뀐다.
-export default async function StudentsPage({ searchParams }: { searchParams: Promise<{ school?: string; q?: string }> }) {
+// 학생 관리: 등록한 학생 전체(최근 등록 순). 입장 승인은 '입장 승인' 화면에서 한다.
+export default async function StudentsPage({ searchParams }: { searchParams: Promise<StudentSearch & { page?: string }> }) {
   const params = await searchParams;
-  await logStaffView("/admin/students", params);
-  const { schools, school, schoolId } = await loadSchoolFilter(params.school);
-  const q = params.q?.trim() ?? "";
-  const digits = q.replace(/\D/g, "");
-  const bySchool = schoolId ? { schoolId } : {};
-  const startOfDay = new Date(); startOfDay.setHours(0, 0, 0, 0);
-  // 검색: 이름 일부 또는 연락처 숫자 일부(학생·보호자). 재방문 손님을 찾을 때.
-  const found = q ? await prisma.student.findMany({
-    where: { ...bySchool, OR: [{ name: { contains: q } }, ...(digits.length >= 4 ? [{ guardianPhone: { contains: digits } }, { phone: { contains: digits } }] : [])] },
-    orderBy: { createdAt: "desc" }, take: 50,
-    include: { school: { select: { name: true } }, orders: { select: { id: true, orderNumber: true }, orderBy: { createdAt: "desc" }, take: 1 } },
-  }) : [];
-  const [waiting, admitted] = await Promise.all([
-    prisma.student.findMany({ where: { ...bySchool, admittedAt: null }, orderBy: { createdAt: "asc" }, include: { school: { select: { name: true } } } }),
-    prisma.student.findMany({ where: { ...bySchool, admittedAt: { gte: startOfDay } }, orderBy: { admittedAt: "desc" }, include: { school: { select: { name: true } }, orders: { select: { id: true, orderNumber: true }, orderBy: { createdAt: "desc" }, take: 1 } } }),
+  await logStaffView(BASE, params);
+  const where = studentSearchWhere(params);
+  const [total, schools, years] = await Promise.all([
+    prisma.student.count({ where }),
+    prisma.school.findMany({ orderBy: [{ year: "desc" }, { name: "asc" }], select: { id: true, name: true, year: true } }),
+    prisma.student.findMany({ distinct: ["admissionYear"], select: { admissionYear: true }, orderBy: { admissionYear: "desc" } }),
   ]);
-  type Student = (typeof waiting)[number];
-  const base: Column<Student>[] = [
+  const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const page = pageOf(params.page, pages);
+  const students = await prisma.student.findMany({
+    where, orderBy: { createdAt: "desc" }, skip: (page - 1) * PAGE_SIZE, take: PAGE_SIZE,
+    include: { school: { select: { name: true } }, orders: { where: { status: { not: "CANCELLED" } }, select: { id: true, orderNumber: true }, orderBy: { createdAt: "desc" }, take: 1 } },
+  });
+  const filtered = activeStudentFilters(params);
+
+  type Row = (typeof students)[number];
+  const columns: Column<Row>[] = [
     { key: "name", header: "학생", render: (s) => <div className="whitespace-nowrap"><b className="font-semibold">{s.name}</b> <small className="text-gray-500">{s.gender}</small><small className="block text-11 text-gray-500">{s.school.name}</small></div> },
+    { key: "admission", header: "입학", render: (s) => <div className="whitespace-nowrap">{s.admissionYear} · {s.admissionGrade}학년<small className="block text-11 text-gray-500">출신 {s.previousSchool || "-"}</small></div> },
     { key: "body", header: "키·몸무게", render: (s) => <span className="whitespace-nowrap">{s.heightCm ?? "-"}cm · {s.weightKg ?? "-"}kg</span> },
-    { key: "phone", header: "보호자", render: (s) => s.guardianPhone.replace(/^(\d{3})(\d{3,4})(\d{4})$/, "$1-$2-$3") },
+    { key: "phone", header: "연락처", render: (s) => <div className="whitespace-nowrap">보호자 {tel(s.guardianPhone)}{s.phone && <small className="block text-11 text-gray-500">학생 {tel(s.phone)}</small>}</div> },
+    { key: "at", header: "등록 · 입장", render: (s) => <div className="whitespace-nowrap text-12 text-gray-500">{time(s.createdAt)}{s.admittedAt && <small className="block text-11">입장 {time(s.admittedAt)}</small>}</div> },
+    { key: "state", header: "상태", render: (s) => s.orders[0]
+      ? <Link href={`/admin/orders/${s.orders[0].id}`} className="font-semibold text-primary-600 hover:underline whitespace-nowrap">{s.orders[0].orderNumber}</Link>
+      : s.admittedAt ? <Badge size="small">입장 · 주문 전</Badge>
+      : <Link href="/admin/admission" className="whitespace-nowrap"><Badge size="small" variant="warning">입장 대기</Badge></Link> },
   ];
-  const waitingColumns: Column<Student>[] = [
-    ...base,
-    { key: "at", header: "등록", render: (s) => <span className="whitespace-nowrap text-12 text-gray-500">{time(s.createdAt)}</span> },
-    { key: "action", header: "", render: (s) => <ApiButton url={`/api/students/${s.id}/admit`} label="입장 승인" /> },
-  ];
-  const admittedColumns: Column<(typeof admitted)[number]>[] = [
-    ...base,
-    { key: "at", header: "입장", render: (s) => <span className="whitespace-nowrap text-12 text-gray-500">{time(s.admittedAt!)}</span> },
-    { key: "order", header: "주문", render: (s) => s.orders[0] ? <Link href={`/admin/orders/${s.orders[0].id}`} className="font-semibold text-primary-600 hover:underline">{s.orders[0].orderNumber}</Link> : <span className="text-12 text-gray-400">사이즈 선택 중</span> },
-  ];
+
+  const select = (name: keyof StudentSearch, label: string, options: [string, string][]) => (
+    <select name={name} defaultValue={params[name] ?? ""} aria-label={label} className={field}>
+      <option value="">{label} 전체</option>
+      {options.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+    </select>
+  );
 
   return (
     <>
-      <AutoRefresh seconds={10} />
       <header>
-        <h1 className="text-20 sm:text-24 font-bold text-gray-900">학생 관리{school && <small className="ml-2 text-14 font-medium text-gray-500">{school.name}</small>}</h1>
-        <p className="mt-1 text-13 text-gray-500">사이트에서 등록한 학생을 확인하고 매장 입장을 승인합니다. 승인하면 학생 화면에서 사이즈를 고를 수 있습니다. 10초마다 새로고침됩니다.</p>
+        <h1 className="text-20 sm:text-24 font-bold text-gray-900">학생 관리</h1>
+        <p className="mt-1 text-13 text-gray-500">사이트에서 등록한 학생 전체입니다(최근 등록 순). 입장 승인은 <Link href="/admin/admission" className="text-primary-600 hover:underline">입장 승인</Link>에서 합니다.</p>
       </header>
-      <div className="flex flex-wrap items-center justify-between gap-3 mt-7">
-        <form className="flex items-center gap-2">
-          {schoolId && <input type="hidden" name="school" value={schoolId} />}
-          <input name="q" defaultValue={q} placeholder="이름 또는 연락처 4자리 이상" aria-label="학생 검색" className="w-64 h-9 px-2.5 text-13 border border-gray-200 rounded-lg bg-white" />
-          <button className="h-9 px-3 rounded-lg bg-primary-900 text-white text-13">검색</button>
-          {q && <Link href={`/admin/students${schoolId ? `?school=${schoolId}` : ""}`} className="text-13 text-gray-500 hover:underline">지우기</Link>}
-        </form>
-        <SchoolFilter schools={schools} value={schoolId} />
-      </div>
-      {q && <>
-        <h2 className="mt-5 mb-3 text-16 font-semibold text-gray-900">검색 결과 <span className="text-gray-500">{found.length}</span></h2>
-        <Table columns={[...base, { key: "state", header: "상태", render: (s) => s.orders[0] ? <Link href={`/admin/orders/${s.orders[0].id}`} className="font-semibold text-primary-600 hover:underline">{s.orders[0].orderNumber}</Link> : s.admittedAt ? <span className="text-12 text-gray-500">입장 · 주문 전</span> : <ApiButton url={`/api/students/${s.id}/admit`} label="입장 승인" /> }] as Column<(typeof found)[number]>[]} data={found} getRowKey={(s) => s.id} emptyMessage="검색 결과가 없습니다." />
-      </>}
-      <h2 className="mt-3 mb-3 text-16 font-semibold text-gray-900">입장 대기 <span className="text-primary-600">{waiting.length}</span></h2>
-      <Table columns={waitingColumns} data={waiting} getRowKey={(s) => s.id} emptyMessage="입장을 기다리는 학생이 없습니다." />
-      <h2 className="mt-8 mb-3 text-16 font-semibold text-gray-900">오늘 입장 <span className="text-gray-500">{admitted.length}</span></h2>
-      <Table columns={admittedColumns} data={admitted} getRowKey={(s) => s.id} emptyMessage="오늘 입장한 학생이 없습니다." />
+
+      {/* GET 폼: 조건이 주소에 남는다. key: 초기화·뒤로 가기(클라이언트 이동) 때 입력칸을 새 조건으로 다시 그린다. */}
+      <form key={JSON.stringify({ ...params, page: undefined })} role="search" className="mt-7 p-4 bg-white border border-gray-200 rounded-xl flex flex-col gap-3">
+        <div className="flex flex-wrap gap-2">
+          <input name="q" defaultValue={params.q ?? ""} placeholder="이름·학교·출신 학교·연락처·주문번호 등 (띄어쓰기로 여러 단어)" aria-label="검색어" className={`${input} flex-1 min-w-64`} />
+          <Button type="submit" size="small" className="h-9! px-5!">검색</Button>
+          <Link href={BASE} aria-disabled={!filtered} className={`${buttonClass("outline", "small")} h-9! inline-flex items-center ${filtered ? "" : "pointer-events-none opacity-40"}`}>초기화</Link>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          {select("school", "학교", schools.map((s) => [s.id, `${s.name} (${s.year})`]))}
+          {select("year", "입학 연도", years.map(({ admissionYear: y }) => [String(y), `${y}년`]))}
+          {select("grade", "학년", [1, 2, 3].map((g) => [String(g), `${g}학년`]))}
+          {select("gender", "성별", STUDENT_GENDERS.map((g) => [g, g]))}
+          {select("status", "상태", Object.entries(STUDENT_STATUSES))}
+          <span className="flex items-center gap-1 text-13 text-gray-600">
+            등록일
+            <input name="from" type="date" defaultValue={params.from ?? ""} aria-label="등록일 시작" className={input} />
+            ~
+            <input name="to" type="date" defaultValue={params.to ?? ""} aria-label="등록일 끝" className={input} />
+          </span>
+        </div>
+      </form>
+
+      <section className="mt-4">
+        <p className="mb-2 text-13 text-gray-600">
+          {filtered ? `조건 ${filtered}개로 ` : ""}<b>{total}</b>명{total > PAGE_SIZE && ` · ${page}/${pages} 페이지`}
+        </p>
+        <Table columns={columns} data={students} getRowKey={(s) => s.id}
+          emptyMessage={filtered ? <>조건에 맞는 학생이 없습니다. <Link href={BASE} className="font-semibold text-primary-600">초기화</Link></> : "등록된 학생이 없습니다."} />
+        <Pagination page={page} pages={pages} href={pageHref(BASE, params)} />
+      </section>
     </>
   );
 }

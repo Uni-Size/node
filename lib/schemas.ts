@@ -92,8 +92,11 @@ export const refundSchema = z.object({ method: z.enum(REFUND_METHODS, { message:
 // 품목 재고 확인: 매장에 있음 / 예약(없음 → 입고 대기). 입고되면 다시 재고 있음으로.
 export const stockSchema = z.object({ stock: z.enum(["IN_STOCK", "RESERVED"], { message: "재고 상태를 확인해주세요." }) });
 export const prepareSchema = z.object({ prepared: z.boolean({ message: "준비 여부를 확인해주세요." }) });
-// 어드민 수령 방법 변경. 택배로 바꿀 때 주문에 주소가 없으면 deliveryAddress가 필요하다(API에서 확인).
+const deliveryAddress = z.string().trim().min(5, "택배 받을 주소를 도로명 주소와 동·호수까지 입력해주세요.").max(200, "주소는 200자까지 입력할 수 있습니다.");
+// 학부모가 주문 현황 화면에서 택배 받을 주소를 입력한다
+export const customerDeliveryAddressSchema = z.object({ deliveryAddress });
+// 어드민 수령 방법 변경. 주소는 선택(없으면 학부모가 주문 현황 화면에서 입력한다).
 export const fulfillmentSchema = z.object({
   fulfillment: z.enum(["PICKUP", "DELIVERY"], { message: "수령 방법을 확인해주세요." }),
-  deliveryAddress: z.string().trim().min(5, "택배 받을 주소를 도로명 주소와 동·호수까지 입력해주세요.").max(200).optional(),
+  deliveryAddress: deliveryAddress.optional(),
 });
