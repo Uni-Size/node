@@ -1,6 +1,7 @@
 import { createHash, randomBytes, randomInt, scryptSync, timingSafeEqual } from "node:crypto";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
+import { cache } from "react";
 import { prisma } from "./prisma";
 
 // 직원과 학생은 쿠키를 따로 쓴다. 한 브라우저(매장 태블릿 등)에서 학생 등록을 해도 직원 로그인이 덮어써지지 않는다.
@@ -29,13 +30,14 @@ export async function createSession(userId: string, kind: SessionKind) {
   store.set(COOKIE_NAME[kind], token, { httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/", expires: expiresAt });
 }
 
-export async function getCurrentUser(kind: SessionKind) {
+// 한 요청 안에서는 한 번만 조회한다(레이아웃·page·logStaffView가 각각 불러도 세션 쿼리 1번). 라우트 핸들러에선 캐시 없이 매번 조회.
+export const getCurrentUser = cache(async (kind: SessionKind) => {
   const token = (await cookies()).get(COOKIE_NAME[kind])?.value;
   if (!token) return null;
   const session = await prisma.session.findUnique({ where: { tokenHash: tokenHash(token) }, include: { user: true } });
   if (!session || session.expiresAt <= new Date()) return null;
   return session.user;
-}
+});
 
 export async function deleteSession(kind: SessionKind) {
   const store = await cookies();
