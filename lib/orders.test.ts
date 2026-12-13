@@ -1,13 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { readyToHand, splitSupported, suggestedPurchaseQuantity, visibleTo } from "./orders";
-
-describe("발주 제안 수량", () => {
-  it("가용재고와 미입고 발주를 한 번씩만 차감한다", () => {
-    expect(suggestedPurchaseQuantity(6, 2, 0)).toBe(4);
-    expect(suggestedPurchaseQuantity(6, 2, 1)).toBe(3);
-  });
-  it("초과 재고가 있으면 0이다", () => expect(suggestedPurchaseQuantity(3, 5, 1)).toBe(0));
-});
+import { readyToHand, splitSupported, subtractUsed, visibleTo } from "./orders";
+import { itemState } from "./presentation";
 
 describe("나라 지원 수량 나누기", () => {
   const support = new Map([["jacket", 1]]);
@@ -17,6 +10,17 @@ describe("나라 지원 수량 나누기", () => {
   });
   it("같은 품목이 여러 줄이면 한도를 나눠 쓴다", () =>
     expect(splitSupported([{ productId: "jacket", quantity: 1 }, { productId: "jacket", quantity: 1 }], support).map((i) => i.supportedQty)).toEqual([1, 0]));
+});
+
+describe("이미 쓴 지원 수량 빼기", () => {
+  const support = new Map([["jacket", 1], ["skirt", 2]]);
+  it("다시 주문하면 이미 쓴 만큼 지원이 줄어든다", () => {
+    const left = subtractUsed(support, [{ productId: "jacket", supportedQty: 1 }, { productId: "skirt", supportedQty: 1 }]);
+    expect(left.get("jacket")).toBe(0);
+    expect(left.get("skirt")).toBe(1);
+    expect(splitSupported([{ productId: "jacket", quantity: 1 }], left)[0].supportedQty).toBe(0);
+  });
+  it("0 아래로 내려가지 않는다", () => expect(subtractUsed(support, [{ productId: "jacket", supportedQty: 3 }]).get("jacket")).toBe(0));
 });
 
 describe("성별별 품목 카드", () => {
@@ -30,11 +34,22 @@ describe("성별별 품목 카드", () => {
 });
 
 describe("당일 넘겨줄 품목", () => {
-  const item = { allocation: "ALLOCATED", preparedQty: 2, receivedQty: 0, quantity: 2 };
+  const item = { preparedQty: 2, receivedQty: 0, quantity: 2 };
   it("재고 배정 + 준비 완료 + 미수령만", () => {
     expect(readyToHand(item)).toBe(true);
-    expect(readyToHand({ ...item, allocation: "BACKORDERED" })).toBe(false);
     expect(readyToHand({ ...item, preparedQty: 1 })).toBe(false);
     expect(readyToHand({ ...item, receivedQty: 2 })).toBe(false);
   });
+});
+
+describe("주문 품목 예약·출고 표시", () => {
+  const item = { quantity: 2, receivedQty: 0 };
+  it("승인 전·취소는 표시 없음", () => {
+    expect(itemState("PENDING_APPROVAL", item)).toBeNull();
+    expect(itemState("CANCELLED", item)).toBeNull();
+  });
+  it("승인 후 받아가기 전까지는 예약", () => {
+    for (const s of ["APPROVED", "PREPARING", "READY", "PARTIALLY_RECEIVED"] as const) expect(itemState(s, item)).toBe("예약");
+  });
+  it("수령하면 출고", () => expect(itemState("RECEIVED", { quantity: 2, receivedQty: 2 })).toBe("출고"));
 });

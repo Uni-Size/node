@@ -6,14 +6,14 @@ import { ErrorMessage } from "@/components/ui/ErrorMessage";
 import type { OrderStatus } from "@prisma/client";
 
 // 주문 상태별 다음 처리 버튼. handover: 지금 넘겨줄 수 있는(준비 완료·미수령) 품목 수 —
-// 다른 품목이 발주 대기여도 준비된 품목은 먼저 수령 처리(일부 수령)할 수 있다.
+// 다른 품목이 아직 준비 중이어도 준비된 품목은 먼저 수령 처리(일부 수령)할 수 있다.
 const next: Partial<Record<OrderStatus, { action: string; label: string }>> = {
   PENDING_APPROVAL: { action: "APPROVE", label: "승인" },
-  ALLOCATED: { action: "PREPARING", label: "준비 시작" },
+  APPROVED: { action: "PREPARING", label: "준비 시작" },
   PREPARING: { action: "READY", label: "전체 준비 완료" },
   READY: { action: "RECEIVED", label: "수령 처리" },
 };
-const partial: OrderStatus[] = ["APPROVED", "ALLOCATED", "PREPARING", "PARTIALLY_RECEIVED"];
+const partial: OrderStatus[] = ["APPROVED", "PREPARING", "PARTIALLY_RECEIVED"];
 
 export function OrderActions({ id, status, handover = 0 }: { id: string; status: OrderStatus; handover?: number }) {
   const router = useRouter();
@@ -48,7 +48,6 @@ export function OrderActions({ id, status, handover = 0 }: { id: string; status:
   return (
     <div className="flex flex-col items-start gap-1">
       <div className="flex items-center gap-2">
-        {status === "APPROVED" && <span className="text-12 text-gray-500" title="입고되면 자동으로 배정됩니다">발주 대기</span>}
         {main && button(main.action, main.label)}
         {partial.includes(status) && handover > 0 && button("RECEIVED", `준비된 ${handover}개 품목 수령`, !main)}
       </div>
