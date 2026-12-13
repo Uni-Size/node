@@ -1,3 +1,4 @@
+import { sharedPurchaseTargets, supportPolicy } from "@/lib/support-policy";
 import Link from "next/link";
 import { cookies } from "next/headers";
 import { notFound } from "next/navigation";
@@ -34,16 +35,19 @@ export default async function AdminOrderPage({ params, searchParams }: { params:
   // 수령 완료·취소 전에는 품목을 더하고, 받아가지 않았고 수선이 들어가지 않은 줄은 고치거나 뺄 수 있다(각 API와 같은 기준)
   const editable = EDITABLE_STATUSES.includes(order.status);
   const skusByProduct = new Map<string, { id: string; size: string }[]>();
-  const sellable = editable ? (await prisma.schoolProduct.findMany({ where: { schoolId: order.student.schoolId }, select: { price: true, gender: true, supportedQty: true, product: { select: { id: true, name: true, skus: { select: { id: true, size: true } }, pattern: { select: { sizes: { orderBy: { sortOrder: "asc" } } } } } } }, orderBy: { product: { name: "asc" } } })) : [];
+  const sellable = editable ? (await prisma.schoolProduct.findMany({ where: { schoolId: order.student.schoolId }, select: { productId: true, price: true, gender: true, supportedQty: true, exchangesTo: { select: { toProductId: true } }, product: { select: { id: true, name: true, itemType: true, skus: { select: { id: true, size: true } }, pattern: { select: { sizes: { orderBy: { sortOrder: "asc" } } } } } } }, orderBy: { product: { name: "asc" } } })) : [];
   for (const sp of sellable) skusByProduct.set(sp.product.id, sp.product.skus.toSorted((a, b) => bySize(a.size, b.size)));
   // 이미 들어간 줄(교체 수령 등 카드에 안 보이는 품목 포함)도 사이즈를 바꿀 수 있게 목록을 채운다
   const missing = editable ? order.items.map((i) => i.sku.productId).filter((pid) => !skusByProduct.has(pid)) : [];
   if (missing.length) for (const s of await prisma.sku.findMany({ where: { productId: { in: missing } }, select: { id: true, size: true, productId: true } }))
     skusByProduct.set(s.productId, [...(skusByProduct.get(s.productId) ?? []), s].sort((a, b) => bySize(a.size, b.size)));
   // 품목 추가 칩: 학생 키·몸무게로 추천 사이즈를 먼저 고르고, 남은 나라 지원 수량을 보여준다
-  const supportLeft = editable ? await remainingSupport(prisma, order.studentId, new Map(sellable.map((sp) => [sp.product.id, sp.supportedQty]))) : new Map<string, number>();
-  const addable = sellable.filter((sp) => visibleTo(sp.gender, order.student.gender)).map((sp) => ({ id: sp.product.id, name: sp.product.name, price: sp.price, skus: skusByProduct.get(sp.product.id) ?? [],
-    recommendedSkuId: recommendedSku(sp.product.skus, sp.product.pattern.sizes, order.student.heightCm, order.student.weightKg), supportLeft: supportLeft.get(sp.product.id) ?? 0 }));
+  const policy = supportPolicy(sellable);
+  const supportLeft = editable ? await remainingSupport(prisma, order.studentId, policy) : new Map<string, number>();
+  const visibleIds = new Set(sellable.filter((sp) => visibleTo(sp.gender, order.student.gender)).map((sp) => sp.productId));
+  const purchaseTargets = sharedPurchaseTargets(sellable, visibleIds);
+  const addable = sellable.filter((sp) => visibleIds.has(sp.productId) || purchaseTargets.has(sp.productId)).map((sp) => ({ id: sp.product.id, name: sp.product.name, price: sp.price, skus: skusByProduct.get(sp.product.id) ?? [],
+    recommendedSkuId: recommendedSku(sp.product.skus, sp.product.pattern.sizes, order.student.heightCm, order.student.weightKg), supportLeft: supportLeft.get(policy.keyFor(sp.product.id)) ?? 0 }));
 
   // 담당별 탭: 카운터(품목·결제) / 재고 확인 / 수선·명찰 / 준비·수령. 탭 이름 옆 숫자는 그 담당이 처리할 일.
   const workEditable = OPEN_STATUSES.includes(order.status);

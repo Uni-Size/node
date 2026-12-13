@@ -9,7 +9,7 @@ export const POST = customerHandler<{ id: string }>({ P2025: "주문을 찾을 �
   const itemId = await prisma.$transaction(async (tx) => {
     await assertCustomerCanEdit(tx, orderId, userId);
     return addItem(tx, orderId, skuId, quantity, alterations);
-  });
+  }, { isolationLevel: "Serializable" });
   await audit(userId, "CUSTOMER_ITEM_ADDED", "OrderItem", itemId, { orderId, skuId, quantity });
   return { id: itemId };
 });
