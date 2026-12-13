@@ -10,7 +10,8 @@ function hashPassword(password: string) {
 // 관리자 계정은 항상, 데모 데이터는 APP_ENV=development일 때만 넣는다.
 // 운영 배포는 매번 시드를 돌리므로 데모 데이터가 들어가면 안 된다.
 async function main() {
-  const adminId = process.env.ADMIN_ID ?? "admin";
+  // ADMIN_EMAIL에 이메일이 들어 있어도 @ 앞부분을 아이디로 쓴다(admin@unisize.local → admin).
+  const adminId = (process.env.ADMIN_EMAIL ?? "admin").split("@")[0];
   const adminPassword = process.env.ADMIN_PASSWORD ?? "change-this-before-production";
   const admin = await db.user.upsert({
     where: { loginId: adminId },

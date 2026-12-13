@@ -6,7 +6,7 @@ import { requireStaff } from "@/lib/auth";
 // ponytail: 외부 플로우 확인용으로 운영에서도 관리자 계정을 미리 채운다(페이지 소스에 비밀번호 노출).
 // 실사용자 받기 전에 `process.env.NODE_ENV === "production" ? undefined :` 조건을 되살릴 것.
 const devDefaults = {
-  loginId: process.env.ADMIN_ID ?? "admin",
+  loginId: (process.env.ADMIN_EMAIL ?? "admin").split("@")[0],
   password: process.env.ADMIN_PASSWORD ?? "change-this-before-production",
 };
 

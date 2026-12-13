@@ -20,7 +20,7 @@ npm run db:seed
 npm run dev
 ```
 
-관리자 계정은 `.env`의 `ADMIN_ID`, `ADMIN_PASSWORD`로 생성됩니다. 운영 전에 기본 비밀번호를 반드시 변경하고 `npm run db:seed`를 다시 실행하세요.
+관리자 계정은 `.env`의 `ADMIN_EMAIL`, `ADMIN_PASSWORD`로 생성됩니다. 운영 전에 기본 비밀번호를 반드시 변경하고 `npm run db:seed`를 다시 실행하세요.
 
 - 고객 시작: `http://localhost:3000`
 - 매장 관리자: `http://localhost:3000/admin`
@@ -89,7 +89,7 @@ exit   # 재접속해야 docker 그룹 적용
 git clone https://github.com/Uni-Size/node.git unisize && cd unisize
 cat > .env <<EOF
 POSTGRES_PASSWORD=$(openssl rand -hex 24)
-ADMIN_ID=admin
+ADMIN_EMAIL=admin@unisize.local
 ADMIN_PASSWORD=<8자 이상 강한 비밀번호>
 SITE_ADDRESS=<EIP의 점을 대시로>.sslip.io
 EOF
