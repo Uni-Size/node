@@ -10,7 +10,8 @@ import { ApiButton } from "@/components/api-form";
 import { OrderActions } from "@/components/order-actions";
 import { WorkControl } from "@/components/work-control";
 import { ItemEditor } from "@/components/item-editor";
-import { OPEN_STATUSES, readyToHand } from "@/lib/orders";
+import { ItemAdder } from "@/components/item-adder";
+import { EDITABLE_STATUSES, OPEN_STATUSES, lineLocked, readyToHand, visibleTo } from "@/lib/orders";
 import { OrderSlip, slipInclude } from "@/components/order-slip";
 
 export const dynamic = "force-dynamic";
@@ -25,11 +26,16 @@ export default async function AdminOrderPage({ params }: { params: Promise<{ id:
     include: { ...slipInclude, receipts: true },
   });
   if (!order) notFound();
-  // 승인 전에는 스태프가 사이즈·수량을 고칠 수 있다(같은 품목의 사이즈 목록)
-  const editable = order.status === "PENDING_APPROVAL";
+  // 수령 완료·취소 전에는 스태프가 품목을 더하고, 결제·수령 전인 줄은 사이즈·수량을 고치거나 뺄 수 있다(각 API와 같은 기준)
+  const editable = EDITABLE_STATUSES.includes(order.status);
   const skusByProduct = new Map<string, { id: string; size: string }[]>();
-  if (editable) for (const s of await prisma.sku.findMany({ where: { productId: { in: order.items.map((i) => i.sku.productId) } }, select: { id: true, size: true, productId: true } }))
+  const sellable = editable ? (await prisma.schoolProduct.findMany({ where: { schoolId: order.student.schoolId }, select: { price: true, gender: true, product: { select: { id: true, name: true, skus: { select: { id: true, size: true } } } } }, orderBy: { product: { name: "asc" } } })) : [];
+  for (const sp of sellable) skusByProduct.set(sp.product.id, sp.product.skus.toSorted((a, b) => bySize(a.size, b.size)));
+  // 이미 들어간 줄(교체 수령 등 카드에 안 보이는 품목 포함)도 사이즈를 바꿀 수 있게 목록을 채운다
+  const missing = editable ? order.items.map((i) => i.sku.productId).filter((pid) => !skusByProduct.has(pid)) : [];
+  if (missing.length) for (const s of await prisma.sku.findMany({ where: { productId: { in: missing } }, select: { id: true, size: true, productId: true } }))
     skusByProduct.set(s.productId, [...(skusByProduct.get(s.productId) ?? []), s].sort((a, b) => bySize(a.size, b.size)));
+  const addable = sellable.filter((sp) => visibleTo(sp.gender, order.student.gender)).map((sp) => ({ id: sp.product.id, name: sp.product.name, price: sp.price, skus: skusByProduct.get(sp.product.id) ?? [] }));
 
   // 작업(수선·명찰)은 준비 완료 전까지, 품목 준비는 재고 배정 후부터 바꿀 수 있다(각 API와 같은 기준).
   // 승인 후(일부 수령 포함) 품목마다 준비하고, 준비된 품목은 먼저 넘겨줄 수 있다.
@@ -73,7 +79,7 @@ export default async function AdminOrderPage({ params }: { params: Promise<{ id:
   };
 
   const columns: Column<Item>[] = [
-    { key: "item", header: "품목", render: (i) => editable
+    { key: "item", header: "품목", render: (i) => editable && !lineLocked(i)
       ? <ItemEditor key={`${i.skuId}-${i.quantity}`} id={i.id} name={i.sku.product.name} skuId={i.skuId} quantity={i.quantity} skus={skusByProduct.get(i.sku.productId) ?? []} />
       : <span className="whitespace-nowrap">{i.sku.product.name} <b>{i.sku.size}</b> × {i.quantity}</span> },
     { key: "state", header: "예약·출고", render: (i) => { const s = itemState(order.status, i); return s ? <Badge size="small" variant={s === "출고" ? "success" : "info"}>{s}</Badge> : <span className="text-12 text-gray-400">-</span>; } },
@@ -110,6 +116,8 @@ export default async function AdminOrderPage({ params }: { params: Promise<{ id:
           {preparing && <span className="text-13 text-gray-600">준비 <b>{prepared}</b> / {order.items.length} · 모두 준비되면 자동으로 수령 가능이 됩니다. 입고 대기 품목이 있어도 준비된 품목은 먼저 수령 처리할 수 있습니다</span>}
         </div>
         <Table columns={columns} data={order.items} getRowKey={(i) => i.id} />
+        {editable && <ItemAdder orderId={order.id} products={addable} />}
+        {editable && <p className="mt-2 text-12 text-gray-500">결제를 시작했거나 받아간 품목은 고칠 수 없습니다. 고치려면 결제를 −1로 되돌려 주세요. 품목을 바꾸면 지원 수량을 다시 나눕니다.</p>}
         {order.receipts.length > 0 && <p className="mt-3 text-12 text-gray-500">수령인: {order.receipts.map((r) => `${r.receiverName} (${day(r.createdAt)})`).join(", ")}</p>}
         </div>
       </section>

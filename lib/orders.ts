@@ -15,14 +15,34 @@ export async function approveOrder(orderId: string, actorId?: string) {
   await prisma.auditLog.create({ data: { userId: actorId, action: "ORDER_APPROVED", entityType: "Order", entityId: orderId } });
 }
 
-// 주문 수정 후 나라 지원 수량을 처음부터 다시 나눈다(앞 줄부터, 품목별 남은 지원 한도까지). 결제 개수는 새 결제 대상을 넘지 않게 줄인다.
-// 남은 한도 = 학교 지원 수량 − 이 학생의 다른 주문에서 이미 쓴 지원분(이 주문 자신은 빼고 센다).
+// 스태프가 품목을 추가·수정·삭제할 수 있는 주문 상태(수령 완료·취소 전). 줄 단위로는 결제·수령 전인 줄만 고친다.
+export const EDITABLE_STATUSES: OrderStatus[] = ["PENDING_APPROVAL", "APPROVED", "PREPARING", "READY", "PARTIALLY_RECEIVED"];
+export const lineLocked = (i: { paidQty: number; receivedQty: number }) => i.paidQty > 0 || i.receivedQty > 0;
+
+// 주문 수정 후 나라 지원 수량을 다시 나눈다(앞 줄부터, 품목별 남은 지원 한도까지).
+// 남은 한도 = 학교 지원 수량 − 이 학생의 다른 주문에서 쓴 지원분 − 이 주문의 결제·수령한 줄 지원분.
+// 결제·수령한 줄은 지원분을 바꾸지 않는다(돈을 받은 뒤 지원분이 바뀌면 결제 기록이 어긋난다).
 export async function resplitSupport(tx: Prisma.TransactionClient, orderId: string) {
-  const order = await tx.order.findUniqueOrThrow({ where: { id: orderId }, select: { studentId: true, student: { select: { schoolId: true } }, items: { orderBy: { id: "asc" }, select: { id: true, quantity: true, paidQty: true, exchangedFromProductId: true, sku: { select: { productId: true } } } } } });
+  const order = await tx.order.findUniqueOrThrow({ where: { id: orderId }, select: { studentId: true, student: { select: { schoolId: true } }, items: { orderBy: { id: "asc" }, select: { id: true, quantity: true, paidQty: true, receivedQty: true, supportedQty: true, exchangedFromProductId: true, sku: { select: { productId: true } } } } } });
   const limits = await tx.schoolProduct.findMany({ where: { schoolId: order.student.schoolId }, select: { productId: true, supportedQty: true } });
-  const left = await remainingSupport(tx, order.studentId, new Map(limits.map((l) => [l.productId, l.supportedQty])), orderId);
-  const split = splitSupported(order.items.map((i) => ({ ...i, productId: i.exchangedFromProductId ?? i.sku.productId })), left);
-  for (const i of split) await tx.orderItem.update({ where: { id: i.id }, data: { supportedQty: i.supportedQty, paidQty: Math.min(i.paidQty, i.quantity - i.supportedQty) } });
+  const items = order.items.map((i) => ({ ...i, productId: i.exchangedFromProductId ?? i.sku.productId }));
+  const otherOrders = await remainingSupport(tx, order.studentId, new Map(limits.map((l) => [l.productId, l.supportedQty])), orderId);
+  const left = subtractUsed(otherOrders, items.filter(lineLocked));
+  for (const i of splitSupported(items.filter((i) => !lineLocked(i)), left)) await tx.orderItem.update({ where: { id: i.id }, data: { supportedQty: i.supportedQty } });
+}
+
+// 품목을 더하거나 빼면 주문 상태를 맞춘다: 수령 가능인데 준비 안 된 줄이 생기면 준비 중으로,
+// 준비 중인데 남은 줄이 모두 준비됐으면 수령 가능으로, 일부 수령인데 남은 줄이 없으면 수령 완료로.
+export async function syncOrderProgress(tx: Prisma.TransactionClient, orderId: string) {
+  const order = await tx.order.findUniqueOrThrow({ where: { id: orderId }, select: { status: true, items: { select: { quantity: true, preparedQty: true, receivedQty: true } } } });
+  const allPrepared = order.items.every((i) => i.preparedQty >= i.quantity);
+  const allReceived = order.items.every((i) => i.receivedQty >= i.quantity);
+  const next: OrderStatus | null =
+    order.status === "READY" && !allPrepared ? "PREPARING"
+    : order.status === "PREPARING" && allPrepared ? "READY"
+    : order.status === "PARTIALLY_RECEIVED" && allReceived ? "RECEIVED"
+    : null;
+  if (next) await tx.order.update({ where: { id: orderId }, data: { status: next, ...(next === "READY" && { readyAt: new Date() }), ...(next === "RECEIVED" && { receivedAt: new Date() }) } });
 }
 
 // 학생이 이미 받은(주문한) 지원 수량을 빼고 남은 지원 수량. 취소한 주문은 세지 않는다.
