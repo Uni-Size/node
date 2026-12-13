@@ -112,7 +112,7 @@ docker compose -f docker-compose.prod.yml logs -f migrate app   # 확인용
 
 ### 5. CI/CD (GitHub Actions)
 
-`main`에 push하면 [.github/workflows/deploy.yml](.github/workflows/deploy.yml)이 타입 체크·테스트 후 EC2에 SSH로 접속해 4단계를 자동 실행하고 `/api/health`로 확인합니다. Actions 탭에서 수동 실행(`workflow_dispatch`)도 됩니다.
+`develop`에 push(머지)하면 [.github/workflows/deploy.yml](.github/workflows/deploy.yml)이 타입 체크·테스트 후 EC2에 SSH로 접속해 4단계를 자동 실행하고 `/api/health`로 확인합니다. Actions 탭에서 수동 실행(`workflow_dispatch`)도 됩니다.
 
 최초 1회 설정:
 
