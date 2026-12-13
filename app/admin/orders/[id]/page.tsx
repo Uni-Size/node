@@ -79,8 +79,8 @@ export default async function AdminOrderPage({ params }: { params: Promise<{ id:
   };
 
   const columns: Column<Item>[] = [
-    { key: "item", header: "품목", render: (i) => editable && !lineLocked(i)
-      ? <ItemEditor key={`${i.skuId}-${i.quantity}`} id={i.id} name={i.sku.product.name} skuId={i.skuId} quantity={i.quantity} skus={skusByProduct.get(i.sku.productId) ?? []} />
+    { key: "item", header: "품목", render: (i) => editable && i.receivedQty === 0
+      ? <ItemEditor key={`${i.skuId}-${i.quantity}`} id={i.id} name={i.sku.product.name} skuId={i.skuId} quantity={i.quantity} skus={skusByProduct.get(i.sku.productId) ?? []} sizeOnly={lineLocked(i)} />
       : <span className="whitespace-nowrap">{i.sku.product.name} <b>{i.sku.size}</b> × {i.quantity}</span> },
     { key: "state", header: "예약·출고", render: (i) => { const s = itemState(order.status, i); return s ? <Badge size="small" variant={s === "출고" ? "success" : "info"}>{s}</Badge> : <span className="text-12 text-gray-400">-</span>; } },
     { key: "payment", header: "결제", render: pay },
@@ -117,7 +117,7 @@ export default async function AdminOrderPage({ params }: { params: Promise<{ id:
         </div>
         <Table columns={columns} data={order.items} getRowKey={(i) => i.id} />
         {editable && <ItemAdder orderId={order.id} products={addable} />}
-        {editable && <p className="mt-2 text-12 text-gray-500">결제를 시작했거나 받아간 품목은 고칠 수 없습니다. 고치려면 결제를 −1로 되돌려 주세요. 품목을 바꾸면 지원 수량을 다시 나눕니다.</p>}
+        {editable && <p className="mt-2 text-12 text-gray-500">결제를 기록한 품목은 사이즈만 바꿀 수 있고, 수량을 바꾸거나 빼려면 결제를 −1로 되돌려 주세요. 받아간 품목은 고칠 수 없습니다. 품목을 바꾸면 지원 수량을 다시 나눕니다.</p>}
         {order.receipts.length > 0 && <p className="mt-3 text-12 text-gray-500">수령인: {order.receipts.map((r) => `${r.receiverName} (${day(r.createdAt)})`).join(", ")}</p>}
         </div>
       </section>
