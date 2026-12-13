@@ -1,22 +1,18 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowLeftRight, Check, ChevronDown, Gift, Minus, Plus, X } from "lucide-react";
 import { postJson } from "@/lib/api";
 import { ErrorMessage } from "@/components/ui/ErrorMessage";
 import { Button } from "@/components/ui/Button";
 import { seasonLabel } from "@/lib/presentation";
+import { MAX_EXTRA, restoreOrderDraft, type Draft, type DraftLine, type DraftRow } from "@/lib/order-draft";
 
 // hidden: 학생 성별에 안 맞아 카드로는 안 보이고 교체 대상으로만 쓰는 품목
 type Season = "WINTER" | "SUMMER";
 type Product = { id: string; name: string; season: Season; price: number; supported: number; hidden: boolean; exchangeTo: string[]; skus: { id: string; size: string }[]; recommended?: string; alterations: { id: string; name: string; required: boolean }[] };
-// 카드(품목)마다: 실제로 받을 품목(교체 시 다른 품목), 사이즈, 추가 구입 수량, 다른 사이즈 추가 구입. 수령 방법(택배)은 어드민이 정한다.
-type Line = { skuId: string; qty: number };
-// alts: 수선 종류 ID → 손님이 쓴 수선 내용. 선택 수선은 체크하면 키가 생긴다.
-type Row = { receive: string; skuId: string; extra: number; more: Line[]; alts: Record<string, string> };
 
 const won = (n: number) => `${n.toLocaleString("ko-KR")}원`;
-const MAX_EXTRA = 10;
 // 받침에 맞는 '로/으로' (ㄹ 받침은 '로'): 바지로, 생활복으로, 교복바지로
 const ro = (word: string) => { const c = word.charCodeAt(word.length - 1) - 0xac00; const j = c >= 0 && c <= 11171 ? c % 28 : 0; return `${word}${j === 0 || j === 8 ? "로" : "으로"}`; };
 
@@ -55,25 +51,54 @@ function Stepper({ value, min, onChange, label }: { value: number; min: number; 
   );
 }
 
-export function OrderCreateForm({ studentId, products: all }: { studentId: string; products: Product[] }) {
+export function OrderCreateForm({ studentId, guardianId, products: all }: { studentId: string; guardianId: string; products: Product[] }) {
   const products = all.filter((p) => !p.hidden);
   const router = useRouter();
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [idempotencyKey] = useState(() => crypto.randomUUID());
+  const storageKey = `unisize:order-draft:v1:${guardianId}:${studentId}`;
+  const defaults = useMemo(() => restoreOrderDraft(all), [all]);
+  const [draft, setDraft] = useState(defaults);
+  const latestDraft = useRef(draft);
+  const [ready, setReady] = useState(false);
+  const [storageError, setStorageError] = useState(false);
+  const rows = { ...defaults.rows, ...draft.rows };
+
+  useEffect(() => {
+    try {
+      const restored = restoreOrderDraft(all, sessionStorage.getItem(storageKey));
+      latestDraft.current = restored;
+      setDraft(restored);
+    } catch {
+      setStorageError(true);
+    }
+    setReady(true);
+  }, [all, storageKey]);
+
+  function saveDraft(next: Draft) {
+    latestDraft.current = next;
+    setDraft(next);
+    try {
+      sessionStorage.setItem(storageKey, JSON.stringify(next));
+      setStorageError(false);
+    } catch {
+      setStorageError(true);
+    }
+  }
+
   // 동복·하복 탭: 품목이 있는 계절만 탭으로 보여 준다
   const seasons = (["WINTER", "SUMMER"] as const).filter((s) => products.some((p) => p.season === s));
   const [tab, setTab] = useState<Season>(seasons[0] ?? "WINTER");
-  // 지원 품목은 추가 구입 0부터, 지원 없는 품목은 고르면 1벌부터. 지원(필수) 품목은 추천 사이즈를 미리 고른다
-  const [rows, setRows] = useState<Record<string, Row>>(() =>
-    Object.fromEntries(products.map((p) => [p.id, { receive: p.id, skuId: p.supported > 0 ? p.recommended ?? "" : "", extra: p.supported > 0 ? 0 : 1, more: [] as Line[], alts: {} as Record<string, string> }])),
-  );
   const byId = new Map(all.map((p) => [p.id, p]));
-  const update = (id: string, patch: Partial<Row>) => setRows((r) => ({ ...r, [id]: { ...r[id], ...patch } }));
-  const setMore = (id: string, i: number, patch: Partial<Line> | null) =>
+  const update = (id: string, patch: Partial<DraftRow>) => {
+    const current = latestDraft.current;
+    saveDraft({ ...current, rows: { ...current.rows, [id]: { ...current.rows[id], ...patch } } });
+  };
+  const setMore = (id: string, i: number, patch: Partial<DraftLine> | null) =>
     update(id, { more: patch ? rows[id].more.map((l, j) => (j === i ? { ...l, ...patch } : l)) : rows[id].more.filter((_, j) => j !== i) });
   // 유료 수량 = 첫 사이즈 추가분 + 사이즈를 고른 다른 사이즈 줄
-  const paidQty = (r: Row) => r.extra + r.more.reduce((n, l) => n + (l.skuId ? l.qty : 0), 0);
+  const paidQty = (r: DraftRow) => r.extra + r.more.reduce((n, l) => n + (l.skuId ? l.qty : 0), 0);
 
   // 사이즈를 고른 카드만 주문에 들어간다
   const picked = products.filter((p) => rows[p.id].skuId);
@@ -81,6 +106,7 @@ export function OrderCreateForm({ studentId, products: all }: { studentId: strin
 
   async function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    if (!ready || loading) return;
     setError("");
     // 다른 탭의 필수 품목은 브라우저 required 검사에 안 걸려서 직접 확인하고 그 탭으로 옮긴다
     const missing = products.find((p) => p.supported > 0 && !rows[p.id].skuId);
@@ -110,11 +136,19 @@ export function OrderCreateForm({ studentId, products: all }: { studentId: strin
       setLoading(false);
       return setError((err as Error).message);
     }
+    try {
+      sessionStorage.removeItem(storageKey);
+    } catch {
+      // 주문 저장은 완료됐으므로 주문 상세로 이동한다.
+    }
     router.replace(`/order/${j.id}`);
   }
 
+  if (!ready) return <p role="status" className="mt-6 text-14 text-gray-500">사이즈 입력 내용을 불러오는 중이에요.</p>;
+
   return (
     <form onSubmit={submit} className="mt-6 flex flex-col gap-4">
+      {storageError && <ErrorMessage>이 탭에 입력 내용을 임시 저장할 수 없어요.</ErrorMessage>}
       {seasons.length > 1 && (
         <div role="tablist" aria-label="계절" className="flex gap-1 border-b border-gray-200">
           {seasons.map((s) => {

@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { LockKeyhole } from "lucide-react";
+import { ChevronDown, LockKeyhole } from "lucide-react";
 import { Brand } from "@/components/brand";
 import { MobileShell } from "@/components/mobile-shell";
 import { PhoneVerifyForm } from "@/components/phone-verify-form";
@@ -60,9 +60,24 @@ export default async function VisitPage() {
             </ul>
           </>
         )}
-        <h2 className={`${students.length ? "mt-10 text-18" : "mt-3 text-24"} font-bold text-gray-900`}>{students.length ? "학생 추가" : <>측정할 학생 정보를<br/>입력해주세요.</>}</h2>
-        <p className="mt-2 text-14 text-gray-500">필수 정보는 주문과 수령 확인에 사용됩니다.</p>
-        <StudentRegistrationForm schools={schools} devDefaults={devDefaults}/>
+        {students.length > 0 ? (
+          <details className="group mt-8 rounded-xl border border-gray-200 px-4">
+            <summary className="flex cursor-pointer list-none items-center justify-between gap-3 py-4 text-16 font-semibold text-gray-900 [&::-webkit-details-marker]:hidden">
+              학생 추가
+              <ChevronDown aria-hidden="true" className="size-4 text-gray-500 group-open:rotate-180" />
+            </summary>
+            <div className="pb-4">
+              <p className="text-14 text-gray-500">필수 정보는 주문과 수령 확인에 사용됩니다.</p>
+              <StudentRegistrationForm schools={schools} devDefaults={devDefaults}/>
+            </div>
+          </details>
+        ) : (
+          <>
+            <h1 className="mt-3 text-24 font-bold text-gray-900">측정할 학생 정보를<br/>입력해주세요.</h1>
+            <p className="mt-2 text-14 text-gray-500">필수 정보는 주문과 수령 확인에 사용됩니다.</p>
+            <StudentRegistrationForm schools={schools} devDefaults={devDefaults}/>
+          </>
+        )}
         {privacy}
       </section>
     </MobileShell>
