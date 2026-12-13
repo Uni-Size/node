@@ -52,20 +52,25 @@ export default async function AdminOrderPage({ params, searchParams }: { params:
   const addable = sellable.filter((sp) => visibleIds.has(sp.productId) || purchaseTargets.has(sp.productId)).map((sp) => ({ id: sp.product.id, name: sp.product.name, price: sp.price, skus: skusByProduct.get(sp.product.id) ?? [],
     recommendedSkuId: recommendedSku(sp.product.skus, sp.product.pattern.sizes, order.student.heightCm, order.student.weightKg), supportLeft: supportLeft.get(policy.keyFor(sp.product.id)) ?? 0 }));
 
-  // 담당별 탭: 카운터(품목·결제) / 재고 확인 / 수선·명찰 / 준비·수령. 탭 이름 옆 숫자는 그 담당이 처리할 일.
+  // 담당별 탭: 시착 / 카운터(결제) / 재고 확인 / 수선·명찰 / 준비·수령(품목 수정 포함). 탭 이름 옆 숫자는 그 담당이 처리할 일.
   const workEditable = OPEN_STATUSES.includes(order.status);
   const stockEditable = (RESERVED_STATUSES as readonly string[]).includes(order.status);
   const pay = paymentSummary(order);
   const payment = pay.state;
   const open = order.items.filter((i) => i.receivedQty < i.quantity);
   const tabs = [
-    { key: "counter", label: "품목·결제", count: payment === "AWAITING" || payment === "REFUND" ? paymentStateLabel[payment] : null },
+    { key: "fitting", label: "시착", count: null },
+    { key: "counter", label: "결제", count: payment === "AWAITING" || payment === "REFUND" ? paymentStateLabel[payment] : null },
     { key: "stock", label: "재고 확인", count: stockEditable ? open.filter((i) => i.stock !== "IN_STOCK").length : null },
     { key: "work", label: "수선·명찰", count: workEditable ? open.filter((i) => busy(i.alteration) || busy(i.nameTag)).length : null },
     { key: "prep", label: "준비·수령", count: workEditable ? `${order.items.filter((i) => i.preparedQty >= i.quantity).length}/${order.items.length}` : null },
   ];
   const wanted = (await searchParams).tab ?? (await cookies()).get(ORDER_TAB_COOKIE)?.value;
   const tab = tabs.find((t) => t.key === wanted)?.key ?? "counter";
+  // 시착: 학생 키·몸무게로 고른 추천 사이즈와 주문 사이즈를 나란히 보여 준다(사이즈 변경은 준비 담당이 품목 수정으로)
+  const fitProducts = tab === "fitting" ? await prisma.product.findMany({ where: { id: { in: order.items.map((i) => i.sku.productId) } },
+    select: { id: true, skus: { select: { id: true, size: true } }, pattern: { select: { sizes: { orderBy: { sortOrder: "asc" } } } } } }) : [];
+  const recommendedSize = new Map(fitProducts.map((p) => { const id = recommendedSku(p.skus, p.pattern.sizes, order.student.heightCm, order.student.weightKg); return [p.id, p.skus.find((s) => s.id === id)?.size]; }));
 
   type Item = (typeof order.items)[number];
   const lock = (i: Item) => (i.receivedQty > 0 ? "수령 완료 · 교환·환불 불가" : altered(i) ? "수선 진행 · 교환·환불 불가" : null);
@@ -99,7 +104,12 @@ export default async function AdminOrderPage({ params, searchParams }: { params:
     if (i.stock === "RESERVED") return <span className="text-12 text-gray-500">입고되면 준비</span>;
     return <ApiButton url={`/api/order-items/${i.id}/prepare`} body={{ prepared: true }} label="준비 완료" lockable />;
   };
+  const fitSize = (i: Item) => {
+    const rec = recommendedSize.get(i.sku.productId);
+    return <span className="whitespace-nowrap"><b>{i.sku.size}</b>{rec && rec !== i.sku.size && <small className="ml-2 text-12 text-yellow-700">추천 {rec}</small>}</span>;
+  };
   const columns: Record<string, Column<Item>[]> = {
+    fitting: [{ key: "item", header: "품목", render: (i) => <span className="whitespace-nowrap">{i.sku.product.name} × {i.quantity}</span> }, { key: "size", header: "주문 사이즈", render: fitSize }, { key: "alteration", header: "수선", render: (i) => work(i, "alteration") }],
     stock: [{ key: "item", header: "품목", render: itemCell }, { key: "state", header: "상태", render: stateBadge }, { key: "stock", header: "재고 확인", render: stockCell }],
     work: [{ key: "item", header: "품목", render: itemCell }, { key: "alteration", header: "수선", render: (i) => work(i, "alteration") }, { key: "nameTag", header: "명찰", render: (i) => work(i, "nameTag") }],
     prep: [{ key: "item", header: "품목", render: itemCell }, { key: "state", header: "상태", render: stateBadge }, { key: "prepare", header: "준비", render: prep },
@@ -136,8 +146,16 @@ export default async function AdminOrderPage({ params, searchParams }: { params:
         {/* 좁은 화면에서는 담당 일(탭 내용)을 먼저, 주문서를 아래에 */}
         <div className="order-last xl:order-first"><OrderSlip order={order} staff /></div>
         <div className="space-y-4">
+          {tab === "fitting" && <>
+            <div className="flex flex-wrap gap-x-6 gap-y-1 p-3 bg-white border border-gray-200 rounded-xl text-14">
+              <span>성별 <b>{order.student.gender}</b></span>
+              <span>키 <b>{order.student.heightCm ?? "-"}cm</b></span>
+              <span>몸무게 <b>{order.student.weightKg ?? "-"}kg</b></span>
+            </div>
+            <p className="text-13 text-gray-600">입어 보고 기장이 맞지 않으면 <b>수선 요청</b>을 눌러 길이를 적어주세요. 사이즈를 바꿔야 하면 준비 담당에게 알려주세요(준비·수령 탭의 품목 수정).</p>
+            <Table columns={columns.fitting} data={order.items} getRowKey={(i) => i.id} />
+          </>}
           {tab === "counter" && <>
-            <OrderItemsEditor orderId={order.id} lines={editorLines} products={addable} editable={editable} />
             <PaymentPanel orderId={order.id} {...pay} revertable={order.status !== "RECEIVED"}
               entries={order.payments.map((p) => ({ id: p.id, amount: p.amount, method: p.method, note: p.note, paidAt: p.paidAt.toISOString(), by: p.user?.name ?? null }))} />
           </>}
@@ -147,9 +165,10 @@ export default async function AdminOrderPage({ params, searchParams }: { params:
           </>}
           {tab === "work" && <Table columns={columns.work} data={order.items} getRowKey={(i) => i.id} />}
           {tab === "prep" && <>
+            <OrderItemsEditor orderId={order.id} lines={editorLines} products={addable} editable={editable} />
             {order.status !== "PENDING_APPROVAL" && (
               <div className="flex flex-wrap items-center justify-between gap-3 p-3 bg-white border border-gray-200 rounded-xl">
-                <span className="text-13 text-gray-600">{payment === "REFUND" ? `넘겨줄 수 있어요. 카운터에서 ${(-pay.balance).toLocaleString("ko-KR")}원 환불을 기록해야 해요.` : settled(payment) ? "결제가 끝났어요. 준비된 품목부터 넘겨줄 수 있어요." : payment === "BEFORE" ? "재고 확인과 결제가 끝나야 넘겨줄 수 있어요." : `결제 카운터에서 ${pay.balance.toLocaleString("ko-KR")}원을 받아야 넘겨줄 수 있어요.`}</span>
+                <span className="text-13 text-gray-600">{payment === "REFUND" ? `넘겨줄 수 있어요. 카운터에서 ${(-pay.balance).toLocaleString("ko-KR")}원 환불을 기록해야 해요.` : payment === "NONE" ? "0원 주문이라 결제 단계가 없어요. 준비된 품목부터 넘겨줄 수 있어요." : settled(payment) ? "결제가 끝났어요. 준비된 품목부터 넘겨줄 수 있어요." : payment === "BEFORE" ? "재고 확인과 결제가 끝나야 넘겨줄 수 있어요." : `결제 카운터에서 ${pay.balance.toLocaleString("ko-KR")}원을 받아야 넘겨줄 수 있어요.`}</span>
                 <OrderActions id={order.id} status={order.status} handover={order.items.filter(readyToHand).length} payment={payment} showPay={false} />
               </div>
             )}
