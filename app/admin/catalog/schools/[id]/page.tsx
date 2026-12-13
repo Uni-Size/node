@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import type { Season } from "@prisma/client";
-import { genderLabel, partLabel, seasonLabel, selectClass } from "@/lib/presentation";
+import { byProduct, genderLabel, partLabel, seasonLabel, selectClass } from "@/lib/presentation";
 import { buttonClass } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { Table, type Column } from "@/components/ui/Table";
@@ -21,13 +21,14 @@ export default async function SchoolDetailPage({ params, searchParams }: { param
       where: { id },
       include: { products: { include: { product: { include: { _count: { select: { skus: true } }, pattern: { select: { part: true, season: true } } } }, exchangesTo: { select: { toProductId: true } } }, orderBy: { product: { name: "asc" } } } },
     }),
-    prisma.product.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true, category: true } }),
+    prisma.product.findMany({ select: { id: true, name: true, category: true, itemType: true } }).then((ps) => ps.sort(byProduct)),
     add === "new" ? prisma.pattern.findMany({
       select: { id: true, name: true, part: true, gender: true, season: true },
       orderBy: [{ season: "asc" }, { name: "asc" }],
     }) : [],
   ]);
   if (!school) notFound();
+  school.products.sort((a, b) => byProduct(a.product, b.product));
 
   const here = `/admin/catalog/schools/${id}`;
   const editing = school.products.find((sp) => sp.productId === edit);

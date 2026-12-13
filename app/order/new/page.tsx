@@ -8,7 +8,7 @@ import { prisma } from "@/lib/prisma";
 import { remainingSupport, visibleTo } from "@/lib/orders";
 import { sharedPurchaseTargets, supportPolicy } from "@/lib/support-policy";
 import { recommendedSku } from "@/lib/size-chart";
-import { bySize } from "@/lib/presentation";
+import { byProduct, bySize } from "@/lib/presentation";
 
 export const dynamic="force-dynamic";
 // 패턴 사이즈표 중 이 품목에 실제로 있는 사이즈만 놓고 추천한다
@@ -32,4 +32,4 @@ const supported = (productId: string) => {
   if (policy.sharedKeys.has(key) && supportCard.get(key) !== productId) return 0;
   return left.get(key) ?? 0;
 };
-const products=student.school.products.filter(sp=>needed.has(sp.productId)).map(sp=>({id:sp.product.id,name:sp.product.name,season:sp.product.pattern.season,price:sp.price,supported:supported(sp.productId),sharedSupport:policy.sharedKeys.has(policy.keyFor(sp.productId)),hidden:!visible.includes(sp) && !purchaseTargets.has(sp.productId),exchangeTo:sp.exchangesTo.map(e=>e.toProductId),skus:sp.product.skus.map(s=>({id:s.id,size:s.size})).sort((a,b)=>bySize(a.size,b.size)),recommended:recommended(sp.product,student),alterations:sp.product.pattern.alterations.map(a=>({id:a.alterationTypeId,name:a.alterationType.name,required:a.required}))}));return <MobileShell backHref="/visit" title={<Brand small/>}><section className="px-7 py-8"><p className="text-12 font-bold text-primary-500">{student.school.name}</p><h1 className="mt-3 text-24 font-bold">{student.name} 학생의<br/>사이즈를 선택해주세요.</h1><p className="mt-2 text-14 text-gray-500">스태프 승인 후 순서대로 준비됩니다.</p><OrderCreateForm key={student.id} studentId={student.id} guardianId={user.id} products={products}/></section></MobileShell>}
+const products=student.school.products.filter(sp=>needed.has(sp.productId)).toSorted((a,b)=>byProduct(a.product,b.product)).map(sp=>({id:sp.product.id,name:sp.product.name,season:sp.product.pattern.season,price:sp.price,supported:supported(sp.productId),sharedSupport:policy.sharedKeys.has(policy.keyFor(sp.productId)),hidden:!visible.includes(sp) && !purchaseTargets.has(sp.productId),exchangeTo:sp.exchangesTo.map(e=>e.toProductId),skus:sp.product.skus.map(s=>({id:s.id,size:s.size})).sort((a,b)=>bySize(a.size,b.size)),recommended:recommended(sp.product,student),alterations:sp.product.pattern.alterations.map(a=>({id:a.alterationTypeId,name:a.alterationType.name,required:a.required}))}));return <MobileShell backHref="/visit" title={<Brand small/>}><section className="px-7 py-8"><p className="text-12 font-bold text-primary-500">{student.school.name}</p><h1 className="mt-3 text-24 font-bold">{student.name} 학생의<br/>사이즈를 선택해주세요.</h1><p className="mt-2 text-14 text-gray-500">스태프 승인 후 순서대로 준비됩니다.</p><OrderCreateForm key={student.id} studentId={student.id} guardianId={user.id} products={products}/></section></MobileShell>}
