@@ -48,7 +48,7 @@ export default async function ProductDetailPage({ params, searchParams }: {
         </div>
         <div className="flex items-center gap-3">
           {!fromSchool && <DeleteButton url={`/api/products/${id}`} confirmText={`'${product.name}' 품목을 삭제할까요?`} redirectTo={listHref} label="품목 삭제" />}
-          <Link href={listHref} className={buttonClass("outline", "small")}>{fromSchool ? "이 학교 품목 목록" : "학교별 품목 목록"}</Link>
+          <Link href={listHref} className={buttonClass("outline", "small")}>{fromSchool ? "이 학교 품목 목록" : "품목 목록"}</Link>
         </div>
       </header>
       <section className="grid gap-4 mt-7 lg:grid-cols-[minmax(0,2fr)_minmax(280px,1fr)]">

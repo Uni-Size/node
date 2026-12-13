@@ -1,55 +1,132 @@
 import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 import { Table, type Column } from "@/components/ui/Table";
+import { Button, buttonClass } from "@/components/ui/Button";
 import { staffPage } from "@/lib/auth";
+import { byProduct, bySize, genderLabel, partLabel, seasonLabel, selectClass } from "@/lib/presentation";
+import { activeFilters, PRODUCT_STATUSES, productSearchWhere, type ProductSearch } from "@/lib/product-search";
 
 export const dynamic = "force-dynamic";
 
-export default async function ProductsPage() {
-  await staffPage();
-  const [schools, unassigned] = await Promise.all([
-    prisma.school.findMany({
-      orderBy: [{ year: "desc" }, { name: "asc" }],
-      select: { id: true, name: true, year: true, _count: { select: { products: true } } },
-    }),
-    prisma.product.findMany({
-      where: { schools: { none: {} } },
-      orderBy: { name: "asc" },
-      select: { id: true, name: true },
-    }),
-  ]);
+const PAGE_SIZE = 20;
+const BASE = "/admin/catalog/products";
+const won = (n: number) => `${n.toLocaleString("ko-KR")}원`;
+const field = `${selectClass} w-auto!`;
+const input = "h-9 px-3 text-13 border border-gray-200 rounded-lg";
 
-  const columns: Column<(typeof schools)[number]>[] = [
-    { key: "school", header: "학교", render: (school) => (
-      <Link href={`/admin/catalog/schools/${school.id}`} className="font-semibold text-primary-600 hover:underline">
-        {school.name}
-      </Link>
+export default async function ProductsPage({ searchParams }: { searchParams: Promise<ProductSearch & { page?: string }> }) {
+  await staffPage();
+  const params = await searchParams;
+  const [found, schools, kinds] = await Promise.all([
+    prisma.product.findMany({
+      where: productSearchWhere(params),
+      select: {
+        id: true, name: true, category: true, itemType: true,
+        pattern: { select: { name: true, season: true, part: true, gender: true } },
+        skus: { select: { size: true } },
+        schools: { select: { schoolId: true, price: true, supportedQty: true, gender: true, school: { select: { name: true, year: true } } } },
+      },
+    }),
+    prisma.school.findMany({ orderBy: [{ year: "desc" }, { name: "asc" }], select: { id: true, name: true, year: true } }),
+    prisma.product.findMany({ distinct: ["category", "itemType"], select: { category: true, itemType: true } }),
+  ]);
+  // ponytail: 매장 품목 순서(byProduct)는 DB로 못 정렬해서 걸린 품목을 다 불러와 정렬한 뒤 자른다. 품목이 수천 개가 되면 정렬 키를 컬럼으로 저장한다.
+  const products = found.sort(byProduct);
+  const pages = Math.max(1, Math.ceil(products.length / PAGE_SIZE));
+  const page = Math.min(pages, Math.max(1, Number.parseInt(params.page ?? "1", 10) || 1));
+  const rows = products.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+
+  const filtered = activeFilters(params);
+  const years = [...new Set(schools.map((s) => s.year))];
+  const categories = [...new Set(kinds.map((k) => k.category))].sort();
+  const itemTypes = [...new Set(kinds.filter((k) => !params.category || k.category === params.category).map((k) => k.itemType))].sort();
+  const pageHref = (n: number) => {
+    const q = new URLSearchParams(Object.entries(params).filter(([k, v]) => k !== "page" && v));
+    if (n > 1) q.set("page", String(n));
+    return q.size ? `${BASE}?${q}` : BASE;
+  };
+
+  type Row = (typeof rows)[number];
+  const columns: Column<Row>[] = [
+    { key: "name", header: "품목", render: (p) => <Link href={`${BASE}/${p.id}`} className="font-semibold text-primary-600 hover:underline">{p.name}</Link> },
+    { key: "kind", header: "분류", render: (p) => <span className="whitespace-nowrap">{p.category} · {p.itemType}</span> },
+    { key: "pattern", header: "패턴", render: (p) => <span className="whitespace-nowrap">{p.pattern.name}<small className="block text-11 text-gray-500">{seasonLabel[p.pattern.season]} · {partLabel[p.pattern.part]} · {genderLabel[p.pattern.gender]}</small></span> },
+    { key: "skus", header: "사이즈", render: (p) => {
+      if (!p.skus.length) return <span className="text-12 text-red-500">없음</span>;
+      const sizes = p.skus.map((s) => s.size).sort(bySize);
+      return <span className="whitespace-nowrap">{sizes.length}개<small className="block text-11 text-gray-500">{sizes[0]}{sizes.length > 1 && ` ~ ${sizes.at(-1)}`}</small></span>;
+    } },
+    { key: "schools", header: "판매 학교 · 가격 · 지원", render: (p) => p.schools.length === 0 ? <span className="text-12 text-gray-400">학교 미지정</span> : (
+      <ul className="space-y-0.5">
+        {p.schools.map((sp) => (
+          <li key={sp.schoolId} className="whitespace-nowrap text-13">
+            <Link href={`/admin/catalog/schools/${sp.schoolId}`} className="hover:underline">{sp.school.name}({sp.school.year})</Link>
+            {" "}<b>{won(sp.price)}</b>
+            <small className="ml-1 text-11 text-gray-500">{genderLabel[sp.gender]}{sp.supportedQty > 0 && ` · 지원 ${sp.supportedQty}개`}</small>
+          </li>
+        ))}
+      </ul>
     ) },
-    { key: "year", header: "학년도", render: (school) => `${school.year}학년도` },
-    { key: "count", header: "판매 품목", align: "right", render: (school) => `${school._count.products}개` },
   ];
+
+  const select = (name: keyof ProductSearch, label: string, options: [string, string][]) => (
+    <select name={name} defaultValue={params[name] ?? ""} aria-label={label} className={field}>
+      <option value="">{label} 전체</option>
+      {options.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+    </select>
+  );
+  const entries = <T extends string>(labels: Record<T, string>) => Object.entries(labels) as [string, string][];
 
   return (
     <>
       <header>
-        <h1 className="text-20 sm:text-24 font-bold text-gray-900">학교별 품목 관리</h1>
-        <p className="mt-1 text-13 text-gray-500">학교를 선택해 판매 품목, 가격, 지원 수량을 관리합니다.</p>
+        <h1 className="text-20 sm:text-24 font-bold text-gray-900">품목 관리</h1>
+        <p className="mt-1 text-13 text-gray-500">전체 품목입니다. 학교별 가격·지원 수량은 판매 학교를 눌러 관리합니다.</p>
       </header>
-      <section className="mt-7">
-        <Table columns={columns} data={schools} getRowKey={(school) => school.id} emptyMessage="등록된 학교가 없습니다." />
-      </section>
-      {unassigned.length > 0 && (
-        <section className="mt-6">
-          <h2 className="mb-2 text-16 font-semibold text-gray-900">학교 미지정 품목</h2>
-          <ul className="flex flex-wrap gap-x-4 gap-y-2 text-13">
-            {unassigned.map((product) => (
-              <li key={product.id}>
-                <Link href={`/admin/catalog/products/${product.id}`} className="font-semibold text-primary-600 hover:underline">{product.name}</Link>
-              </li>
+
+      {/* GET 폼: 조건이 주소에 남아 새로고침·뒤로 가기·공유해도 유지된다. 검색하면 1페이지부터.
+          key: 초기화·뒤로 가기는 클라이언트 이동이라 입력칸이 이전 값을 들고 있다 — 조건이 바뀌면 폼을 새로 그린다. */}
+      <form key={JSON.stringify({ ...params, page: undefined })} role="search" className="mt-7 p-4 bg-white border border-gray-200 rounded-xl flex flex-col gap-3">
+        <div className="flex flex-wrap gap-2">
+          <input name="q" defaultValue={params.q ?? ""} placeholder="품목명·학교·사이즈·코드·가격 등 (띄어쓰기로 여러 단어)" aria-label="검색어" className={`${input} flex-1 min-w-64`} />
+          <Button type="submit" size="small" className="h-9! px-5!">검색</Button>
+          <Link href={BASE} aria-disabled={!filtered} className={`${buttonClass("outline", "small")} h-9! inline-flex items-center ${filtered ? "" : "pointer-events-none opacity-40"}`}>초기화</Link>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          {select("school", "학교", schools.map((s) => [s.id, `${s.name} (${s.year})`]))}
+          {select("year", "학년도", years.map((y) => [String(y), `${y}학년도`]))}
+          {select("category", "분류", categories.map((c) => [c, c]))}
+          {select("itemType", "종류", itemTypes.map((t) => [t, t]))}
+          {select("season", "계절", entries(seasonLabel))}
+          {select("part", "부위", entries(partLabel))}
+          {select("gender", "성별", entries(genderLabel))}
+          {select("status", "상태", entries(PRODUCT_STATUSES))}
+          <span className="flex items-center gap-1 text-13 text-gray-600">
+            가격
+            <input name="min" type="number" min={0} step={100} defaultValue={params.min ?? ""} placeholder="최소" aria-label="최소 가격" className={`${input} w-28`} />
+            ~
+            <input name="max" type="number" min={0} step={100} defaultValue={params.max ?? ""} placeholder="최대" aria-label="최대 가격" className={`${input} w-28`} />
+          </span>
+        </div>
+      </form>
+
+      <section className="mt-4">
+        <p className="mb-2 text-13 text-gray-600">
+          {filtered ? `조건 ${filtered}개로 ` : ""}<b>{products.length}</b>개 품목{products.length > PAGE_SIZE && ` · ${page}/${pages} 페이지`}
+        </p>
+        <Table columns={columns} data={rows} getRowKey={(p) => p.id}
+          emptyMessage={filtered ? <>조건에 맞는 품목이 없습니다. <Link href={BASE} className="font-semibold text-primary-600">초기화</Link></> : "등록된 품목이 없습니다."} />
+        {pages > 1 && (
+          <nav aria-label="페이지" className="mt-4 flex flex-wrap justify-center gap-1 text-13">
+            {page > 1 && <Link href={pageHref(page - 1)} className="px-3 py-1.5 rounded-md border border-gray-200 hover:bg-gray-050">이전</Link>}
+            {Array.from({ length: pages }, (_, i) => i + 1).map((n) => (
+              <Link key={n} href={pageHref(n)} aria-current={n === page ? "page" : undefined}
+                className={`min-w-9 px-2 py-1.5 rounded-md border text-center ${n === page ? "border-primary-900 bg-primary-900 text-white font-semibold" : "border-gray-200 hover:bg-gray-050"}`}>{n}</Link>
             ))}
-          </ul>
-        </section>
-      )}
+            {page < pages && <Link href={pageHref(page + 1)} className="px-3 py-1.5 rounded-md border border-gray-200 hover:bg-gray-050">다음</Link>}
+          </nav>
+        )}
+      </section>
     </>
   );
 }
