@@ -1,21 +1,19 @@
 "use client";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowLeftRight, Check, Gift, Minus, Plus, X } from "lucide-react";
+import { ArrowLeftRight, Check, ChevronDown, Gift, Minus, Plus, X } from "lucide-react";
 import { postJson } from "@/lib/api";
 import { ErrorMessage } from "@/components/ui/ErrorMessage";
 import { Button } from "@/components/ui/Button";
-import { Input } from "@/components/ui/Input";
-import { SHIPPING_FEE, seasonLabel } from "@/lib/presentation";
+import { seasonLabel } from "@/lib/presentation";
 
 // hidden: 학생 성별에 안 맞아 카드로는 안 보이고 교체 대상으로만 쓰는 품목
 type Season = "WINTER" | "SUMMER";
 type Product = { id: string; name: string; season: Season; price: number; supported: number; hidden: boolean; exchangeTo: string[]; skus: { id: string; size: string }[]; recommended?: string; alterations: { id: string; name: string; required: boolean }[] };
-type Fulfillment = "PICKUP" | "DELIVERY";
-// 카드(품목)마다: 실제로 받을 품목(교체 시 다른 품목), 사이즈, 추가 구입 수량, 다른 사이즈 추가 구입, 수령 방법
+// 카드(품목)마다: 실제로 받을 품목(교체 시 다른 품목), 사이즈, 추가 구입 수량, 다른 사이즈 추가 구입. 수령 방법(택배)은 어드민이 정한다.
 type Line = { skuId: string; qty: number };
 // alts: 수선 종류 ID → 손님이 쓴 수선 내용. 선택 수선은 체크하면 키가 생긴다.
-type Row = { receive: string; skuId: string; extra: number; more: Line[]; alts: Record<string, string>; fulfillment: Fulfillment };
+type Row = { receive: string; skuId: string; extra: number; more: Line[]; alts: Record<string, string> };
 
 const won = (n: number) => `${n.toLocaleString("ko-KR")}원`;
 const MAX_EXTRA = 10;
@@ -63,13 +61,12 @@ export function OrderCreateForm({ studentId, products: all }: { studentId: strin
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [idempotencyKey] = useState(() => crypto.randomUUID());
-  const [address, setAddress] = useState("");
   // 동복·하복 탭: 품목이 있는 계절만 탭으로 보여 준다
   const seasons = (["WINTER", "SUMMER"] as const).filter((s) => products.some((p) => p.season === s));
   const [tab, setTab] = useState<Season>(seasons[0] ?? "WINTER");
   // 지원 품목은 추가 구입 0부터, 지원 없는 품목은 고르면 1벌부터. 지원(필수) 품목은 추천 사이즈를 미리 고른다
   const [rows, setRows] = useState<Record<string, Row>>(() =>
-    Object.fromEntries(products.map((p) => [p.id, { receive: p.id, skuId: p.supported > 0 ? p.recommended ?? "" : "", extra: p.supported > 0 ? 0 : 1, more: [] as Line[], alts: {} as Record<string, string>, fulfillment: "PICKUP" as Fulfillment }])),
+    Object.fromEntries(products.map((p) => [p.id, { receive: p.id, skuId: p.supported > 0 ? p.recommended ?? "" : "", extra: p.supported > 0 ? 0 : 1, more: [] as Line[], alts: {} as Record<string, string> }])),
   );
   const byId = new Map(all.map((p) => [p.id, p]));
   const update = (id: string, patch: Partial<Row>) => setRows((r) => ({ ...r, [id]: { ...r[id], ...patch } }));
@@ -81,8 +78,6 @@ export function OrderCreateForm({ studentId, products: all }: { studentId: strin
   // 사이즈를 고른 카드만 주문에 들어간다
   const picked = products.filter((p) => rows[p.id].skuId);
   const extraTotal = picked.reduce((sum, p) => sum + paidQty(rows[p.id]) * (byId.get(rows[p.id].receive) ?? p).price, 0);
-  const delivery = picked.some((p) => rows[p.id].fulfillment === "DELIVERY");
-  const shipping = delivery ? SHIPPING_FEE : 0;
 
   async function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -93,6 +88,12 @@ export function OrderCreateForm({ studentId, products: all }: { studentId: strin
       setTab(missing.season);
       return setError(`${seasonLabel[missing.season]} 탭의 ${missing.name} 사이즈를 선택해주세요.`);
     }
+    // 선택 수선은 접혀 있을 수 있어 브라우저 required 대신 직접 확인한다
+    const blank = picked.find((p) => Object.values(rows[p.id].alts).some((note) => !note.trim()));
+    if (blank) {
+      setTab(blank.season);
+      return setError(`${blank.name}의 수선 추가에서 체크한 수선 내용을 적어주세요.`);
+    }
     setLoading(true);
     // 첫 줄이 지원 수량을 받는다(서버가 품목별로 앞 줄부터 지원을 배정). 같은 사이즈 줄은 서버가 합친다.
     const items = picked.flatMap((p) => {
@@ -100,11 +101,11 @@ export function OrderCreateForm({ studentId, products: all }: { studentId: strin
       const from = r.receive !== p.id ? { exchangedFromProductId: p.id } : {};
       return [{ skuId: r.skuId, qty: p.supported + r.extra }, ...r.more.filter((l) => l.skuId)]
         .filter((l) => l.qty > 0)
-        .map((l) => ({ skuId: l.skuId, quantity: l.qty, fulfillment: r.fulfillment, alterations: Object.entries(r.alts).map(([id, note]) => ({ id, note })), ...from }));
+        .map((l) => ({ skuId: l.skuId, quantity: l.qty, alterations: Object.entries(r.alts).map(([id, note]) => ({ id, note })), ...from }));
     });
     let j: { id: string };
     try {
-      j = await postJson("/api/orders", { idempotencyKey, studentId, items, deliveryAddress: delivery ? address : undefined });
+      j = await postJson("/api/orders", { idempotencyKey, studentId, items });
     } catch (err) {
       setLoading(false);
       return setError((err as Error).message);
@@ -217,43 +218,50 @@ export function OrderCreateForm({ studentId, products: all }: { studentId: strin
                   <Plus className="w-4 h-4" /> 다른 사이즈 추가 구입
                 </button>
 
-                {r.alterations.length > 0 && (
-                  <div className="flex flex-col gap-2">
-                    <span className="text-13 font-semibold text-gray-700">수선 <span className="font-normal text-gray-500">(예: 2cm 줄임)</span></span>
-                    {r.alterations.map((a) => {
-                      const on = a.required || a.id in row.alts;
-                      const setNote = (note: string) => update(p.id, { alts: { ...row.alts, [a.id]: note } });
-                      return (
-                        <div key={a.id} className="flex flex-col gap-1.5">
-                          <label className="flex items-center gap-2 min-h-9 text-14 text-gray-700">
-                            {a.required ? <span className="text-11 font-semibold text-primary-500">필수</span> : (
-                              <input type="checkbox" className="w-4 h-4" checked={on}
-                                onChange={(e) => update(p.id, { alts: e.target.checked ? { ...row.alts, [a.id]: "" } : Object.fromEntries(Object.entries(row.alts).filter(([id]) => id !== a.id)) })} />
-                            )}
-                            {a.name}{!a.required && <span className="text-12 text-gray-400">선택</span>}
-                          </label>
-                          {on && (
-                            <input
-                              value={row.alts[a.id] ?? ""} onChange={(e) => setNote(e.target.value)} required maxLength={100}
-                              placeholder={`${a.name} 수선 내용을 적어주세요`} aria-label={`${r.name} ${a.name} 수선 내용`}
-                              className="h-10 px-3 border border-gray-200 rounded-lg bg-white text-14"
-                            />
+                {r.alterations.length > 0 && (() => {
+                  // 필수 수선은 늘 보이고, 선택 수선은 접어 둔다(필요한 사람만 펼쳐서 고른다)
+                  const alt = (a: Product["alterations"][number]) => {
+                    const on = a.required || a.id in row.alts;
+                    return (
+                      <div key={a.id} className="flex flex-col gap-1.5">
+                        <label className="flex items-center gap-2 min-h-9 text-14 text-gray-700">
+                          {a.required ? <span className="text-11 font-semibold text-primary-500">필수</span> : (
+                            <input type="checkbox" className="w-4 h-4" checked={on}
+                              onChange={(e) => update(p.id, { alts: e.target.checked ? { ...row.alts, [a.id]: "" } : Object.fromEntries(Object.entries(row.alts).filter(([id]) => id !== a.id)) })} />
                           )}
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-
-                <div className="flex flex-col gap-2">
-                  <span className="text-13 font-semibold text-gray-700">수령 방법</span>
-                  <Choice<Fulfillment>
-                    label={`${p.name} 수령 방법`}
-                    value={row.fulfillment}
-                    onChange={(v) => update(p.id, { fulfillment: v })}
-                    options={[{ value: "PICKUP", label: "매장 수령" }, { value: "DELIVERY", label: "택배" }]}
-                  />
-                </div>
+                          {a.name}
+                        </label>
+                        {on && (
+                          <input
+                            value={row.alts[a.id] ?? ""} onChange={(e) => update(p.id, { alts: { ...row.alts, [a.id]: e.target.value } })} required={a.required} maxLength={100}
+                            placeholder={`${a.name} 수선 내용을 적어주세요`} aria-label={`${r.name} ${a.name} 수선 내용`}
+                            className="h-10 px-3 border border-gray-200 rounded-lg bg-white text-14"
+                          />
+                        )}
+                      </div>
+                    );
+                  };
+                  const required = r.alterations.filter((a) => a.required);
+                  const optional = r.alterations.filter((a) => !a.required);
+                  const chosen = optional.filter((a) => a.id in row.alts).length;
+                  return (
+                    <div className="flex flex-col gap-2">
+                      {required.length > 0 && <>
+                        <span className="text-13 font-semibold text-gray-700">수선 <span className="font-normal text-gray-500">(예: 2cm 줄임)</span></span>
+                        {required.map(alt)}
+                      </>}
+                      {optional.length > 0 && (
+                        <details className="group rounded-lg border border-gray-100">
+                          <summary className="flex items-center justify-between gap-2 px-3 min-h-10 text-13 text-gray-700 cursor-pointer list-none [&::-webkit-details-marker]:hidden">
+                            <span>수선 추가 <span className="text-gray-500">(선택{chosen > 0 ? ` · ${chosen}개` : ""})</span></span>
+                            <ChevronDown className="w-4 h-4 text-gray-400 transition-transform group-open:rotate-180" />
+                          </summary>
+                          <div className="flex flex-col gap-2 px-3 pb-3">{optional.map(alt)}</div>
+                        </details>
+                      )}
+                    </div>
+                  );
+                })()}
 
                 <p className="flex justify-between pt-3 border-t border-gray-100 text-13 text-gray-600">
                   <span>{supported ? `지원 ${p.supported}벌${paidQty(row) > 0 ? ` + 추가 ${paidQty(row)}벌` : ""}` : `${paidQty(row)}벌`}</span>
@@ -266,18 +274,10 @@ export function OrderCreateForm({ studentId, products: all }: { studentId: strin
       })}
       {products.length === 0 && <p className="text-14 text-gray-500">학교에 등록된 판매 상품이 없습니다. 매장에 문의해주세요.</p>}
 
-      {delivery && (
-        <div className="flex flex-col gap-2">
-          <Input name="deliveryAddress" label="택배 받을 주소" placeholder="도로명 주소와 동·호수까지 입력해주세요" value={address} onChange={(e) => setAddress(e.target.value)} required minLength={5} maxLength={200} fullWidth />
-          <p className="text-12 text-gray-500">택배 품목이 여러 개여도 택배비는 한 번만 붙어요.</p>
-        </div>
-      )}
-
       {picked.length > 0 && (
         <section className="flex flex-col gap-1.5 p-4 rounded-xl bg-gray-050 text-14 text-gray-600">
           <p className="flex justify-between"><span>추가 구입</span><span>{won(extraTotal)}</span></p>
-          {delivery && <p className="flex justify-between"><span>택배비</span><span>{won(shipping)}</span></p>}
-          <p className="flex justify-between pt-2 mt-1 border-t border-gray-200 text-16 font-bold text-gray-900"><span>결제 예정 금액</span><span>{won(extraTotal + shipping)}</span></p>
+          <p className="flex justify-between pt-2 mt-1 border-t border-gray-200 text-16 font-bold text-gray-900"><span>결제 예정 금액</span><span>{won(extraTotal)}</span></p>
           <p className="text-12 text-gray-500">나라 지원분은 결제 금액에 포함되지 않아요.</p>
         </section>
       )}

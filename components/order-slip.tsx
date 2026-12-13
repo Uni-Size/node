@@ -98,7 +98,7 @@ export async function OrderSlip({ order, staff }: { order: SlipOrder; staff: boo
         {order.shippingFee > 0 && <p className="flex justify-between"><span>택배비</span><span>{won(order.shippingFee)}</span></p>}
         <p className="flex justify-between pt-1.5 border-t border-gray-200 text-14 font-semibold text-gray-900"><span>결제 금액</span><span>{won(total - support + order.shippingFee)}</span></p>
         {state !== "NONE" && <p className={`flex justify-between text-12 ${balance === 0 ? "text-green-600" : "text-red-500"}`}><span>현장 결제</span><span>{balance === 0 ? "완료" : balance > 0 ? `남은 금액 ${won(balance)}` : `환불할 금액 ${won(-balance)}`}</span></p>}
-        {order.deliveryAddress && <p className="break-keep">배송지 {order.deliveryAddress}</p>}
+        {order.shippingFee > 0 && order.deliveryAddress && <p className="break-keep">배송지 {order.deliveryAddress}</p>}
       </footer>
     </article>
   );

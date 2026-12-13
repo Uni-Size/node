@@ -17,6 +17,7 @@ import { EDITABLE_STATUSES, OPEN_STATUSES, altered, paymentSummary, readyToHand,
 import { recommendedSku } from "@/lib/size-chart";
 import { PaymentPanel } from "@/components/payment-panel";
 import { OrderSlip, slipInclude } from "@/components/order-slip";
+import { FulfillmentControl } from "@/components/fulfillment-control";
 
 export const dynamic = "force-dynamic";
 
@@ -94,7 +95,9 @@ export default async function AdminOrderPage({ params, searchParams }: { params:
   const columns: Record<string, Column<Item>[]> = {
     stock: [{ key: "item", header: "품목", render: itemCell }, { key: "state", header: "상태", render: stateBadge }, { key: "stock", header: "재고 확인", render: stockCell }],
     work: [{ key: "item", header: "품목", render: itemCell }, { key: "alteration", header: "수선", render: (i) => work(i, "alteration") }, { key: "nameTag", header: "명찰", render: (i) => work(i, "nameTag") }],
-    prep: [{ key: "item", header: "품목", render: itemCell }, { key: "state", header: "상태", render: stateBadge }, { key: "prepare", header: "준비", render: prep }],
+    prep: [{ key: "item", header: "품목", render: itemCell }, { key: "state", header: "상태", render: stateBadge }, { key: "prepare", header: "준비", render: prep },
+      // 수령 방법은 어드민이 정한다(학생은 고르지 않음). 택배로 바꿀 때 주소를 받는다.
+      { key: "fulfillment", header: "수령 방법", render: (i) => <FulfillmentControl id={i.id} fulfillment={i.fulfillment} address={order.deliveryAddress} editable={editable && i.receivedQty === 0} /> }],
   };
 
   const editorLines = order.items.map((i) => ({ id: i.id, name: i.sku.product.name, skuId: i.skuId, quantity: i.quantity, unitPrice: i.unitPrice,
