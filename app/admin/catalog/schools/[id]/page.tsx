@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { BackLink } from "@/components/back-link";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import type { Season } from "@prisma/client";
@@ -67,10 +68,9 @@ export default async function SchoolDetailPage({ params, searchParams }: { param
     <>
       <header className="flex items-center justify-between gap-3">
         <div>
-          <h1 className="text-20 sm:text-24 font-bold text-gray-900">{school.name} <small className="text-14 font-medium text-gray-500">{school.year}</small></h1>
+          <h1 className="flex flex-wrap items-center gap-x-2 text-20 sm:text-24 font-bold text-gray-900"><BackLink href="/admin/catalog/schools" label="학교 목록" />{school.name} <small className="text-14 font-medium text-gray-500">{school.year}</small></h1>
           <p className="mt-1 text-13 text-gray-500">이 학교 학생이 주문 화면에서 보는 품목과 가격입니다. 가격 변경은 이후 주문부터 적용됩니다.</p>
         </div>
-        <Link href="/admin/catalog/products" className={buttonClass("outline", "small")}>학교별 품목 목록</Link>
       </header>
       <section className="grid gap-4 mt-7 lg:grid-cols-[minmax(0,2fr)_minmax(280px,1fr)]">
         <div className="flex flex-col gap-6 self-start min-w-0">

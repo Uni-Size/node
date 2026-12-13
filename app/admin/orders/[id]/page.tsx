@@ -7,7 +7,7 @@ import type { WorkStatus } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { byProduct, bySize, itemState, itemStateVariant, ORDER_TAB_COOKIE, orderStatusLabel, paymentStateLabel, paymentVariant, RESERVED_STATUSES, statusVariant, workStatusLabel, workVariant } from "@/lib/presentation";
 import { OrderTabs } from "@/components/order-tabs";
-import { buttonClass } from "@/components/ui/Button";
+import { BackLink } from "@/components/back-link";
 import { Badge } from "@/components/ui/Badge";
 import { Table, type Column } from "@/components/ui/Table";
 import { ApiButton } from "@/components/api-form";
@@ -126,7 +126,8 @@ export default async function AdminOrderPage({ params, searchParams }: { params:
     <EditLockProvider>
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="flex items-center gap-2 text-20 sm:text-24 font-bold text-gray-900">
+          <h1 className="flex flex-wrap items-center gap-2 text-20 sm:text-24 font-bold text-gray-900">
+            <BackLink href="/admin/orders" label="주문 목록" />
             {order.orderNumber} <Badge variant={statusVariant(order.status)}>{orderStatusLabel[order.status]}</Badge> <Badge variant={paymentVariant[payment]}>{paymentStateLabel[payment]}</Badge>
           </h1>
           <p className="mt-1 text-13 text-gray-500">
@@ -136,7 +137,6 @@ export default async function AdminOrderPage({ params, searchParams }: { params:
         </div>
         <div className="flex items-center gap-3">
           {order.status === "PENDING_APPROVAL" && <OrderActions id={order.id} status={order.status} />}
-          <Link href="/admin/orders" className={buttonClass("outline", "small")}>주문 목록</Link>
         </div>
       </header>
 

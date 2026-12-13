@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowLeft } from "lucide-react";
+import { BackLink } from "@/components/back-link";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { bySize, patternLabel } from "@/lib/presentation";
@@ -39,7 +39,7 @@ export default async function ProductDetailPage({ params, searchParams }: {
       <header className="flex items-center justify-between gap-3">
         <div>
           <h1 className="flex flex-wrap items-center gap-x-2 text-20 sm:text-24 font-bold text-gray-900">
-            <Link href={listHref} aria-label={fromSchool ? "이 학교 품목 목록" : "품목 목록"} title={fromSchool ? "이 학교 품목 목록" : "품목 목록"} className="-ml-1.5 grid place-items-center size-8 rounded-md text-gray-500 hover:bg-gray-100 hover:text-gray-900"><ArrowLeft className="size-5" /></Link>
+            <BackLink href={listHref} label={fromSchool ? "이 학교 품목 목록" : "품목 목록"} />
             {product.name} <small className="text-14 font-medium text-gray-500">{patternLabel(product.pattern)}</small></h1>
           <p className="mt-1 text-13 text-gray-500">
             판매 학교:{" "}
