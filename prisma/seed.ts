@@ -10,14 +10,15 @@ function hashPassword(password: string) {
 // 관리자 계정은 항상, 데모 데이터는 APP_ENV=development일 때만 넣는다.
 // 운영 배포는 매번 시드를 돌리므로 데모 데이터가 들어가면 안 된다.
 async function main() {
-  const adminEmail = process.env.ADMIN_EMAIL ?? "admin@unisize.local";
+  // ADMIN_EMAIL에 이메일이 들어 있어도 @ 앞부분을 아이디로 쓴다(admin@unisize.local → admin).
+  const adminId = (process.env.ADMIN_EMAIL ?? "admin").split("@")[0];
   const adminPassword = process.env.ADMIN_PASSWORD ?? "change-this-before-production";
   const admin = await db.user.upsert({
-    where: { email: adminEmail },
+    where: { loginId: adminId },
     update: { passwordHash: hashPassword(adminPassword), role: Role.ADMIN },
-    create: { name: "관리자", email: adminEmail, passwordHash: hashPassword(adminPassword), role: Role.ADMIN },
+    create: { name: "관리자", loginId: adminId, passwordHash: hashPassword(adminPassword), role: Role.ADMIN },
   });
-  console.log(`Seeded admin ${adminEmail}`);
+  console.log(`Seeded admin ${adminId}`);
   if (process.env.APP_ENV !== "development") return;
 
   const school = await db.school.upsert({ where: { name_year: { name: "서울중학교", year: 2027 } }, update: {}, create: { name: "서울중학교", year: 2027 } });
