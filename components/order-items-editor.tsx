@@ -27,7 +27,7 @@ function Stepper({ value, onChange, label }: { value: number; onChange: (n: numb
   );
 }
 
-// 카운터 담당 '주문 품목': 평소엔 읽기 전용, [품목 수정]을 누르면 모든 줄을 한꺼번에 고치고(사이즈·수량·삭제·추가)
+// 준비 담당 '주문 품목': 평소엔 읽기 전용, [품목 수정]을 누르면 모든 줄을 한꺼번에 고치고(사이즈·수량·삭제·추가)
 // 변경 요약을 확인한 뒤 한 번에 저장한다. 수정 중에는 결제·준비 버튼이 막힌다(edit-lock).
 // 수선이 들어간 줄·받아간 줄은 잠금(lock = 이유). 금액 변화는 지원 전 상품 금액 기준(지원은 저장 후 다시 나눈다).
 export function OrderItemsEditor({ orderId, lines, products, editable }: { orderId: string; lines: EditorLine[]; products: EditorProduct[]; editable: boolean }) {
