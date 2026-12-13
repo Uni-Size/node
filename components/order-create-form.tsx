@@ -6,10 +6,11 @@ import { postJson } from "@/lib/api";
 import { ErrorMessage } from "@/components/ui/ErrorMessage";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
-import { SHIPPING_FEE } from "@/lib/presentation";
+import { SHIPPING_FEE, seasonLabel } from "@/lib/presentation";
 
 // hidden: 학생 성별에 안 맞아 카드로는 안 보이고 교체 대상으로만 쓰는 품목
-type Product = { id: string; name: string; price: number; supported: number; hidden: boolean; exchangeTo: string[]; skus: { id: string; size: string }[]; recommended?: string; alterations: { id: string; name: string; required: boolean }[] };
+type Season = "WINTER" | "SUMMER";
+type Product = { id: string; name: string; season: Season; price: number; supported: number; hidden: boolean; exchangeTo: string[]; skus: { id: string; size: string }[]; recommended?: string; alterations: { id: string; name: string; required: boolean }[] };
 type Fulfillment = "PICKUP" | "DELIVERY";
 // 카드(품목)마다: 실제로 받을 품목(교체 시 다른 품목), 사이즈, 추가 구입 수량, 다른 사이즈 추가 구입, 수령 방법
 type Line = { skuId: string; qty: number };
@@ -63,6 +64,9 @@ export function OrderCreateForm({ studentId, products: all }: { studentId: strin
   const [loading, setLoading] = useState(false);
   const [idempotencyKey] = useState(() => crypto.randomUUID());
   const [address, setAddress] = useState("");
+  // 동복·하복 탭: 품목이 있는 계절만 탭으로 보여 준다
+  const seasons = (["WINTER", "SUMMER"] as const).filter((s) => products.some((p) => p.season === s));
+  const [tab, setTab] = useState<Season>(seasons[0] ?? "WINTER");
   // 지원 품목은 추가 구입 0부터, 지원 없는 품목은 고르면 1벌부터. 지원(필수) 품목은 추천 사이즈를 미리 고른다
   const [rows, setRows] = useState<Record<string, Row>>(() =>
     Object.fromEntries(products.map((p) => [p.id, { receive: p.id, skuId: p.supported > 0 ? p.recommended ?? "" : "", extra: p.supported > 0 ? 0 : 1, more: [] as Line[], alts: {} as Record<string, string>, fulfillment: "PICKUP" as Fulfillment }])),
@@ -83,6 +87,12 @@ export function OrderCreateForm({ studentId, products: all }: { studentId: strin
   async function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setError("");
+    // 다른 탭의 필수 품목은 브라우저 required 검사에 안 걸려서 직접 확인하고 그 탭으로 옮긴다
+    const missing = products.find((p) => p.supported > 0 && !rows[p.id].skuId);
+    if (missing) {
+      setTab(missing.season);
+      return setError(`${seasonLabel[missing.season]} 탭의 ${missing.name} 사이즈를 선택해주세요.`);
+    }
     setLoading(true);
     // 첫 줄이 지원 수량을 받는다(서버가 품목별로 앞 줄부터 지원을 배정). 같은 사이즈 줄은 서버가 합친다.
     const items = picked.flatMap((p) => {
@@ -104,7 +114,23 @@ export function OrderCreateForm({ studentId, products: all }: { studentId: strin
 
   return (
     <form onSubmit={submit} className="mt-6 flex flex-col gap-4">
-      {products.map((p) => {
+      {seasons.length > 1 && (
+        <div role="tablist" aria-label="계절" className="flex gap-1 border-b border-gray-200">
+          {seasons.map((s) => {
+            const on = s === tab;
+            const list = products.filter((p) => p.season === s);
+            const done = list.filter((p) => rows[p.id].skuId).length;
+            return (
+              <button key={s} type="button" role="tab" aria-selected={on} onClick={() => setTab(s)}
+                className={`flex-1 px-4 py-2.5 -mb-px border-b-2 text-15 ${on ? "border-primary-900 font-semibold text-gray-900" : "border-transparent text-gray-500"}`}>
+                {seasonLabel[s]}
+                <span className={`ml-1.5 px-1.5 rounded-full text-11 tabular-nums ${on ? "bg-primary-900 text-white" : "bg-gray-100 text-gray-600"}`}>{done}/{list.length}</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+      {products.filter((p) => p.season === tab).map((p) => {
         const row = rows[p.id];
         // 교체하면 사이즈·추가 구입 가격은 바꾼 품목 기준, 지원 수량은 원래 품목(p) 기준
         const r = byId.get(row.receive) ?? p;
