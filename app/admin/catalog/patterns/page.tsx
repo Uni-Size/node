@@ -62,9 +62,17 @@ export default async function PatternsPage({ searchParams }: { searchParams: Pro
       ),
     },
     {
-      key: "products", header: "사용 품목", render: (p) => p.products.length === 0 ? <span className="text-gray-400">없음</span> : p.products.map((product, i) => (
-        <span key={product.id}>{i > 0 && ", "}<Link href={`/admin/catalog/products/${product.id}`} className="text-primary-600 hover:underline">{product.name}</Link></span>
-      )),
+      key: "products", header: "사용 품목", render: (p) => p.products.length === 0 ? <span className="text-gray-400">없음</span> : (
+        // 호버 또는 클릭(focus)으로 펼침 — 테이블이 overflow-x-auto라 absolute 팝업 대신 셀 안에서 펼침
+        <div tabIndex={0} className="group cursor-pointer whitespace-nowrap outline-none">
+          <span className="text-primary-600">{p.products.length}개 ▾</span>
+          <ul className="mt-1 hidden space-y-0.5 group-hover:block group-focus-within:block">
+            {p.products.map((product) => (
+              <li key={product.id}><Link href={`/admin/catalog/products/${product.id}`} className="text-primary-600 hover:underline">{product.name}</Link></li>
+            ))}
+          </ul>
+        </div>
+      ),
     },
     {
       key: "action", header: "관리", render: (p) => (
