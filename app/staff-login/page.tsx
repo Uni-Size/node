@@ -5,7 +5,7 @@ import { requireStaff } from "@/lib/auth";
 
 // 개발 환경에서만 관리자 계정을 미리 채운다. 운영에서는 페이지 소스에 비밀번호가 노출되므로 채우지 않는다.
 const devDefaults = process.env.NODE_ENV === "production" ? undefined : {
-  email: process.env.ADMIN_EMAIL ?? "admin@unisize.local",
+  loginId: (process.env.ADMIN_EMAIL ?? "admin").split("@")[0],
   password: process.env.ADMIN_PASSWORD ?? "change-this-before-production",
 };
 

@@ -1,3 +1,4 @@
+import { logStaffView } from "@/lib/admin-api";
 import Link from "next/link";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
@@ -17,6 +18,7 @@ const needsWork: Prisma.OrderItemWhereInput = { OR: [{ alteration: { in: ["PENDI
 
 export default async function WorkPage({ searchParams }: { searchParams: Promise<{ view?: string; school?: string }> }) {
   const params = await searchParams;
+  await logStaffView("/admin/orders/work", params);
   const all = params.view === "all";
   const { schools, school, schoolId } = await loadSchoolFilter(params.school);
   const activeOrder = active(schoolId);

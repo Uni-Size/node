@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { MAX_ATTEMPTS, PHONE_RE, codeHash, createSession, normalizePhone, sameHash } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { consentConfirmText } from "@/lib/privacy";
+import { sendSms } from "@/lib/sms";
 
 const fail = (message: string, status = 400) => NextResponse.json({ message }, { status });
 
@@ -10,6 +12,7 @@ export async function POST(request: Request) {
   const phone = normalizePhone(body?.phone);
   const code = String(body?.code ?? "").trim();
   if (!PHONE_RE.test(phone) || !/^\d{6}$/.test(code)) return fail("인증번호 6자리를 입력해주세요.");
+  if (body?.agreed !== true) return fail("개인정보 수집·이용 및 법정대리인 동의에 체크해주세요.");
 
   const row = await prisma.phoneVerification.findFirst({ where: { phone }, orderBy: { createdAt: "desc" } });
   if (!row || row.expiresAt <= new Date()) return fail("인증번호가 만료되었습니다. 다시 받아주세요.");
@@ -21,7 +24,14 @@ export async function POST(request: Request) {
   await prisma.phoneVerification.deleteMany({ where: { phone } });
   const user = await prisma.user.upsert({ where: { phone }, update: {}, create: { phone, name: "보호자", role: "CUSTOMER" } });
   if (user.role !== "CUSTOMER") return fail("이 번호로는 학부모 인증을 할 수 없습니다. 매장에 문의해주세요.", 403);
+  // 첫 동의만 기록하고, 확인 사실을 법정대리인 휴대폰 문자로 알린다(시행령 제17조의2 제1항 제1호).
+  // 문자 실패로 로그인을 막지는 않고, 보냈는지를 감사 로그에 남긴다.
+  let consent: { noticeSent: boolean } | undefined;
+  if (!user.consentedAt) {
+    await prisma.user.update({ where: { id: user.id }, data: { consentedAt: new Date() } });
+    consent = { noticeSent: await sendSms(phone, consentConfirmText).then(() => true, (e) => { console.error("[consent-notice]", e); return false; }) };
+  }
   await createSession(user.id, "customer");
-  await prisma.auditLog.create({ data: { userId: user.id, action: "GUARDIAN_VERIFIED", entityType: "User", entityId: user.id } });
+  await prisma.auditLog.create({ data: { userId: user.id, action: "GUARDIAN_VERIFIED", entityType: "User", entityId: user.id, metadata: consent && { consent: true, ...consent } } });
   return NextResponse.json({ ok: true });
 }

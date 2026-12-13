@@ -1,3 +1,4 @@
+import { logStaffView } from "@/lib/admin-api";
 import Link from "next/link";
 import type { GarmentPart, Season } from "@prisma/client";
 import { X } from "lucide-react";
@@ -22,6 +23,7 @@ type Params = { school?: string; period?: string; from?: string; to?: string; cs
 
 export default async function ReservationPage({ searchParams }: { searchParams: Promise<Params> }) {
   const params = await searchParams;
+  await logStaffView("/admin/stock", params);
   const { schools, school, schoolId } = await loadSchoolFilter(params.school);
   const shown = school ? [school] : schools;
   const per = periodOf(params);

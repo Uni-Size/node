@@ -1,3 +1,4 @@
+import { logStaffView } from "@/lib/admin-api";
 import Link from "next/link";
 import { Bell, CheckCircle2, Clock3, Package, ShoppingBag, Users } from "lucide-react";
 import { Prisma } from "@prisma/client";
@@ -22,6 +23,7 @@ const tone = {
 type SchoolRow = { id: string; students: number; pending: number; preparing: number; ready: number };
 
 export default async function AdminPage({ searchParams }: { searchParams: Promise<{ school?: string }> }) {
+  await logStaffView("/admin", await searchParams);
   const { schools, school, schoolId } = await loadSchoolFilter((await searchParams).school);
   const q = schoolId ? `?school=${schoolId}` : "";
   // 학교를 고르면 모든 숫자를 그 학교 주문·학생·품목으로 좁힌다.

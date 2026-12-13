@@ -64,9 +64,10 @@ model User {
   id           String     @id @default(cuid())
   name         String
   phone        String?    @unique // 손님(학부모) 계정은 인증된 휴대폰 번호로 찾는다. 한 번호에 학생 여러 명
-  email        String?    @unique
+  loginId      String?    @unique // 스태프 로그인 아이디
   role         Role
   passwordHash String?
+  consentedAt  DateTime? // 학부모의 개인정보 수집·이용(법정대리인) 동의 시각
   createdAt    DateTime   @default(now())
   updatedAt    DateTime   @updatedAt
   students     Student[]

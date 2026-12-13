@@ -48,6 +48,12 @@ export async function requireStaff() {
   return user && (user.role === "ADMIN" || user.role === "STAFF") ? user : null;
 }
 
+// 최고 관리자만: 학생 개인정보를 통째로 내려받는 기능 등
+export async function requireAdmin() {
+  const user = await getCurrentUser("staff");
+  return user?.role === "ADMIN" ? user : null;
+}
+
 // ── 학부모 휴대폰 SMS 인증 ──
 export const PHONE_RE = /^01[016789]\d{7,8}$/;
 export const normalizePhone = (raw: unknown) => String(raw ?? "").replace(/\D/g, "");

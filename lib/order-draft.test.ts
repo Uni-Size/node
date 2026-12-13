@@ -18,7 +18,7 @@ describe("주문 임시 입력", () => {
       rows: {
         pants: {
           receive: "skirt", skuId: "size-65", extra: 2, more: [{ skuId: "", qty: 1 }],
-          alts: { length: "2cm" },
+          alts: { length: "38" },
         },
       },
     };
@@ -29,7 +29,7 @@ describe("주문 임시 입력", () => {
     const saved = restoreOrderDraft([product]);
     saved.rows.pants.skuId = "";
     saved.rows.pants.more = [{ skuId: "size-71", qty: 1 }];
-    saved.rows.pants.alts.length = "2cm";
+    saved.rows.pants.alts.length = "38";
     const current = { ...product, skus: [{ id: "size-68" }], alterations: [] };
 
     expect(restoreOrderDraft([current], JSON.stringify(saved)).rows.pants).toMatchObject({
