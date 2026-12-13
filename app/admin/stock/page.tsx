@@ -7,7 +7,7 @@ import {
   partLabel,
   seasonLabel,
 } from "@/lib/presentation";
-import { loadSchoolFilter } from "@/lib/school-filter";
+import { loadSchoolFilter, untilFittingEnd } from "@/lib/school-filter";
 import { SchoolFilter } from "@/components/school-filter";
 import { RESERVED_STATUSES } from "@/lib/presentation";
 
@@ -36,10 +36,16 @@ function Cell({ count }: { count?: Count }) {
 export default async function ReservationPage({
   searchParams,
 }: {
-  searchParams: Promise<{ school?: string }>;
+  searchParams: Promise<{ school?: string; period?: string }>;
 }) {
-  const { schools, schoolId } = await loadSchoolFilter((await searchParams).school);
-  const [products, counts, waiting] = await Promise.all([
+  const params = await searchParams;
+  const { schools, school, schoolId } = await loadSchoolFilter(params.school);
+  // 기본은 측정 종료일까지 들어온 주문만(발주 취합 기준). ?period=all 이면 종료일 이후 주문도 센다.
+  const allPeriod = params.period === "all";
+  const cutoff = untilFittingEnd(school ? [school] : schools);
+  const scope = { ...(schoolId && { student: { schoolId } }), ...(!allPeriod && cutoff) };
+  const periodHref = (all: boolean) => `?${new URLSearchParams({ ...(schoolId && { school: schoolId }), ...(all && { period: "all" }) })}`;
+  const [products, counts, waiting, lateOrders] = await Promise.all([
     prisma.product.findMany({
       where: schoolId ? { schools: { some: { schoolId } } } : undefined,
       orderBy: { name: "asc" },
@@ -53,13 +59,17 @@ export default async function ReservationPage({
     // 수령 완료 주문은 받은 수량 = 주문 수량이라 예약 0, 출고만 남는다
     prisma.orderItem.groupBy({
       by: ["skuId"],
-      where: { order: { status: { in: [...RESERVED_STATUSES, "RECEIVED"] }, ...(schoolId && { student: { schoolId } }) } },
+      where: { order: { status: { in: [...RESERVED_STATUSES, "RECEIVED"] }, ...scope } },
       _sum: { quantity: true, receivedQty: true },
     }),
     prisma.orderItem.groupBy({
       by: ["skuId"],
-      where: { stock: "RESERVED", order: { status: { in: [...RESERVED_STATUSES] }, ...(schoolId && { student: { schoolId } }) } },
+      where: { stock: "RESERVED", order: { status: { in: [...RESERVED_STATUSES] }, ...scope } },
       _sum: { quantity: true, receivedQty: true },
+    }),
+    // 종료일 이후 들어와 위 집계에서 빠진 주문 수
+    prisma.order.count({
+      where: { status: { in: [...RESERVED_STATUSES, "RECEIVED"] }, ...(schoolId && { student: { schoolId } }), NOT: cutoff },
     }),
   ]);
   const toOrder = new Map(waiting.map((c) => [c.skuId, (c._sum.quantity ?? 0) - (c._sum.receivedQty ?? 0)]));
@@ -83,7 +93,25 @@ export default async function ReservationPage({
 
       <section className="flex flex-wrap items-end justify-between gap-3 mt-7">
         <SchoolFilter schools={schools} value={schoolId} />
+        <nav className="flex gap-1 text-13" aria-label="집계 기간">
+          {[false, true].map((all) => (
+            <Link
+              key={String(all)}
+              href={periodHref(all)}
+              aria-current={all === allPeriod ? "page" : undefined}
+              className={`px-3 py-1.5 rounded-lg border ${all === allPeriod ? "bg-gray-900 text-white border-gray-900" : "bg-white text-gray-700 border-gray-200"}`}
+            >
+              {all ? "전체 기간" : "측정 종료일까지"}
+            </Link>
+          ))}
+        </nav>
       </section>
+      <p className="mt-2 text-12 text-gray-500">
+        {school
+          ? `측정 기간 ${school.fittingStartsAt?.toLocaleDateString("ko-KR") ?? "-"} ~ ${school.fittingEndsAt?.toLocaleDateString("ko-KR") ?? "미정(전부 집계)"}`
+          : "전체 학교: 학교마다 자기 측정 종료일로 자릅니다."}
+        {lateOrders > 0 && (allPeriod ? ` · 측정 종료일 이후 주문 ${lateOrders}건 포함` : ` · 측정 종료일 이후 주문 ${lateOrders}건 제외`)}
+      </p>
 
       {/* 1차: 동복/하복, 2차: 상의/하의(사이즈 체계가 달라 표를 나눈다) */}
       {(["WINTER", "SUMMER"] as Season[]).map((season) => {
