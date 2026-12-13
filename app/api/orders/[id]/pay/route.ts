@@ -1,6 +1,6 @@
 import { ApiError, adminHandler, audit } from "@/lib/admin-api";
 import { prisma } from "@/lib/prisma";
-import { owesPayment, paymentState } from "@/lib/orders";
+import { amountDue, owesPayment, paymentState } from "@/lib/orders";
 import { RESERVED_STATUSES } from "@/lib/presentation";
 
 // 결제 카운터: 결제 대기 주문의 남은 금액을 한 번에 결제 완료로 기록한다(품목마다 결제할 개수까지).
@@ -13,12 +13,8 @@ export const POST = adminHandler<{ id: string }>({ P2025: "주문을 찾을 수 
     const state = paymentState(order.items);
     if (state === "BEFORE") throw new ApiError(409, "재고 확인이 끝나지 않은 품목이 있습니다. 모든 품목을 확인한 뒤 결제해주세요.");
     if (state !== "AWAITING") throw new ApiError(409, "이미 결제가 끝난 주문입니다.");
-    let amount = 0;
-    for (const i of order.items.filter(owesPayment)) {
-      const payable = i.quantity - i.supportedQty;
-      amount += (payable - i.paidQty) * i.unitPrice;
-      await tx.orderItem.update({ where: { id: i.id }, data: { paidQty: payable } });
-    }
+    const amount = amountDue(order.items);
+    for (const i of order.items.filter(owesPayment)) await tx.orderItem.update({ where: { id: i.id }, data: { paidQty: i.quantity - i.supportedQty } });
     return amount;
   });
   await audit(userId, "ORDER_PAID", "Order", id, { amount });

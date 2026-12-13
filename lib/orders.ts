@@ -26,6 +26,10 @@ export function paymentState(items: { quantity: number; supportedQty: number; pa
   return items.some((i) => i.stock === "UNCHECKED") ? "BEFORE" : "AWAITING";
 }
 
+// 결제 카운터에서 받을 남은 금액
+export const amountDue = (items: { quantity: number; supportedQty: number; paidQty: number; unitPrice: number }[]) =>
+  items.reduce((sum, i) => sum + Math.max(0, i.quantity - i.supportedQty - i.paidQty) * i.unitPrice, 0);
+
 // 승인 = 예약. 재고 수량은 따지지 않는다(측정 기간에는 모자라도 받아 두고 나중에 맞춘다).
 // 상태 조건부 변경이라 같은 주문을 동시에 두 번 승인해도 한 번만 바뀐다.
 export async function approveOrder(orderId: string, actorId?: string) {

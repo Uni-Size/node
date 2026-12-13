@@ -42,16 +42,21 @@ describe("당일 넘겨줄 품목", () => {
   });
 });
 
-describe("주문 품목 예약·출고 표시", () => {
-  const item = { quantity: 2, receivedQty: 0 };
+describe("주문 품목 준비 상태 표시", () => {
+  const item = { quantity: 2, receivedQty: 0, preparedQty: 0, alteration: "NOT_REQUIRED" as const, stock: "UNCHECKED" as const };
   it("승인 전·취소는 표시 없음", () => {
     expect(itemState("PENDING_APPROVAL", item)).toBeNull();
     expect(itemState("CANCELLED", item)).toBeNull();
   });
-  it("승인 후 받아가기 전까지는 예약", () => {
-    for (const s of ["APPROVED", "PREPARING", "READY", "PARTIALLY_RECEIVED"] as const) expect(itemState(s, item)).toBe("예약");
+  it("승인 후에는 재고 확인 상태", () => {
+    expect(itemState("APPROVED", item)).toBe("확인 전");
+    expect(itemState("PREPARING", { ...item, stock: "RESERVED" })).toBe("예약(입고 대기)");
   });
-  it("수령하면 출고", () => expect(itemState("RECEIVED", { quantity: 2, receivedQty: 2 })).toBe("출고"));
+  it("수선이 재고보다, 준비 완료가 수선보다 먼저", () => {
+    expect(itemState("PREPARING", { ...item, stock: "IN_STOCK", alteration: "IN_PROGRESS" })).toBe("수선 중");
+    expect(itemState("READY", { ...item, preparedQty: 2, alteration: "DONE" })).toBe("준비 완료");
+  });
+  it("수령하면 출고", () => expect(itemState("RECEIVED", { ...item, receivedQty: 2 })).toBe("출고"));
 });
 
 describe("owesPayment", () => {

@@ -1,8 +1,8 @@
 import Link from "next/link";
 import type { OrderStatus, Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
-import { owesPayment, readyToHand } from "@/lib/orders";
-import { orderStatusLabel, statusVariant } from "@/lib/presentation";
+import { amountDue, paymentState, readyToHand } from "@/lib/orders";
+import { orderStatusLabel, paymentStateLabel, paymentVariant, RESERVED_STATUSES, statusVariant } from "@/lib/presentation";
 import { loadSchoolFilter } from "@/lib/school-filter";
 import { buttonClass, Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
@@ -16,9 +16,11 @@ export const dynamic = "force-dynamic";
 // ponytail: 최근 200건까지만 그린다. 학교·상태·검색으로 좁히는 전제. 그래도 넘치는 일이 잦으면 페이지 나누기를 붙인다.
 const LIMIT = 200;
 
-const tabs: { key: string; label: string; statuses?: OrderStatus[] }[] = [
+// 결제 대기는 저장된 상태가 아니라 품목에서 계산한다(paymentState): 진행 중 주문을 불러와 거른다.
+const tabs: { key: string; label: string; statuses?: OrderStatus[]; awaitingPayment?: true }[] = [
   { key: "all", label: "전체" },
   { key: "pending", label: "승인 대기", statuses: ["PENDING_APPROVAL"] },
+  { key: "paying", label: "결제 대기", statuses: [...RESERVED_STATUSES], awaitingPayment: true },
   { key: "preparing", label: "준비 중", statuses: ["APPROVED", "PREPARING"] },
   { key: "ready", label: "수령 가능", statuses: ["READY"] },
   { key: "partial", label: "일부 수령", statuses: ["PARTIALLY_RECEIVED"] },
@@ -35,11 +37,17 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
     ...(search && { OR: [{ orderNumber: { contains: search, mode: "insensitive" } }, { student: { name: { contains: search } } }] }),
   };
   const where: Prisma.OrderWhereInput = { ...scope, ...(tab.statuses && { status: { in: tab.statuses } }) };
-  const [orders, total, ...counts] = await Promise.all([
-    prisma.order.findMany({ where, take: LIMIT, orderBy: { createdAt: "desc" }, include: { student: { include: { school: true } }, items: true } }),
+  const awaiting = (o: { items: Parameters<typeof paymentState>[0] }) => paymentState(o.items) === "AWAITING";
+  // ponytail: 결제 대기 탭·개수는 진행 중 주문을 모두 불러와 거른다. 진행 중 주문이 수천 건이 되면 결제 상태를 컬럼으로 저장한다.
+  const [found, total, active, ...counts] = await Promise.all([
+    prisma.order.findMany({ where, ...(!tab.awaitingPayment && { take: LIMIT }), orderBy: { createdAt: "desc" }, include: { student: { include: { school: true } }, items: true } }),
     prisma.order.count({ where }),
-    ...tabs.map((t) => prisma.order.count({ where: { ...scope, ...(t.statuses && { status: { in: t.statuses } }) } })),
+    prisma.order.findMany({ where: { ...scope, status: { in: [...RESERVED_STATUSES] } }, select: { items: { select: { quantity: true, supportedQty: true, paidQty: true, stock: true } } } }),
+    ...tabs.map((t) => t.awaitingPayment ? Promise.resolve(0) : prisma.order.count({ where: { ...scope, ...(t.statuses && { status: { in: t.statuses } }) } })),
   ]);
+  const orders = tab.awaitingPayment ? found.filter(awaiting).slice(0, LIMIT) : found;
+  counts[tabs.findIndex((t) => t.awaitingPayment)] = active.filter(awaiting).length;
+  const shown = tab.awaitingPayment ? active.filter(awaiting).length : total;
 
   // 탭·검색을 바꿔도 학교 필터는 유지
   const link = (status: string) => {
@@ -54,10 +62,11 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
     { key: "qty", header: "품목", align: "right", render: (o) => `${o.items.reduce((sum, item) => sum + item.quantity, 0)}개` },
     { key: "amount", header: "금액", align: "right", render: (o) => `${o.items.reduce((sum, item) => sum + (item.quantity - item.supportedQty) * item.unitPrice, o.shippingFee).toLocaleString("ko-KR")}원` },
     { key: "status", header: "상태", render: (o) => <Badge size="small" variant={statusVariant(o.status)}>{orderStatusLabel[o.status]}</Badge> },
-    { key: "action", header: "처리", render: (o) => o.status === "PREPARING"
-      // 준비는 품목별로 한다: 진행도를 보여주고 상세 화면으로
+    { key: "payment", header: "결제", render: (o) => { const p = paymentState(o.items); return (RESERVED_STATUSES as readonly string[]).includes(o.status) || p === "PAID" ? <Badge size="small" variant={paymentVariant[p]}>{paymentStateLabel[p]}</Badge> : <span className="text-12 text-gray-400">-</span>; } },
+    { key: "action", header: "처리", render: (o) => o.status === "PREPARING" && !awaiting(o)
+      // 준비는 품목별로 한다: 진행도를 보여주고 상세 화면으로(결제 대기면 결제 카운터 버튼)
       ? <Link href={`/admin/orders/${o.id}`} className="text-12 font-semibold text-primary-600 hover:underline whitespace-nowrap">품목 준비 {o.items.filter((i) => i.preparedQty >= i.quantity).length}/{o.items.length}</Link>
-      : <OrderActions id={o.id} status={o.status} handover={o.items.filter(readyToHand).length} unpaid={o.items.filter((i) => readyToHand(i) && owesPayment(i)).length} /> },
+      : <OrderActions id={o.id} status={o.status} handover={o.items.filter(readyToHand).length} payment={paymentState(o.items)} due={amountDue(o.items)} /> },
   ];
 
   return (
@@ -89,7 +98,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
           ))}
         </nav>
         <Table columns={columns} data={orders} getRowKey={(o) => o.id} emptyMessage={search ? `'${search}' 검색 결과가 없습니다.` : "해당하는 주문이 없습니다."} />
-        {total > LIMIT && <p className="mt-3 text-12 text-gray-500">최근 {LIMIT}건만 표시합니다(전체 {total}건). 학교·상태·검색으로 좁혀주세요.</p>}
+        {shown > LIMIT && <p className="mt-3 text-12 text-gray-500">최근 {LIMIT}건만 표시합니다(전체 {shown}건). 학교·상태·검색으로 좁혀주세요.</p>}
       </section>
     </>
   );

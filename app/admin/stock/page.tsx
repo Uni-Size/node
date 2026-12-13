@@ -13,10 +13,11 @@ import { RESERVED_STATUSES } from "@/lib/presentation";
 
 export const dynamic = "force-dynamic";
 
-// 예약 = 승인됐지만 아직 받아가지 않은 수량, 출고 = 받아간 수량
-type Count = { reserved: number; shipped: number };
+// 예약 = 승인됐지만 아직 받아가지 않은 수량, 출고 = 받아간 수량,
+// 발주 = 그중 스태프가 매장에 없다고(예약·입고 대기) 표시한 수량 — 추가 발주할 양. 재고를 세지는 않는다.
+type Count = { reserved: number; shipped: number; order: number };
 const sum = (list: Count[]) =>
-  list.reduce((t, c) => ({ reserved: t.reserved + c.reserved, shipped: t.shipped + c.shipped }), { reserved: 0, shipped: 0 });
+  list.reduce((t, c) => ({ reserved: t.reserved + c.reserved, shipped: t.shipped + c.shipped, order: t.order + c.order }), { reserved: 0, shipped: 0, order: 0 });
 
 const td = "p-0 text-center border-b border-l border-gray-100";
 function Cell({ count }: { count?: Count }) {
@@ -26,6 +27,7 @@ function Cell({ count }: { count?: Count }) {
       <div className="flex flex-col items-center justify-center h-14 px-2">
         <b className="text-15 font-bold">{count.reserved}</b>
         <small className="text-11 opacity-75 whitespace-nowrap">출고 {count.shipped}</small>
+        {count.order > 0 && <small className="text-11 font-semibold text-red-600 whitespace-nowrap">발주 {count.order}</small>}
       </div>
     </td>
   );
@@ -37,7 +39,7 @@ export default async function ReservationPage({
   searchParams: Promise<{ school?: string }>;
 }) {
   const { schools, schoolId } = await loadSchoolFilter((await searchParams).school);
-  const [products, counts] = await Promise.all([
+  const [products, counts, waiting] = await Promise.all([
     prisma.product.findMany({
       where: schoolId ? { schools: { some: { schoolId } } } : undefined,
       orderBy: { name: "asc" },
@@ -54,12 +56,18 @@ export default async function ReservationPage({
       where: { order: { status: { in: [...RESERVED_STATUSES, "RECEIVED"] }, ...(schoolId && { student: { schoolId } }) } },
       _sum: { quantity: true, receivedQty: true },
     }),
+    prisma.orderItem.groupBy({
+      by: ["skuId"],
+      where: { stock: "RESERVED", order: { status: { in: [...RESERVED_STATUSES] }, ...(schoolId && { student: { schoolId } }) } },
+      _sum: { quantity: true, receivedQty: true },
+    }),
   ]);
-  const bySku = new Map(counts.map((c) => [c.skuId, { reserved: (c._sum.quantity ?? 0) - (c._sum.receivedQty ?? 0), shipped: c._sum.receivedQty ?? 0 }]));
+  const toOrder = new Map(waiting.map((c) => [c.skuId, (c._sum.quantity ?? 0) - (c._sum.receivedQty ?? 0)]));
+  const bySku = new Map(counts.map((c) => [c.skuId, { reserved: (c._sum.quantity ?? 0) - (c._sum.receivedQty ?? 0), shipped: c._sum.receivedQty ?? 0, order: toOrder.get(c.skuId) ?? 0 }]));
 
   const rows = products.map((p) => ({
     ...p,
-    stock: new Map(p.skus.map((s) => [s.size, bySku.get(s.id) ?? { reserved: 0, shipped: 0 }])),
+    stock: new Map(p.skus.map((s) => [s.size, bySku.get(s.id) ?? { reserved: 0, shipped: 0, order: 0 }])),
   }));
 
   return (
@@ -69,7 +77,7 @@ export default async function ReservationPage({
           예약 현황
         </h1>
         <p className="mt-1 text-13 text-gray-500">
-          품목 × 사이즈별 <b>예약 수량</b>입니다. 승인됐지만 아직 받아가지 않은 수량이고, 칸 아래 숫자는 이미 받아간 <b>출고</b> 수량입니다.
+          품목 × 사이즈별 <b>예약 수량</b>입니다. 승인됐지만 아직 받아가지 않은 수량이고, 칸 아래 숫자는 이미 받아간 <b>출고</b> 수량, 빨간 <b>발주</b>는 매장에 없어 입고를 기다리는(추가 발주할) 수량입니다.
         </p>
       </header>
 
