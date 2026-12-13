@@ -9,10 +9,9 @@ import { Table, type Column } from "@/components/ui/Table";
 import { ApiButton } from "@/components/api-form";
 import { OrderActions } from "@/components/order-actions";
 import { WorkControl } from "@/components/work-control";
-import { ItemEditor } from "@/components/item-editor";
-import { ItemAdder } from "@/components/item-adder";
+import { OrderItemsEditor } from "@/components/order-items-editor";
 import { EditLockProvider } from "@/components/edit-lock";
-import { EDITABLE_STATUSES, OPEN_STATUSES, altered, lineLocked, paymentSummary, readyToHand, visibleTo } from "@/lib/orders";
+import { EDITABLE_STATUSES, OPEN_STATUSES, altered, paymentSummary, readyToHand, visibleTo } from "@/lib/orders";
 import { PaymentPanel } from "@/components/payment-panel";
 import { OrderSlip, slipInclude } from "@/components/order-slip";
 
@@ -83,14 +82,17 @@ export default async function AdminOrderPage({ params }: { params: Promise<{ id:
   };
 
   const columns: Column<Item>[] = [
-    { key: "item", header: "품목", render: (i) => editable && i.receivedQty === 0 && !altered(i)
-      ? <ItemEditor key={`${i.skuId}-${i.quantity}`} id={i.id} name={i.sku.product.name} skuId={i.skuId} quantity={i.quantity} skus={skusByProduct.get(i.sku.productId) ?? []} sizeOnly={lineLocked(i)} />
-      : <span className="whitespace-nowrap">{i.sku.product.name} <b>{i.sku.size}</b> × {i.quantity}{altered(i) && i.receivedQty === 0 && <small className="block text-11 text-red-500">수선 진행 · 교환·환불 불가</small>}</span> },
+    { key: "item", header: "품목", render: (i) => <span className="whitespace-nowrap">{i.sku.product.name} <b>{i.sku.size}</b> × {i.quantity}{altered(i) && i.receivedQty === 0 && <small className="block text-11 text-red-500">수선 진행 · 교환·환불 불가</small>}</span> },
     { key: "state", header: "재고·준비", render: stockCell },
     { key: "alteration", header: "수선", render: (i) => work(i, "alteration") },
     { key: "nameTag", header: "명찰", render: (i) => work(i, "nameTag") },
     { key: "prepare", header: "준비", render: prep },
   ];
+
+  // 품목 수정 모드: 받아간 줄·수선이 들어간 줄은 잠금(changeItem과 같은 기준)
+  const editorLines = order.items.map((i) => ({ id: i.id, name: i.sku.product.name, skuId: i.skuId, quantity: i.quantity, unitPrice: i.unitPrice,
+    skus: skusByProduct.get(i.sku.productId) ?? [{ id: i.skuId, size: i.sku.size }],
+    lock: i.receivedQty > 0 ? "수령 완료 · 교환·환불 불가" : altered(i) ? "수선 진행 · 교환·환불 불가" : null }));
 
   const timeline = [["주문", day(order.createdAt)], ["승인", day(order.approvedAt)], ["수령 가능", day(order.readyAt)], ["수령", day(order.receivedAt)]].filter(([, v]) => v);
   return (
@@ -118,12 +120,12 @@ export default async function AdminOrderPage({ params }: { params: Promise<{ id:
           <h2 className="text-16 font-semibold text-gray-900">작업 처리</h2>
           {preparing && <span className="text-13 text-gray-600">준비 <b>{prepared}</b> / {order.items.length} · 품목마다 재고를 확인(재고 있음·예약)하면 결제 대기가 됩니다. 결제가 끝나면 준비된 품목부터 수령할 수 있습니다</span>}
         </div>
+        <OrderItemsEditor orderId={order.id} lines={editorLines} products={addable} editable={editable} />
+        <div className="mt-4" />
         <PaymentPanel orderId={order.id} {...pay} revertable={order.status !== "RECEIVED"}
           entries={order.payments.map((p) => ({ id: p.id, amount: p.amount, method: p.method, note: p.note, paidAt: p.paidAt.toISOString(), by: p.user?.name ?? null }))} />
         <div className="mt-4" />
         <Table columns={columns} data={order.items} getRowKey={(i) => i.id} />
-        {editable && <ItemAdder orderId={order.id} products={addable} />}
-        {editable && <p className="mt-2 text-12 text-gray-500">결제를 기록한 품목은 사이즈만 바꿀 수 있고, 수량을 바꾸거나 빼려면 결제를 −1로 되돌려 주세요. 수선이 들어간 품목과 받아간 품목은 교환·환불할 수 없습니다. 품목을 바꾸면 지원 수량을 다시 나눕니다.</p>}
         {order.receipts.length > 0 && <p className="mt-3 text-12 text-gray-500">수령인: {order.receipts.map((r) => `${r.receiverName} (${day(r.createdAt)})`).join(", ")}</p>}
         </div>
       </section>

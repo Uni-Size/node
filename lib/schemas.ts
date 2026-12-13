@@ -69,8 +69,11 @@ export const workSchema = z.object({
   note: z.string().trim().max(200, "수선 내용은 200자까지 입력할 수 있습니다.").optional(),
 });
 
-// 승인 전 스태프 주문 수정: 같은 품목의 다른 사이즈, 수량(0이면 그 줄 삭제)
-export const orderItemEditSchema = z.object({ skuId: z.string().min(1, "사이즈를 선택해주세요."), quantity: z.coerce.number({ message: "수량은 숫자로 입력해주세요." }).int("수량은 정수로 입력해주세요.").min(0, "수량은 0 이상이어야 합니다.").max(20, "수량은 20개까지입니다.") });
+// 스태프 품목 일괄 수정(품목 수정 모드): 줄 변경(사이즈·수량, 0이면 삭제)과 추가를 한 번에 저장
+export const orderItemsBatchSchema = z.object({
+  changes: z.array(z.object({ id: z.string().min(1), skuId: z.string().min(1, "사이즈를 선택해주세요."), quantity: z.number().int().min(0).max(20, "수량은 20개까지입니다.") })).max(50),
+  adds: z.array(z.object({ skuId: z.string().min(1, "사이즈를 선택해주세요."), quantity: z.number().int().min(1).max(20, "수량은 20개까지입니다.") })).max(50),
+}).refine((b) => b.changes.length + b.adds.length > 0, "바꾼 내용이 없습니다.");
 
 export const orderItemAddSchema = z.object({ skuId: z.string().min(1, "사이즈를 선택해주세요."), quantity: z.coerce.number({ message: "수량은 숫자로 입력해주세요." }).int("수량은 정수로 입력해주세요.").min(1, "수량은 1개 이상이어야 합니다.").max(20, "수량은 20개까지입니다.") });
 
