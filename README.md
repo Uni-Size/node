@@ -112,7 +112,12 @@ docker compose -f docker-compose.prod.yml logs -f migrate app   # 확인용
 
 ### 5. CI/CD (GitHub Actions)
 
-`develop`에 push(머지)하면 [.github/workflows/deploy.yml](.github/workflows/deploy.yml)이 타입 체크·테스트 후 EC2에 SSH로 접속해 4단계를 자동 실행하고 `/api/health`로 확인합니다. Actions 탭에서 수동 실행(`workflow_dispatch`)도 됩니다.
+배포는 브랜치별로 실행됩니다.
+
+- `develop`에 push하면 [개발 배포](.github/workflows/deploy-dev.yml)가 검증 후 EC2에 SSH로 접속해 Docker Compose로 배포하고 `/api/health`를 확인합니다.
+- `main`에 push하면 [운영 배포](.github/workflows/deploy-prod.yml)가 검증 후 앱 이미지를 ECR에 올립니다. `ECS_READY`가 `true`이면 DB 마이그레이션과 ECS Fargate 배포도 실행합니다.
+
+Actions 탭에서 수동 실행할 때도 각 워크플로에 해당하는 브랜치를 선택합니다.
 
 최초 1회 설정:
 
