@@ -4,6 +4,7 @@ import { Table, type Column } from "@/components/ui/Table";
 import { Button, buttonClass } from "@/components/ui/Button";
 import { staffPage } from "@/lib/auth";
 import { byProduct, bySize, genderLabel, partLabel, seasonLabel, selectClass } from "@/lib/presentation";
+import { Pagination, pageHref, pageOf } from "@/components/pagination";
 import { activeFilters, PRODUCT_STATUSES, productSearchWhere, type ProductSearch } from "@/lib/product-search";
 
 export const dynamic = "force-dynamic";
@@ -33,18 +34,13 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
   // ponytail: 매장 품목 순서(byProduct)는 DB로 못 정렬해서 걸린 품목을 다 불러와 정렬한 뒤 자른다. 품목이 수천 개가 되면 정렬 키를 컬럼으로 저장한다.
   const products = found.sort(byProduct);
   const pages = Math.max(1, Math.ceil(products.length / PAGE_SIZE));
-  const page = Math.min(pages, Math.max(1, Number.parseInt(params.page ?? "1", 10) || 1));
+  const page = pageOf(params.page, pages);
   const rows = products.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
 
   const filtered = activeFilters(params);
   const years = [...new Set(schools.map((s) => s.year))];
   const categories = [...new Set(kinds.map((k) => k.category))].sort();
   const itemTypes = [...new Set(kinds.filter((k) => !params.category || k.category === params.category).map((k) => k.itemType))].sort();
-  const pageHref = (n: number) => {
-    const q = new URLSearchParams(Object.entries(params).filter(([k, v]) => k !== "page" && v));
-    if (n > 1) q.set("page", String(n));
-    return q.size ? `${BASE}?${q}` : BASE;
-  };
 
   type Row = (typeof rows)[number];
   const columns: Column<Row>[] = [
@@ -116,16 +112,7 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
         </p>
         <Table columns={columns} data={rows} getRowKey={(p) => p.id}
           emptyMessage={filtered ? <>조건에 맞는 품목이 없습니다. <Link href={BASE} className="font-semibold text-primary-600">초기화</Link></> : "등록된 품목이 없습니다."} />
-        {pages > 1 && (
-          <nav aria-label="페이지" className="mt-4 flex flex-wrap justify-center gap-1 text-13">
-            {page > 1 && <Link href={pageHref(page - 1)} className="px-3 py-1.5 rounded-md border border-gray-200 hover:bg-gray-050">이전</Link>}
-            {Array.from({ length: pages }, (_, i) => i + 1).map((n) => (
-              <Link key={n} href={pageHref(n)} aria-current={n === page ? "page" : undefined}
-                className={`min-w-9 px-2 py-1.5 rounded-md border text-center ${n === page ? "border-primary-900 bg-primary-900 text-white font-semibold" : "border-gray-200 hover:bg-gray-050"}`}>{n}</Link>
-            ))}
-            {page < pages && <Link href={pageHref(page + 1)} className="px-3 py-1.5 rounded-md border border-gray-200 hover:bg-gray-050">다음</Link>}
-          </nav>
-        )}
+        <Pagination page={page} pages={pages} href={pageHref(BASE, params)} />
       </section>
     </>
   );
