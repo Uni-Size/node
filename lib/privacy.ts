@@ -1,8 +1,7 @@
 // 개인정보 고지 문구: 동의 화면과 처리방침 페이지가 같은 내용을 쓴다. 바꾸면 처리방침 시행일도 바꾼다.
-export const RETENTION_YEARS = 3;
+export const RETENTION_YEARS = 5; // 파기 스크립트(prisma/purge-expired.ts)도 이 값을 쓴다
 
-// TODO(오픈 전): 매장이 지정한 개인정보 보호책임자로 채운다.
-export const PRIVACY_OFFICER = { name: "(보호책임자 성명)", title: "대표", phone: "(매장 전화번호)", email: "(이메일)" };
+export const PRIVACY_OFFICER = { name: "한기선", phone: "010-4810-2606", email: "unisize.info@gmail.com" };
 
 export const consentNotice = {
   items: "학부모 휴대폰 번호, 학생 이름·생년월일·성별·입학 학교·입학 연도·학년·출신 학교·키·몸무게, 주문·결제·수령 기록, 택배 주소(택배 수령 시)",
