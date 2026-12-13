@@ -3,6 +3,7 @@ import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowLeftRight, Check, ChevronDown, Minus, Plus, X } from "lucide-react";
 import { postJson } from "@/lib/api";
+import { badAlterationNote, isLengthAlteration } from "@/lib/alteration";
 import { ErrorMessage } from "@/components/ui/ErrorMessage";
 import { Button } from "@/components/ui/Button";
 import { seasonLabel } from "@/lib/presentation";
@@ -15,7 +16,7 @@ type Product = { id: string; name: string; season: Season; price: number; suppor
 const won = (n: number) => `${n.toLocaleString("ko-KR")}원`;
 const sizeSelectClass = "min-h-10 w-full min-w-0 rounded-md border border-gray-200 bg-white px-2 text-14";
 const missingAlteration = (product: Product, row: DraftRow) =>
-  product.alterations.find((a) => (a.required || a.id in row.alts) && !row.alts[a.id]?.trim());
+  product.alterations.find((a) => (a.required || a.id in row.alts) && badAlterationNote(a.name, row.alts[a.id]?.trim() ?? ""));
 // 받침에 맞는 '로/으로' (ㄹ 받침은 '로'): 바지로, 생활복으로, 교복바지로
 const ro = (word: string) => { const c = word.charCodeAt(word.length - 1) - 0xac00; const j = c >= 0 && c <= 11171 ? c % 28 : 0; return `${word}${j === 0 || j === 8 ? "로" : "으로"}`; };
 
@@ -151,7 +152,7 @@ export function OrderCreateForm({ studentId, guardianId, products: catalog }: { 
       const row = rows[blank.id];
       const alteration = missingAlteration(byId.get(row.receive) ?? blank, row);
       requestAnimationFrame(() => document.getElementById(`alteration-${blank.id}-${alteration?.id}`)?.focus());
-      return setError(`${blank.name}의 수선 내용을 적어주세요.`);
+      return setError(alteration && isLengthAlteration(alteration.name) ? `${blank.name}의 ${alteration.name}은 총 길이를 인치(inch) 숫자로 적어주세요.` : `${blank.name}의 수선 내용을 적어주세요.`);
     }
     setLoading(true);
     // 첫 줄이 지원 수량을 받는다(서버가 품목별로 앞 줄부터 지원을 배정). 같은 사이즈 줄은 서버가 합친다.
@@ -316,10 +317,20 @@ export function OrderCreateForm({ studentId, guardianId, products: catalog }: { 
                           </th>
                           <td colSpan={2} className={`pl-1 pr-2 ${padding}`}>
                             {on && (
-                              <input id={inputId} value={row.alts[a.id] ?? ""} maxLength={100}
-                                onChange={(e) => update(p.id, { alts: { ...row.alts, [a.id]: e.target.value } })}
-                                placeholder="예: 2cm 줄임" aria-label={`${r.name} ${a.name} 수선 내용`} aria-required={on}
-                                className="h-8 w-full min-w-0 rounded-md border border-gray-200 bg-white px-2 text-13" />
+                              isLengthAlteration(a.name) ? (
+                                <span className="flex items-center gap-1.5">
+                                  <input id={inputId} type="number" inputMode="decimal" min={10} max={60} step={0.5} value={row.alts[a.id] ?? ""}
+                                    onChange={(e) => update(p.id, { alts: { ...row.alts, [a.id]: e.target.value } })}
+                                    placeholder="총 길이 예: 38" aria-label={`${r.name} ${a.name} 총 길이(인치)`} aria-required={on}
+                                    className="h-8 w-full min-w-0 rounded-md border border-gray-200 bg-white px-2 text-13" />
+                                  <span className="shrink-0 text-12 text-gray-600">inch</span>
+                                </span>
+                              ) : (
+                                <input id={inputId} value={row.alts[a.id] ?? ""} maxLength={100}
+                                  onChange={(e) => update(p.id, { alts: { ...row.alts, [a.id]: e.target.value } })}
+                                  placeholder="예: 1cm 줄임" aria-label={`${r.name} ${a.name} 수선 내용`} aria-required={on}
+                                  className="h-8 w-full min-w-0 rounded-md border border-gray-200 bg-white px-2 text-13" />
+                              )
                             )}
                           </td>
                         </tr>
