@@ -1,5 +1,7 @@
 import type { OrderStatus, Prisma } from "@prisma/client";
+import { ApiError } from "./admin-api";
 import { prisma } from "./prisma";
+import { registrationOpen } from "./school-filter";
 
 // 승인 후 수령 완료 전: 품목 단위로 작업·준비·수령할 수 있는 주문 상태(일부 수령이면 남은 품목은 예약).
 export const OPEN_STATUSES: OrderStatus[] = ["APPROVED", "PREPARING", "PARTIALLY_RECEIVED"];
@@ -43,6 +45,70 @@ export async function syncOrderProgress(tx: Prisma.TransactionClient, orderId: s
     : order.status === "PARTIALLY_RECEIVED" && allReceived ? "RECEIVED"
     : null;
   if (next) await tx.order.update({ where: { id: orderId }, data: { status: next, ...(next === "READY" && { readyAt: new Date() }), ...(next === "RECEIVED" && { receivedAt: new Date() }) } });
+}
+
+// 주문 품목 한 줄 고치기(사이즈·수량, 수량 0이면 삭제) — 어드민·학부모 API가 같이 쓴다. 받아가지 않은 줄만.
+// 같은 품목의 다른 사이즈로만 바꾼다. 결제를 기록한 줄은 사이즈만(같은 품목이라 가격이 같아 결제 기록·지원분을 그대로 둔다).
+// 바꾸면 그 줄은 다시 준비해야 하고(준비 완료 해제), 지원 수량을 다시 나눈 뒤 주문 상태를 맞춘다.
+export async function changeItem(tx: Prisma.TransactionClient, itemId: string, skuId: string, quantity: number) {
+  const item = await tx.orderItem.findUnique({ where: { id: itemId }, select: { orderId: true, skuId: true, quantity: true, paidQty: true, receivedQty: true, sku: { select: { productId: true } }, order: { select: { status: true, _count: { select: { items: true } } } } } });
+  if (!item) throw new ApiError(404, "주문 품목을 찾을 수 없습니다.");
+  if (!EDITABLE_STATUSES.includes(item.order.status)) throw new ApiError(409, "수령 완료·취소된 주문은 고칠 수 없습니다.");
+  if (item.receivedQty > 0) throw new ApiError(409, "이미 받아간 품목은 고칠 수 없습니다.");
+  if (lineLocked(item) && quantity !== item.quantity) throw new ApiError(409, "결제한 품목은 사이즈만 바꿀 수 있습니다. 수량을 바꾸거나 빼려면 결제를 −1로 되돌려주세요.");
+  if (quantity === 0) {
+    if (item.order._count.items === 1) throw new ApiError(400, "마지막 품목은 지울 수 없습니다. 주문을 취소해주세요.");
+    await tx.orderItem.delete({ where: { id: itemId } });
+  } else {
+    const sku = await tx.sku.findUnique({ where: { id: skuId }, select: { productId: true } });
+    if (sku?.productId !== item.sku.productId) throw new ApiError(400, "같은 품목의 사이즈로만 바꿀 수 있습니다.");
+    await tx.orderItem.update({ where: { id: itemId }, data: { skuId, quantity, preparedQty: 0 } });
+  }
+  await resplitSupport(tx, item.orderId);
+  await syncOrderProgress(tx, item.orderId);
+  return item;
+}
+
+// 주문에 품목 더하기(매장 수령) — 어드민·학부모 API가 같이 쓴다. 학교 판매 품목 중 학생 성별에 맞는 것만.
+// 같은 사이즈 줄이 결제 전이면 그 줄 수량을 늘리고(다시 준비), 결제·수령한 줄이면 거절한다(줄이 하나뿐이어야 해서).
+// alterations: 학부모가 적은 수선(null이면 스태프 — 필수 수선은 내용 없이 수선 대기로 넣고 작업 칸에서 적는다).
+// 학부모는 주문할 때와 같이 필수 수선은 내용을 꼭 적고, 패턴에 없는 수선은 고를 수 없다.
+export async function addItem(tx: Prisma.TransactionClient, orderId: string, skuId: string, quantity: number, alterations: { id: string; note: string }[] | null) {
+  const order = await tx.order.findUnique({ where: { id: orderId }, select: { status: true, student: { select: { schoolId: true, gender: true } } } });
+  if (!order) throw new ApiError(404, "주문을 찾을 수 없습니다.");
+  if (!EDITABLE_STATUSES.includes(order.status)) throw new ApiError(409, "수령 완료·취소된 주문에는 품목을 더할 수 없습니다.");
+  const sku = await tx.sku.findUnique({ where: { id: skuId }, select: { productId: true, product: { select: { pattern: { select: { alterations: { select: { alterationTypeId: true, required: true, alterationType: { select: { name: true } } }, orderBy: { alterationType: { name: "asc" } } } } } } } } });
+  const sp = sku && await tx.schoolProduct.findUnique({ where: { schoolId_productId: { schoolId: order.student.schoolId, productId: sku.productId } }, select: { price: true, gender: true } });
+  if (!sku || !sp || !visibleTo(sp.gender, order.student.gender)) throw new ApiError(400, "이 학생에게 판매할 수 없는 품목입니다.");
+  const patternAlts = sku.product.pattern.alterations;
+  if (alterations) {
+    if (alterations.some((c) => !patternAlts.some((a) => a.alterationTypeId === c.id))) throw new ApiError(400, "선택할 수 없는 수선이 포함되어 있습니다.");
+    if (alterations.some((c) => !c.note) || patternAlts.some((a) => a.required && !alterations.some((c) => c.id === a.alterationTypeId))) throw new ApiError(400, "수선 내용을 적어주세요.");
+  }
+  const notes = alterations ? patternAlts.filter((a) => alterations.some((c) => c.id === a.alterationTypeId)).map((a) => `${a.alterationType.name}: ${alterations.find((c) => c.id === a.alterationTypeId)!.note}`) : [];
+  const work = notes.length ? { alteration: "PENDING" as const, alterationNote: notes.join(", ") } : patternAlts.some((a) => a.required) ? { alteration: "PENDING" as const } : {};
+
+  const same = await tx.orderItem.findUnique({ where: { orderId_skuId_fulfillment: { orderId, skuId, fulfillment: "PICKUP" } }, select: { id: true, quantity: true, paidQty: true, receivedQty: true } });
+  let id: string;
+  if (same) {
+    if (lineLocked(same)) throw new ApiError(409, "같은 사이즈 품목을 이미 결제했거나 받아갔습니다. 다른 사이즈로 더하거나 매장에 문의해주세요.");
+    if (same.quantity + quantity > 20) throw new ApiError(400, "한 줄 수량은 20개까지입니다.");
+    // ponytail: 같은 줄에 합칠 때 새로 적은 수선 내용은 버리고 기존 줄 내용을 쓴다. 줄마다 수선이 달라야 하면 수선을 줄이 아닌 벌 단위로 나눈다.
+    await tx.orderItem.update({ where: { id: same.id }, data: { quantity: same.quantity + quantity, preparedQty: 0 } });
+    id = same.id;
+  } else {
+    id = (await tx.orderItem.create({ data: { orderId, skuId, quantity, unitPrice: sp.price, ...work } })).id;
+  }
+  await resplitSupport(tx, orderId);
+  await syncOrderProgress(tx, orderId);
+  return id;
+}
+
+// 학부모가 이 주문을 고칠 수 있는지: 자기 학생 주문 + 측정 기간(학생 등록과 같은 기준, 기간 미설정이면 항상).
+export async function assertCustomerCanEdit(tx: Prisma.TransactionClient, orderId: string, userId: string) {
+  const order = await tx.order.findUnique({ where: { id: orderId }, select: { student: { select: { userId: true, school: { select: { fittingStartsAt: true, fittingEndsAt: true } } } } } });
+  if (!order || order.student.userId !== userId) throw new ApiError(404, "주문을 찾을 수 없습니다.");
+  if (!registrationOpen(order.student.school)) throw new ApiError(409, "측정 기간이 끝나 교환·추가 구입은 매장에 문의해주세요.");
 }
 
 // 학생이 이미 받은(주문한) 지원 수량을 빼고 남은 지원 수량. 취소한 주문은 세지 않는다.

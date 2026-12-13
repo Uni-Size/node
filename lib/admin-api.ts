@@ -1,8 +1,8 @@
 import { Prisma } from "@prisma/client";
 import { NextResponse } from "next/server";
 import { ZodError } from "zod";
-import { requireStaff } from "@/lib/auth";
-import { prisma } from "@/lib/prisma";
+import { getCurrentUser, requireStaff } from "./auth";
+import { prisma } from "./prisma";
 
 // 핸들러에서 던지면 그 상태 코드·메시지로 응답한다(예: 409 충돌).
 export class ApiError extends Error {
@@ -12,15 +12,12 @@ export class ApiError extends Error {
 type PrismaMessages = Partial<Record<"P2002" | "P2003" | "P2025" | "P2034", string>>;
 const statusByCode = { P2002: 409, P2003: 409, P2025: 404, P2034: 409 } as const;
 
-// 어드민 API 공통 처리: 스태프 확인 → 핸들러 실행 → 검증·DB 오류를 화면용 한글 메시지로 변환.
+// API 공통 처리: 로그인 확인 → 핸들러 실행 → 검증·DB 오류를 화면용 한글 메시지로 변환.
 // P2002 = unique 위반, P2003 = 다른 데이터가 참조 중(FK RESTRICT), P2025 = 대상 없음, P2034 = 동시 트랜잭션 충돌.
-export function adminHandler<P = object>(
-  messages: PrismaMessages,
-  fn: (request: Request, params: P, userId: string) => Promise<unknown>,
-) {
+function handler<P>(getUser: () => Promise<{ id: string } | null>, unauthorized: string, messages: PrismaMessages, fn: (request: Request, params: P, userId: string) => Promise<unknown>) {
   return async (request: Request, context: { params: Promise<P> }) => {
-    const user = await requireStaff();
-    if (!user) return NextResponse.json({ message: "권한이 없습니다." }, { status: 401 });
+    const user = await getUser();
+    if (!user) return NextResponse.json({ message: unauthorized }, { status: 401 });
     try {
       return NextResponse.json((await fn(request, await context.params, user.id)) ?? {});
     } catch (error) {
@@ -34,6 +31,13 @@ export function adminHandler<P = object>(
     }
   };
 }
+
+// 어드민 API: 스태프만
+export const adminHandler = <P = object>(messages: PrismaMessages, fn: (request: Request, params: P, userId: string) => Promise<unknown>) =>
+  handler(requireStaff, "권한이 없습니다.", messages, fn);
+// 학부모 API: 학부모 휴대폰 인증을 마친 손님만(계정 id로 자기 학생인지는 핸들러에서 확인)
+export const customerHandler = <P = object>(messages: PrismaMessages, fn: (request: Request, params: P, userId: string) => Promise<unknown>) =>
+  handler(async () => { const u = await getCurrentUser("customer"); return u?.phone ? u : null; }, "학부모 휴대폰 인증을 다시 해주세요.", messages, fn);
 
 export const readJson = (request: Request) => request.json().catch(() => null);
 

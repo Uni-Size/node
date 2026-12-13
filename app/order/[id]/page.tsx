@@ -6,6 +6,10 @@ import { orderStatusLabel, statusVariant } from "@/lib/presentation";
 import { MobileShell } from "@/components/mobile-shell";
 import { Badge } from "@/components/ui/Badge";
 import { getCurrentUser, requireStaff } from "@/lib/auth";
+import { CustomerOrderEditor } from "@/components/customer-order-editor";
+import { EDITABLE_STATUSES, remainingSupport, visibleTo } from "@/lib/orders";
+import { bySize } from "@/lib/presentation";
+import { registrationOpen } from "@/lib/school-filter";
 
 export const dynamic = "force-dynamic";
 
@@ -26,6 +30,18 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
   if (!order) notFound();
   const isStaff = !!staff;
   if (!isStaff && order.student.userId !== user.id) notFound();
+
+  // 학부모: 측정 기간에 받아가기 전 품목은 사이즈 교환, 품목 추가 구입(규칙은 lib/orders의 changeItem·addItem과 같다)
+  const school = isStaff ? null : await prisma.school.findUnique({ where: { id: order.student.school.id }, select: { fittingStartsAt: true, fittingEndsAt: true, products: { select: { productId: true, price: true, gender: true, supportedQty: true, product: { select: { name: true, skus: { select: { id: true, size: true } }, pattern: { select: { alterations: { select: { alterationTypeId: true, required: true, alterationType: { select: { name: true } } }, orderBy: { alterationType: { name: "asc" } } } } } } } }, orderBy: { product: { name: "asc" } } } } });
+  const canEdit = !!school && EDITABLE_STATUSES.includes(order.status) && registrationOpen(school);
+  let editor = null;
+  if (canEdit) {
+    const left = await remainingSupport(prisma, order.studentId, new Map(school.products.map((sp) => [sp.productId, sp.supportedQty])));
+    const sizesOf = new Map(school.products.map((sp) => [sp.productId, sp.product.skus.toSorted((a, b) => bySize(a.size, b.size))]));
+    const lines = order.items.filter((i) => i.receivedQty === 0).map((i) => ({ id: i.id, name: i.sku.product.name, skuId: i.skuId, quantity: i.quantity, skus: sizesOf.get(i.sku.productId) ?? [{ id: i.skuId, size: i.sku.size }] }));
+    const products = school.products.filter((sp) => visibleTo(sp.gender, order.student.gender)).map((sp) => ({ id: sp.productId, name: sp.product.name, price: sp.price, supportLeft: left.get(sp.productId) ?? 0, skus: sizesOf.get(sp.productId) ?? [], alterations: sp.product.pattern.alterations.map((a) => ({ id: a.alterationTypeId, name: a.alterationType.name, required: a.required })) }));
+    editor = <CustomerOrderEditor orderId={order.id} lines={lines} products={products} />;
+  }
 
   const isApproved = order.status !== "DRAFT" && order.status !== "PENDING_APPROVAL" && order.status !== "CANCELLED";
   const isReady = order.status === "READY" || order.status === "PARTIALLY_RECEIVED" || order.status === "RECEIVED";
@@ -64,6 +80,8 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
       <section className="mt-2.5 bg-white p-4">
         <OrderSlip order={order} staff={isStaff} />
       </section>
+
+      {editor}
 
       <section className="mt-2.5 bg-white p-6">
         <b className="text-14 font-semibold text-gray-900">{partial ? "남은 품목은 준비되면 알려드릴게요." : isReady ? "매장에서 주문번호를 보여주세요." : "모든 품목이 준비되면 알려드릴게요."}</b>
