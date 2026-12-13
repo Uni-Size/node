@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/Input";
 import { Table, type Column } from "@/components/ui/Table";
 import { ApiForm, DeleteButton } from "@/components/api-form";
 import { ProductFields } from "@/components/product-fields";
+import { supportPolicy } from "@/lib/support-policy";
 
 export const dynamic = "force-dynamic";
 
@@ -35,6 +36,7 @@ export default async function SchoolDetailPage({ params, searchParams }: { param
   // 교체 후보: 이 학교에서 파는 같은 착용 부위(상의/하의)의 다른 품목
   const exchangeCandidates = editing ? school.products.filter((sp) => sp.productId !== editing.productId && sp.product.pattern.part === editing.product.pattern.part) : [];
   const exchangeChecked = new Set(editing?.exchangesTo.map((e) => e.toProductId));
+  const policy = supportPolicy(school.products);
 
   const columns: Column<(typeof school.products)[number]>[] = [
     { key: "name", header: "품목", render: (sp) => <Link href={`/admin/catalog/products/${sp.productId}?school=${id}`} className="font-semibold text-primary-600 hover:underline">{sp.product.name}</Link> },
@@ -42,7 +44,11 @@ export default async function SchoolDetailPage({ params, searchParams }: { param
     { key: "skus", header: "사이즈", align: "right", render: (sp) => `${sp.product._count.skus}개` },
     { key: "price", header: "가격", align: "right", render: (sp) => `${sp.price.toLocaleString("ko-KR")}원` },
     { key: "gender", header: "대상", render: (sp) => genderLabel[sp.gender] },
-    { key: "supported", header: "지원", align: "right", render: (sp) => (sp.supportedQty > 0 ? `${sp.supportedQty}개` : <span className="text-gray-400">-</span>) },
+    { key: "supported", header: "지원", align: "right", render: (sp) => {
+      const key = policy.keyFor(sp.productId);
+      if (policy.sharedKeys.has(key) && policy.limits.get(key)) return "공통 1개";
+      return sp.supportedQty > 0 ? `${sp.supportedQty}개` : <span className="text-gray-400">-</span>;
+    } },
     { key: "exchange", header: "교체 수령", render: (sp) => (sp.exchangesTo.length > 0 ? sp.exchangesTo.map((e) => nameOf.get(e.toProductId)).join(", ") : <span className="text-gray-400">-</span>) },
     {
       key: "action", header: "관리", render: (sp) => (
@@ -67,13 +73,19 @@ export default async function SchoolDetailPage({ params, searchParams }: { param
         <div className="flex flex-col gap-6 self-start min-w-0">
           {(["WINTER", "SUMMER"] as Season[]).map((season) => {
             const rows = school.products.filter((sp) => sp.product.pattern.season === season);
-            // 송장·지원 안내표의 "지원금"과 맞춰 볼 수 있게 계절별 나라 지원 합계를 보여 준다
-            const support = rows.reduce((sum, sp) => sum + sp.price * sp.supportedQty, 0);
+            const amounts = new Map<string, number>();
+            for (const sp of rows) {
+              const key = policy.keyFor(sp.productId);
+              const amount = sp.price * (policy.limits.get(key) ?? 0);
+              amounts.set(key, Math.max(amounts.get(key) ?? 0, amount));
+            }
+            const support = [...amounts.values()].reduce((sum, amount) => sum + amount, 0);
+            const hasSharedSupport = rows.some((sp) => policy.sharedKeys.has(policy.keyFor(sp.productId)));
             return (
               <div key={season}>
                 <h2 className="flex items-baseline gap-2 mb-3 text-16 font-semibold text-gray-900">
                   {seasonLabel[season]}
-                  <small className="text-12 font-normal text-gray-500">{rows.length}개 품목{support > 0 && ` · 지원금 ${support.toLocaleString("ko-KR")}원`}</small>
+                  <small className="text-12 font-normal text-gray-500">{rows.length}개 품목{support > 0 && ` · ${hasSharedSupport ? "최대 지원금" : "지원금"} ${support.toLocaleString("ko-KR")}원`}</small>
                 </h2>
                 <Table columns={columns} data={rows} getRowKey={(sp) => sp.productId} emptyMessage={`${seasonLabel[season]} 품목이 없습니다. 오른쪽에서 추가해주세요.`} />
               </div>
@@ -136,7 +148,7 @@ export default async function SchoolDetailPage({ params, searchParams }: { param
                       </label>
                     ))
                   )}
-                  <p className="text-12 text-gray-500">예: 치마 대신 바지. 학생이 바꿔 받으면 이 품목의 지원 수량이 바꾼 품목에 적용됩니다.</p>
+                  <p className="text-12 text-gray-500">바지와 치마는 어느 쪽에서 체크해도 양방향으로 적용됩니다. 지원이 있는 경우 두 품목을 합쳐 학생당 1벌까지 지원합니다.</p>
                 </fieldset>
               )}
             </ApiForm>

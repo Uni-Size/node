@@ -4,6 +4,7 @@ import { z } from "zod";
 import { requireStaff } from "@/lib/auth";
 import { altered, paymentSummary, readyToHand, settled } from "@/lib/orders";
 import { prisma } from "@/lib/prisma";
+import { notifyOrderApprovalChanged } from "@/lib/order-approval-events";
 
 const schema=z.object({action:z.enum(["PREPARING","READY","RECEIVED","CANCELLED"]),receiverName:z.string().trim().min(2).max(30).optional()});
 export async function POST(request:Request,{params}:{params:Promise<{id:string}>}){const user=await requireStaff();if(!user)return NextResponse.json({message:"권한이 없습니다."},{status:401});const body=schema.safeParse(await request.json().catch(()=>null));if(!body.success)return NextResponse.json({message:"처리 내용을 확인해주세요."},{status:400});const {id}=await params;const order=await prisma.order.findUnique({where:{id},include:{items:true,payments:true}});if(!order)return NextResponse.json({message:"주문을 찾을 수 없습니다."},{status:404});const allowed:Record<string,string[]>={PREPARING:["APPROVED"],READY:["PREPARING","APPROVED"],RECEIVED:["READY","PARTIALLY_RECEIVED","APPROVED","PREPARING"],CANCELLED:["DRAFT","PENDING_APPROVAL","APPROVED"]};if(!allowed[body.data.action].includes(order.status))return NextResponse.json({message:"현재 상태에서는 처리할 수 없습니다."},{status:409});// 수선이 들어간 품목이 있으면 취소(환불) 불가. 예약(입고 대기) 품목이 있으면 전체 준비 완료 불가.
@@ -25,4 +26,5 @@ if(body.data.action==="READY")for(const item of order.items)await tx.orderItem.u
     throw error;
   });
   if(!changed)return NextResponse.json({message:"다른 처리와 겹쳤습니다. 새로고침 후 다시 시도해주세요."},{status:409});
+  if (nextStatus === "CANCELLED") notifyOrderApprovalChanged(id);
   return NextResponse.json({ok:true});}
