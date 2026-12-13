@@ -81,7 +81,6 @@ export default async function ProductDetailPage({ params, searchParams }: {
           <ApiForm url={`/api/products/${id}/skus`} title="사이즈 추가" submitLabel="추가">
             <Input name="size" label="사이즈" placeholder="85, 90, 95" size="sm" required fullWidth />
             <p className="-mt-1 text-12 text-gray-500">쉼표나 띄어쓰기로 여러 사이즈를 한 번에 추가합니다.</p>
-            <Input name="code" label="SKU 코드 (선택, 사이즈 하나일 때)" placeholder="비우면 자동 생성" size="sm" fullWidth />
           </ApiForm>
           <ApiForm url={`/api/products/${id}`} method="PATCH" title="품목 정보 수정" submitLabel="저장" redirectTo={detailHref}>
             {product.schools.length > 1 && <p className="text-12 text-gray-500">품목 정보와 판매 사이즈는 연결된 {product.schools.length}개 학교에서 공통으로 사용합니다.</p>}
