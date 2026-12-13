@@ -59,6 +59,9 @@ export async function staffPage() {
   return user;
 }
 
+// 로그인 후 돌아갈 경로: 어드민 화면만 받는다. 외부 주소(https://…, //…)로 보내는 오픈 리다이렉트를 막는다.
+export const safeNext = (next: unknown) => (typeof next === "string" && /^\/admin(?:[/?]|$)/.test(next) ? next : "/admin");
+
 // 최고 관리자만: 학생 개인정보를 통째로 내려받는 기능 등
 export async function requireAdmin() {
   const user = await getCurrentUser("staff");
