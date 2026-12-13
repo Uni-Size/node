@@ -16,6 +16,6 @@ export const POST = adminHandler<{ id: string }>({ P2002: "같은 사이즈 줄�
     const changed = [];
     for (const c of changes) { const before = await changeItem(tx, c.id, c.skuId, c.quantity); changed.push({ id: c.id, from: { skuId: before.skuId, quantity: before.quantity }, to: { skuId: c.skuId, quantity: c.quantity } }); }
     return { added, changed };
-  });
+  }, { isolationLevel: "Serializable" });
   await audit(userId, "ORDER_ITEMS_EDITED", "Order", orderId, log);
 });

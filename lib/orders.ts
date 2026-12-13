@@ -2,6 +2,8 @@ import type { OrderStatus, Prisma, StockState, WorkStatus } from "@prisma/client
 import { ApiError } from "./admin-api";
 import { prisma } from "./prisma";
 import { registrationOpen } from "./school-filter";
+import { notifyOrderApprovalChanged } from "./order-approval-events";
+import { sharedPurchaseTargets, supportPolicy, supportProductSelect, type SupportPolicy } from "./support-policy";
 
 // 승인 후 수령 완료 전: 품목 단위로 작업·준비·수령할 수 있는 주문 상태(일부 수령이면 남은 품목은 예약).
 export const OPEN_STATUSES: OrderStatus[] = ["APPROVED", "PREPARING", "PARTIALLY_RECEIVED"];
@@ -32,9 +34,12 @@ export const settled = (state: PaymentState) => state === "NONE" || state === "P
 // 승인 = 예약. 재고 수량은 따지지 않는다(측정 기간에는 모자라도 받아 두고 나중에 맞춘다).
 // 상태 조건부 변경이라 같은 주문을 동시에 두 번 승인해도 한 번만 바뀐다.
 export async function approveOrder(orderId: string, actorId?: string) {
-  const { count } = await prisma.order.updateMany({ where: { id: orderId, status: "PENDING_APPROVAL" }, data: { status: "APPROVED", approvedAt: new Date() } });
-  if (count === 0) throw new Error("승인 대기 주문만 승인할 수 있습니다.");
-  await prisma.auditLog.create({ data: { userId: actorId, action: "ORDER_APPROVED", entityType: "Order", entityId: orderId } });
+  await prisma.$transaction(async (tx) => {
+    const { count } = await tx.order.updateMany({ where: { id: orderId, status: "PENDING_APPROVAL" }, data: { status: "APPROVED", approvedAt: new Date() } });
+    if (count === 0) throw new Error("승인 대기 주문만 승인할 수 있습니다.");
+    await tx.auditLog.create({ data: { userId: actorId, action: "ORDER_APPROVED", entityType: "Order", entityId: orderId } });
+  });
+  notifyOrderApprovalChanged(orderId);
 }
 
 // 스태프가 품목을 추가·수정·삭제할 수 있는 주문 상태(수령 완료·취소 전). 줄 단위로는 받아가지 않은 줄만 고친다.
@@ -47,11 +52,14 @@ export const lineLocked = (i: { receivedQty: number }) => i.receivedQty > 0;
 // 받아간 줄은 지원분을 바꾸지 않는다. 결제한 줄의 지원분이 바뀌면 결제 패널 차액에 그대로 나온다.
 export async function resplitSupport(tx: Prisma.TransactionClient, orderId: string) {
   const order = await tx.order.findUniqueOrThrow({ where: { id: orderId }, select: { studentId: true, student: { select: { schoolId: true } }, items: { orderBy: { id: "asc" }, select: { id: true, quantity: true, receivedQty: true, supportedQty: true, exchangedFromProductId: true, sku: { select: { productId: true } } } } } });
-  const limits = await tx.schoolProduct.findMany({ where: { schoolId: order.student.schoolId }, select: { productId: true, supportedQty: true } });
-  const items = order.items.map((i) => ({ ...i, productId: i.exchangedFromProductId ?? i.sku.productId }));
-  const otherOrders = await remainingSupport(tx, order.studentId, new Map(limits.map((l) => [l.productId, l.supportedQty])), orderId);
+  const products = await tx.schoolProduct.findMany({ where: { schoolId: order.student.schoolId }, select: supportProductSelect });
+  const policy = supportPolicy(products);
+  const items = order.items.map((i) => ({ ...i, productId: policy.keyFor(i.exchangedFromProductId ?? i.sku.productId) }));
+  const otherOrders = await remainingSupport(tx, order.studentId, policy, orderId);
   const left = subtractUsed(otherOrders, items.filter(lineLocked));
-  for (const i of splitSupported(items.filter((i) => !lineLocked(i)), left)) await tx.orderItem.update({ where: { id: i.id }, data: { supportedQty: i.supportedQty } });
+  const hasSharedSupport = (i: (typeof items)[number]) => policy.sharedKeys.has(i.productId) && i.supportedQty > 0;
+  const editable = items.filter((i) => !lineLocked(i)).toSorted((a, b) => Number(hasSharedSupport(b)) - Number(hasSharedSupport(a)));
+  for (const i of splitSupported(editable, left)) await tx.orderItem.update({ where: { id: i.id }, data: { supportedQty: i.supportedQty } });
 }
 
 // 품목을 더하거나 빼면 주문 상태를 맞춘다: 수령 가능인데 준비 안 된 줄이 생기면 준비 중으로,
@@ -102,7 +110,16 @@ export async function addItem(tx: Prisma.TransactionClient, orderId: string, sku
   if (!EDITABLE_STATUSES.includes(order.status)) throw new ApiError(409, "수령 완료·취소된 주문에는 품목을 더할 수 없습니다.");
   const sku = await tx.sku.findUnique({ where: { id: skuId }, select: { productId: true, product: { select: { pattern: { select: { alterations: { select: { alterationTypeId: true, required: true, alterationType: { select: { name: true } } }, orderBy: { alterationType: { name: "asc" } } } } } } } } });
   const sp = sku && await tx.schoolProduct.findUnique({ where: { schoolId_productId: { schoolId: order.student.schoolId, productId: sku.productId } }, select: { price: true, gender: true } });
-  if (!sku || !sp || !visibleTo(sp.gender, order.student.gender)) throw new ApiError(400, "이 학생에게 판매할 수 없는 품목입니다.");
+  if (!sku || !sp) throw new ApiError(400, "이 학생에게 판매할 수 없는 품목입니다.");
+  if (!visibleTo(sp.gender, order.student.gender)) {
+    const products = await tx.schoolProduct.findMany({
+      where: { schoolId: order.student.schoolId }, select: { ...supportProductSelect, gender: true },
+    });
+    const visibleIds = new Set(products.filter((p) => visibleTo(p.gender, order.student.gender)).map((p) => p.productId));
+    if (!sharedPurchaseTargets(products, visibleIds).has(sku.productId)) {
+      throw new ApiError(400, "이 학생에게 판매할 수 없는 품목입니다.");
+    }
+  }
   const patternAlts = sku.product.pattern.alterations;
   if (alterations) {
     if (alterations.some((c) => !patternAlts.some((a) => a.alterationTypeId === c.id))) throw new ApiError(400, "선택할 수 없는 수선이 포함되어 있습니다.");
@@ -136,12 +153,14 @@ export async function assertCustomerCanEdit(tx: Prisma.TransactionClient, orderI
 
 // 학생이 이미 받은(주문한) 지원 수량을 빼고 남은 지원 수량. 취소한 주문은 세지 않는다.
 // 교체 수령(치마 → 바지)은 원래 품목(치마)의 지원을 쓴 것으로 센다. excludeOrderId: 다시 나누는 중인 주문은 빼고 센다.
-export async function remainingSupport(db: Prisma.TransactionClient, studentId: string, supportByProduct: Map<string, number>, excludeOrderId?: string) {
+export async function remainingSupport(db: Prisma.TransactionClient, studentId: string, policy: SupportPolicy, excludeOrderId?: string) {
   const used = await db.orderItem.findMany({
     where: { supportedQty: { gt: 0 }, order: { studentId, status: { not: "CANCELLED" }, ...(excludeOrderId && { id: { not: excludeOrderId } }) } },
     select: { supportedQty: true, exchangedFromProductId: true, sku: { select: { productId: true } } },
   });
-  return subtractUsed(supportByProduct, used.map((u) => ({ productId: u.exchangedFromProductId ?? u.sku.productId, supportedQty: u.supportedQty })));
+  return subtractUsed(policy.limits, used.map((u) => ({
+    productId: policy.keyFor(u.exchangedFromProductId ?? u.sku.productId), supportedQty: u.supportedQty,
+  })));
 }
 
 export function subtractUsed(supportByProduct: Map<string, number>, used: { productId: string; supportedQty: number }[]) {
