@@ -8,6 +8,7 @@ import { Table, type Column } from "@/components/ui/Table";
 import { ApiForm, DeleteButton } from "@/components/api-form";
 import { formatSizeChart } from "@/lib/size-chart";
 import { LinkDropdown } from "@/components/link-dropdown";
+import { staffPage } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -26,6 +27,7 @@ function Select({ name, label, options, value }: { name: string; label: string; 
 }
 
 export default async function PatternsPage({ searchParams }: { searchParams: Promise<{ edit?: string }> }) {
+  await staffPage();
   const { edit } = await searchParams;
   const [rows, alterationTypes] = await Promise.all([
     prisma.pattern.findMany({

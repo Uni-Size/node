@@ -1,5 +1,6 @@
 import { createHash, randomBytes, randomInt, scryptSync, timingSafeEqual } from "node:crypto";
 import { cookies } from "next/headers";
+import { redirect } from "next/navigation";
 import { prisma } from "./prisma";
 
 // 직원과 학생은 쿠키를 따로 쓴다. 한 브라우저(매장 태블릿 등)에서 학생 등록을 해도 직원 로그인이 덮어써지지 않는다.
@@ -46,6 +47,14 @@ export async function deleteSession(kind: SessionKind) {
 export async function requireStaff() {
   const user = await getCurrentUser("staff");
   return user && (user.role === "ADMIN" || user.role === "STAFF") ? user : null;
+}
+
+// 어드민 화면(page)의 첫 줄에서 부른다. 레이아웃의 redirect만으로는 page가 같이 렌더링돼
+// 로그인하지 않은 요청에도 화면 내용(학생 정보 포함)이 응답에 실려 나간다(Next.js는 layout과 page를 병렬로 그린다).
+export async function staffPage() {
+  const user = await requireStaff();
+  if (!user) redirect("/staff-login");
+  return user;
 }
 
 // 최고 관리자만: 학생 개인정보를 통째로 내려받는 기능 등

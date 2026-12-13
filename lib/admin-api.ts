@@ -2,7 +2,7 @@ import { Prisma } from "@prisma/client";
 import { headers } from "next/headers";
 import { NextResponse } from "next/server";
 import { ZodError } from "zod";
-import { getCurrentUser, requireStaff } from "./auth";
+import { getCurrentUser, requireStaff, staffPage } from "./auth";
 import { prisma } from "./prisma";
 
 // 핸들러에서 던지면 그 상태 코드·메시지로 응답한다(예: 409 충돌).
@@ -65,7 +65,9 @@ export async function clientIp() {
 
 // 학생 개인정보를 보여 주는 관리자 화면에서 부른다: 누가·언제·어디서·무엇(경로·검색 조건)을 봤는지 남긴다.
 // ponytail: 화면 진입마다 한 줄. 목록 필터를 자주 바꾸면 많이 쌓이지만, 1년 보관 의무만 지키면 되고 파기 스크립트가 3년 지난 기록을 지운다.
+// 로그인하지 않았으면 여기서 로그인 화면으로 보낸다(page 렌더링 중단). 그래서 화면의 첫 줄에서 불러야 한다.
 export async function logStaffView(path: string, params: Record<string, string | string[] | undefined> = {}) {
-  const staff = await requireStaff();
-  if (staff) await audit(staff.id, "PAGE_VIEWED", "Page", path, { ...params, ip: await clientIp() } as Prisma.InputJsonObject);
+  const staff = await staffPage();
+  await audit(staff.id, "PAGE_VIEWED", "Page", path, { ...params, ip: await clientIp() } as Prisma.InputJsonObject);
+  return staff;
 }

@@ -1,7 +1,6 @@
 import Link from "next/link";
 import { CheckCircle2, Package, ShoppingBag, Users } from "lucide-react";
 import { logStaffView } from "@/lib/admin-api";
-import { requireStaff } from "@/lib/auth";
 import { loadOrderReport } from "@/lib/order-report";
 import { bySize, genderLabel, orderStatusLabel, statusVariant } from "@/lib/presentation";
 import { loadSchoolFilter } from "@/lib/school-filter";
@@ -25,8 +24,7 @@ type Params = { school?: string; period?: string; from?: string; to?: string };
 
 export default async function ReportPage({ searchParams }: { searchParams: Promise<Params> }) {
   const params = await searchParams;
-  await logStaffView("/admin/report", params);
-  const staff = await requireStaff();
+  const staff = await logStaffView("/admin/report", params);
   const { schools, school, schoolId } = await loadSchoolFilter(params.school);
   const per = periodOf(params);
   const report = await loadOrderReport(school ? [school] : schools, per);
@@ -76,7 +74,7 @@ export default async function ReportPage({ searchParams }: { searchParams: Promi
         <div className="flex items-center gap-3">
           <SchoolFilter schools={schools} value={schoolId} />
           {/* 학생 개인정보 전체를 내려받으니 최고 관리자만. 다운로드마다 접속기록을 남긴다. */}
-          {staff?.role === "ADMIN" && <a href={`/admin/report/export${query({})}`} className={buttonClass("outline", "small")} download>엑셀 다운로드</a>}
+          {staff.role === "ADMIN" && <a href={`/admin/report/export${query({})}`} className={buttonClass("outline", "small")} download>엑셀 다운로드</a>}
         </div>
       </header>
 
