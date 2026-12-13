@@ -24,10 +24,11 @@ export default async function VisitPage() {
     prisma.student.findMany({ where: { userId: user.id }, orderBy: { createdAt: "asc" }, include: { school: { select: { name: true } }, orders: { orderBy: { createdAt: "desc" }, select: { id: true, orderNumber: true, status: true } } } }),
     prisma.school.findMany({ orderBy: [{ year: "desc" }, { name: "asc" }], select: { id:true,name:true,year:true,fittingStartsAt:true,fittingEndsAt:true } }),
   ]);
-  // 측정 기간인 학교만 고를 수 있다(기간 미설정 학교는 항상)
-  const schools = allSchools.filter((s) => registrationOpen(s)).map(({ id, name, year }) => ({ id, name, year }));
+  // 학교는 전부 보여주고, 측정 기간이 아닌 학교는 고르면 안내 모달을 띄운다(등록 자체는 /api/students가 막음)
+  const day = (d: Date | null) => d?.toLocaleDateString("ko-KR", { month: "numeric", day: "numeric", timeZone: "UTC" }) ?? "";
+  const schools = allSchools.map((s) => ({ id: s.id, name: s.name, year: s.year, open: registrationOpen(s), period: s.fittingStartsAt || s.fittingEndsAt ? `${day(s.fittingStartsAt)} ~ ${day(s.fittingEndsAt)}` : "" }));
   // 개발 편의: 운영(production)이 아니면 등록 폼을 미리 채운다. 이름은 중복 등록(409)을 피하려고 매번 바꾼다.
-  const devDefaults = process.env.NODE_ENV === "production" ? undefined : { name: `테스트${Math.floor(1000 + Math.random() * 9000)}`, gender: "남", schoolId: schools[0]?.id, heightCm: 160, weightKg: 50 };
+  const devDefaults = process.env.NODE_ENV === "production" ? undefined : { name: `테스트${Math.floor(1000 + Math.random() * 9000)}`, gender: "남", schoolId: schools.find((s) => s.open)?.id, heightCm: 160, weightKg: 50 };
   return (
     <MobileShell backHref="/" title={<Brand small/>}>
       <section className="px-7 py-8">
