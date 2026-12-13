@@ -1,5 +1,6 @@
 import type { OrderStatus, Prisma, StockState, WorkStatus } from "@prisma/client";
 import { ApiError } from "./admin-api";
+import { alterationNote, badAlterationNote } from "./alteration";
 import { prisma } from "./prisma";
 import { registrationOpen } from "./school-filter";
 import { notifyOrderApprovalChanged } from "./order-approval-events";
@@ -123,9 +124,9 @@ export async function addItem(tx: Prisma.TransactionClient, orderId: string, sku
   const patternAlts = sku.product.pattern.alterations;
   if (alterations) {
     if (alterations.some((c) => !patternAlts.some((a) => a.alterationTypeId === c.id))) throw new ApiError(400, "선택할 수 없는 수선이 포함되어 있습니다.");
-    if (alterations.some((c) => !c.note) || patternAlts.some((a) => a.required && !alterations.some((c) => c.id === a.alterationTypeId))) throw new ApiError(400, "수선 내용을 적어주세요.");
+    if (alterations.some((c) => badAlterationNote(patternAlts.find((a) => a.alterationTypeId === c.id)!.alterationType.name, c.note)) || patternAlts.some((a) => a.required && !alterations.some((c) => c.id === a.alterationTypeId))) throw new ApiError(400, "수선 내용을 적어주세요. 바지 기장은 총 길이를 인치(inch) 숫자로 적어주세요.");
   }
-  const notes = alterations ? patternAlts.filter((a) => alterations.some((c) => c.id === a.alterationTypeId)).map((a) => `${a.alterationType.name}: ${alterations.find((c) => c.id === a.alterationTypeId)!.note}`) : [];
+  const notes = alterations ? patternAlts.filter((a) => alterations.some((c) => c.id === a.alterationTypeId)).map((a) => alterationNote(a.alterationType.name, alterations.find((c) => c.id === a.alterationTypeId)!.note)) : [];
   const work = notes.length ? { alteration: "PENDING" as const, alterationNote: notes.join(", ") } : patternAlts.some((a) => a.required) ? { alteration: "PENDING" as const } : {};
 
   const same = await tx.orderItem.findUnique({ where: { orderId_skuId_fulfillment: { orderId, skuId, fulfillment: "PICKUP" } }, select: { id: true, quantity: true, receivedQty: true, alteration: true } });

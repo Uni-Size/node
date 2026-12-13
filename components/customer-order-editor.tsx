@@ -2,6 +2,7 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { postJson } from "@/lib/api";
+import { isLengthAlteration } from "@/lib/alteration";
 import { ErrorMessage } from "@/components/ui/ErrorMessage";
 
 type Size = { id: string; size: string };
@@ -90,7 +91,12 @@ export function CustomerOrderEditor({ orderId, lines, products }: { orderId: str
                       : <input type="checkbox" checked={on} onChange={(e) => { const next = { ...alts }; if (e.target.checked) next[a.id] = ""; else delete next[a.id]; setAlts(next); }} />}
                     {a.name}{!a.required && <span className="text-12 text-gray-400">선택</span>}
                   </label>
-                  {on && <input value={alts[a.id]} onChange={(e) => setAlts({ ...alts, [a.id]: e.target.value })} required maxLength={100} placeholder="예: 2cm 줄여주세요" aria-label={`${a.name} 수선 내용`} className="h-10 px-3 text-14 border border-gray-200 rounded-lg" />}
+                  {on && (isLengthAlteration(a.name) ? (
+                    <span className="flex items-center gap-2">
+                      <input type="number" inputMode="decimal" min={10} max={60} step={0.5} value={alts[a.id]} onChange={(e) => setAlts({ ...alts, [a.id]: e.target.value })} required placeholder="총 길이 예: 38" aria-label={`${a.name} 총 길이(인치)`} className="h-10 flex-1 px-3 text-14 border border-gray-200 rounded-lg" />
+                      <span className="text-14 text-gray-700">inch</span>
+                    </span>
+                  ) : <input value={alts[a.id]} onChange={(e) => setAlts({ ...alts, [a.id]: e.target.value })} required maxLength={100} placeholder="예: 1cm 줄여주세요" aria-label={`${a.name} 수선 내용`} className="h-10 px-3 text-14 border border-gray-200 rounded-lg" />)}
                 </div>
               );
             })}

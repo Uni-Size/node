@@ -4,6 +4,7 @@ import { z } from "zod";
 import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { remainingSupport, splitSupported, visibleTo } from "@/lib/orders";
+import { alterationNote, badAlterationNote } from "@/lib/alteration";
 import { sharedPurchaseTargets, supportPolicy, type SupportPolicy } from "@/lib/support-policy";
 
 const schema = z.object({
@@ -43,9 +44,11 @@ export async function POST(request:Request){
   const patternAlts=(skuId:string)=>spBySku.get(skuId)!.product.pattern.alterations;
   // 수선 내용은 손님이 적는다. 패턴에 없는 수선은 거절, 필수 수선은 내용이 꼭 있어야 하고, 체크한 선택 수선도 내용을 적어야 한다.
   if(parsed.data.items.some(i=>i.alterations?.some(c=>!patternAlts(i.skuId).some(a=>a.alterationTypeId===c.id))))return fail("선택할 수 없는 수선이 포함되어 있습니다.");
-  if(parsed.data.items.some(i=>i.alterations?.some(c=>!c.note)||patternAlts(i.skuId).some(a=>a.required&&!i.alterations?.some(c=>c.id===a.alterationTypeId))))return fail("수선 내용을 적어주세요.");
-  // 손님이 적은 수선이 있으면 수선 대기로 넣고, 수선 내용은 "바지 기장: 2cm 줄임, 소매 길이: 1cm 줄임" 꼴로 남긴다.
-  const alterationOf=(skuId:string,chosen:Map<string,string>)=>{const notes=patternAlts(skuId).filter(a=>chosen.has(a.alterationTypeId)).map(a=>`${a.alterationType.name}: ${chosen.get(a.alterationTypeId)}`);return notes.length?{alteration:"PENDING" as const,alterationNote:notes.join(", ")}:{};};
+  // 바지 기장은 총 길이를 인치 숫자로 받는다.
+  const altName=(skuId:string,id:string)=>patternAlts(skuId).find(a=>a.alterationTypeId===id)!.alterationType.name;
+  if(parsed.data.items.some(i=>i.alterations?.some(c=>badAlterationNote(altName(i.skuId,c.id),c.note))||patternAlts(i.skuId).some(a=>a.required&&!i.alterations?.some(c=>c.id===a.alterationTypeId))))return fail("수선 내용을 적어주세요. 바지 기장은 총 길이를 인치(inch) 숫자로 적어주세요.");
+  // 손님이 적은 수선이 있으면 수선 대기로 넣고, 수선 내용은 "바지 기장: 총 길이 38inch, 소매 길이: 1cm 줄임" 꼴로 남긴다.
+  const alterationOf=(skuId:string,chosen:Map<string,string>)=>{const notes=patternAlts(skuId).filter(a=>chosen.has(a.alterationTypeId)).map(a=>alterationNote(a.alterationType.name,chosen.get(a.alterationTypeId)!));return notes.length?{alteration:"PENDING" as const,alterationNote:notes.join(", ")}:{};};
   // 지원 수량은 원래 지원 품목 기준으로 나눈다(교체했으면 교체 전 품목의 지원 수량을 쓴다).
   // 남은 지원 수량은 이전 주문을 읽어야 해서 아래 트랜잭션 안에서 계산한다.
   const build=(support:Map<string,number>, policy:SupportPolicy)=>{const split=splitSupported(parsed.data.items.map(i=>({...i,productId:policy.keyFor(i.exchangedFromProductId??spBySku.get(i.skuId)!.productId)})),support);

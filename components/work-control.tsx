@@ -26,7 +26,7 @@ export function WorkControl({ id, type, status, note, label }: { id: string; typ
   async function send(to: WorkStatus, askNote = false) {
     let nextNote: string | undefined;
     if (type === "alteration" && askNote) {
-      const input = window.prompt(`${label} 수선 내용을 입력하세요. (예: 바지 기장 2cm 줄임)`, note ?? "");
+      const input = window.prompt(`${label} 수선 내용을 입력하세요. (예: 바지 기장: 총 길이 38inch)`, note ?? "");
       if (input === null) return;
       nextNote = input;
     }
