@@ -189,7 +189,7 @@ export default async function PatternsPage({ searchParams }: { searchParams: Pro
         <details className="mt-4 border-t border-gray-200 pt-3">
           <summary className="cursor-pointer font-semibold">한국 10대 평균 허리·가슴둘레 (cm)</summary>
           <p className="mt-2 text-13 text-gray-600">
-            연령별 평균은 초안 검토에 참고합니다. 학생의 후보를 조회할 때는 개인 허리둘레 실측값을 사용합니다.
+            연령별 평균은 초안 검토에 참고합니다. 주문에서 사용할 허리둘레는 학생의 키·몸무게와 기존 생년월일·성별로 추정합니다.
           </p>
           <div className="mt-2 overflow-x-auto">
             <table className="w-full text-left text-13">
@@ -293,7 +293,7 @@ export default async function PatternsPage({ searchParams }: { searchParams: Pro
               주문 자동 추천 사이즈표 · 허리둘레
               <textarea name="waistSizeChart" rows={6} defaultValue={editing?.waistSizeChart} placeholder="66.5-72.5 95"
                 className="px-2.5 py-2 text-13 font-mono text-gray-700 border border-gray-200 rounded-lg" />
-              <span className="text-12 text-gray-500">한 줄에 허리둘레 최소-최대(cm)와 후보 호수를 입력하세요. 후보는 작은 호수부터 공백으로 구분합니다. 판매 중인 후보 가운데 마지막 호수를 추천합니다.</span>
+              <span className="text-12 text-gray-500">학생의 키·몸무게로 추정한 허리둘레를 이 표에 대조합니다. 한 줄에 허리둘레 최소-최대(cm)와 후보 호수를 입력하세요. 후보는 작은 호수부터 공백으로 구분합니다. 판매 중인 후보 가운데 마지막 호수를 추천합니다.</span>
             </label>
             <label className="flex flex-col gap-2 text-15 text-gray-700">
               주문 자동 추천 사이즈표 · 키·몸무게 <span className="text-12 text-gray-500">학생 키·몸무게로 주문 화면에서 사이즈를 추천합니다.</span>

@@ -7,7 +7,7 @@ export const PROCESSOR_NAME = "유니사이즈·스마트학생복 청주점";
 export const PRIVACY_OFFICER = { name: "한기선", phone: "010-4810-2606", email: "unisize.info@gmail.com" };
 
 export const consentNotice = {
-  items: "학부모 휴대폰 번호, 학생 이름·생년월일·성별·입학 학교·입학 연도·학년·출신 학교·키·몸무게·허리둘레(선택), 주문·결제·수령 기록, 택배 주소(택배 수령 시)",
+  items: "학부모 휴대폰 번호, 학생 이름·생년월일·성별·입학 학교·입학 연도·학년·출신 학교·키·몸무게, 주문·결제·수령 기록, 택배 주소(택배 수령 시)",
   purpose: "교복 사이즈 측정·추천, 주문·결제·수선·배송 처리, 준비 완료 안내 문자, 형제·자매 학생 묶음 관리",
   retention: `마지막 주문 처리일로부터 ${RETENTION_YEARS}년, 이후 지체 없이 파기`,
   refusal: "동의를 거부할 수 있습니다. 다만 거부하면 온라인 측정 등록과 주문을 이용할 수 없습니다.",

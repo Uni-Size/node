@@ -122,7 +122,7 @@ model Student {
   previousSchool String?
   heightCm       Int?
   weightKg       Int?
-  waistCm        Float?
+  waistCm        Float?   // 이전 마이그레이션 호환용. 학생 등록과 주문에서 사용하지 않는다.
   phone          String?
   guardianPhone  String
   admittedAt     DateTime? // 스태프 입장 승인 시각. 비어 있으면 입장 대기(사이즈 선택·주문 불가)

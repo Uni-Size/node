@@ -1,3 +1,4 @@
+import { estimateWaistCm } from "./estimated-waist";
 import { describe, expect, it } from "vitest";
 import { formatSizeChart, parseSizeChart, recommendSize, recommendedSku, validateWaistSizeChart } from "./size-chart";
 
@@ -50,4 +51,14 @@ describe("허리둘레 기준 주문 추천", () => {
     expect(recommendedSku(skus, legacy, 155, 45, chart, null)).toBe("large");
     expect(() => validateWaistSizeChart("62-70 85\n66-72 90")).toThrow("2번째 줄");
   });
+});
+
+it("학생의 키·몸무게로 허리둘레를 추정해 기존 패턴 추천표를 조회한다", () => {
+  const student = { heightCm: 158.5, weightKg: 51.7, birthDate: new Date("2012-01-01"), gender: "여" };
+  const today = new Date("2025-06-01T00:00:00Z");
+  const waist = estimateWaistCm(student, today);
+  expect(waist).toBeCloseTo(68.14, 2);
+  expect(recommendedSku([{ id: "skirt-68", size: "68" }], [], student.heightCm, student.weightKg, "66.5-69.5 68", waist)).toBe("skirt-68");
+  expect(estimateWaistCm({ ...student, weightKg: null }, today)).toBeNull();
+  expect(estimateWaistCm(student, new Date("2032-06-01T00:00:00Z"))).toBeNull();
 });
