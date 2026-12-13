@@ -108,7 +108,7 @@ export default async function PatternsPage({ searchParams }: { searchParams: Pro
               판매 {first === undefined ? "사이즈 없음" : first === last ? first : `${first} ~ ${last} (${sizes.length}개)`}
             </div>
             <small className="text-gray-500" title={formatSizeChart(p.sizes)}>
-              {p.sizes.length ? `추천표 ${p.sizes.length}개` : "추천표 미등록"}
+              {p.waistSizeChart ? "허리둘레 추천표 등록" : p.sizes.length ? `추천표 ${p.sizes.length}개` : "추천표 미등록"}
             </small>
             {waistDraftItems.some(({ matches }) => matches(p.name)) && (
               <Link href={`/admin/catalog/patterns?edit=${p.id}#pattern-size-draft`} className="block text-12 text-primary-600 hover:underline">
@@ -143,7 +143,7 @@ export default async function PatternsPage({ searchParams }: { searchParams: Pro
       <details id="waist-size-draft" open={!editing} className="rounded-lg border border-gray-200 p-4">
         <summary className="cursor-pointer font-semibold text-gray-900">허리둘레 기준 사이즈 추천 초안</summary>
         <p className="mt-3 text-13 text-gray-600">
-          치마·바지 기준은 몸의 허리둘레 실측값(cm)입니다. 검토용 초안이며 주문의 자동 추천에는 적용되지 않습니다.
+          치마·바지 기준은 몸의 허리둘레 실측값(cm)입니다. 원본 후보와 검토 기준입니다. 실제 적용값은 패턴별 주문 자동 추천 사이즈표에서 확인할 수 있습니다.
         </p>
         <div className="mt-3 overflow-x-auto">
           <table className="w-full text-left text-13">
@@ -286,11 +286,17 @@ export default async function PatternsPage({ searchParams }: { searchParams: Pro
                     </tbody>
                   </table>
                 )}
-                <p className="mt-2 text-gray-600">검토용 후보입니다. 주문 자동 추천에는 아래 키·몸무게 표가 사용됩니다.</p>
+                <p className="mt-2 text-gray-600">이미지에서 정리한 후보입니다. 실제 주문에는 아래에 저장된 추천표가 사용됩니다.</p>
               </section>
             )}
             <label className="flex flex-col gap-2 text-15 text-gray-700">
-              주문 자동 추천 사이즈표 <span className="text-12 text-gray-500">학생 키·몸무게로 주문 화면에서 사이즈를 추천합니다.</span>
+              주문 자동 추천 사이즈표 · 허리둘레
+              <textarea name="waistSizeChart" rows={6} defaultValue={editing?.waistSizeChart} placeholder="66.5-72.5 95"
+                className="px-2.5 py-2 text-13 font-mono text-gray-700 border border-gray-200 rounded-lg" />
+              <span className="text-12 text-gray-500">한 줄에 허리둘레 최소-최대(cm)와 후보 호수를 입력하세요. 후보는 작은 호수부터 공백으로 구분합니다. 판매 중인 후보 가운데 마지막 호수를 추천합니다.</span>
+            </label>
+            <label className="flex flex-col gap-2 text-15 text-gray-700">
+              주문 자동 추천 사이즈표 · 키·몸무게 <span className="text-12 text-gray-500">학생 키·몸무게로 주문 화면에서 사이즈를 추천합니다.</span>
               <textarea name="sizeChart" rows={6} defaultValue={editing ? formatSizeChart(editing.sizes) : ""} placeholder={"95 150-160 40-50\n100 160-170 50-60\n105 170-180"}
                 className="px-2.5 py-2 text-13 font-mono text-gray-700 border border-gray-200 rounded-lg focus:outline-none focus:border-gray-400" />
               <span className="text-12 text-gray-500">한 줄에 한 사이즈, 작은 사이즈부터: <b>사이즈 키(cm) 몸무게(kg)</b>. 몸무게는 생략 가능, 엑셀에서 복사해 붙여도 됩니다. 사이즈 이름은 품목 사이즈와 같아야 추천됩니다.</span>

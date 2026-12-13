@@ -4,7 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { bySize, patternLabel } from "@/lib/presentation";
 import { buttonClass } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
-import { ApiForm, DeleteButton } from "@/components/api-form";
+import { DeleteButton, ModalForm } from "@/components/api-form";
 import { ProductFields } from "@/components/product-fields";
 import { staffPage } from "@/lib/auth";
 
@@ -46,13 +46,20 @@ export default async function ProductDetailPage({ params, searchParams }: {
             ))}
           </p>
         </div>
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center justify-end gap-3">
+          <ModalForm trigger="사이즈 추가" url={`/api/products/${id}/skus`} title="사이즈 추가" submitLabel="추가">
+            <Input name="size" label="사이즈" placeholder="85, 90, 95" size="sm" required fullWidth />
+            <p className="-mt-1 text-12 text-gray-500">쉼표나 띄어쓰기로 여러 사이즈를 한 번에 추가합니다.</p>
+          </ModalForm>
+          <ModalForm trigger="품목 정보 수정" url={`/api/products/${id}`} method="PATCH" title="품목 정보 수정" submitLabel="저장" redirectTo={detailHref}>
+            {product.schools.length > 1 && <p className="text-12 text-gray-500">품목 정보와 판매 사이즈는 연결된 {product.schools.length}개 학교에서 공통으로 사용합니다.</p>}
+            <ProductFields product={product} patterns={patterns} />
+          </ModalForm>
           {!fromSchool && <DeleteButton url={`/api/products/${id}`} confirmText={`'${product.name}' 품목을 삭제할까요?`} redirectTo={listHref} label="품목 삭제" />}
           <Link href={listHref} className={buttonClass("outline", "small")}>{fromSchool ? "이 학교 품목 목록" : "품목 목록"}</Link>
         </div>
       </header>
-      <section className="grid gap-4 mt-7 lg:grid-cols-[minmax(0,2fr)_minmax(280px,1fr)]">
-        <div>
+      <section className="mt-7">
           <h2 className="flex items-baseline gap-2 mb-3 text-16 font-semibold text-gray-900">
             판매 사이즈
             {skus.length > 0 && <small className="text-12 font-normal text-gray-500">{skus.length}개 사이즈</small>}
@@ -78,17 +85,6 @@ export default async function ProductDetailPage({ params, searchParams }: {
               ))}
             </ul>
           )}
-        </div>
-        <div className="flex flex-col gap-4 self-start">
-          <ApiForm url={`/api/products/${id}/skus`} title="사이즈 추가" submitLabel="추가">
-            <Input name="size" label="사이즈" placeholder="85, 90, 95" size="sm" required fullWidth />
-            <p className="-mt-1 text-12 text-gray-500">쉼표나 띄어쓰기로 여러 사이즈를 한 번에 추가합니다.</p>
-          </ApiForm>
-          <ApiForm url={`/api/products/${id}`} method="PATCH" title="품목 정보 수정" submitLabel="저장" redirectTo={detailHref}>
-            {product.schools.length > 1 && <p className="text-12 text-gray-500">품목 정보와 판매 사이즈는 연결된 {product.schools.length}개 학교에서 공통으로 사용합니다.</p>}
-            <ProductFields product={product} patterns={patterns} />
-          </ApiForm>
-        </div>
       </section>
     </>
   );

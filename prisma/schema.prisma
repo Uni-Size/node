@@ -122,6 +122,7 @@ model Student {
   previousSchool String?
   heightCm       Int?
   weightKg       Int?
+  waistCm        Float?
   phone          String?
   guardianPhone  String
   admittedAt     DateTime? // 스태프 입장 승인 시각. 비어 있으면 입장 대기(사이즈 선택·주문 불가)
@@ -150,6 +151,7 @@ model Pattern {
   products    Product[]
   alterations PatternAlteration[]
   sizes       PatternSize[]
+  waistSizeChart String @default("")
 
   @@unique([name, gender, season, part])
 }

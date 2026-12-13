@@ -1,5 +1,5 @@
 "use client";
-import { useState, useTransition } from "react";
+import { useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { postJson } from "@/lib/api";
@@ -9,8 +9,9 @@ import { LOCKED_TITLE, useEditLocked } from "@/components/edit-lock";
 
 // 어드민 카드형 폼. 필드는 children으로 받고, FormData를 그대로 JSON으로 보낸다.
 // 성공하면 redirectTo가 있으면 이동, 없으면 폼을 비운다. 파일 칸이 있으면 multipart를 켠다.
-export function ApiForm({ url, method = "POST", title, submitLabel, cancelHref, redirectTo, multipart = false, children }: {
-  url: string; method?: "POST" | "PATCH"; title: string; submitLabel: string; cancelHref?: string; redirectTo?: string; multipart?: boolean; children: React.ReactNode;
+// onDone·onCancel: 모달 안에서 쓸 때(ModalForm) 저장 후·취소 시 모달을 닫는다.
+export function ApiForm({ url, method = "POST", title, submitLabel, cancelHref, redirectTo, multipart = false, onDone, onCancel, children }: {
+  url: string; method?: "POST" | "PATCH"; title: string; submitLabel: string; cancelHref?: string; redirectTo?: string; multipart?: boolean; onDone?: () => void; onCancel?: () => void; children: React.ReactNode;
 }) {
   const router = useRouter();
   const [loading, setLoading] = useState(false);
@@ -27,6 +28,7 @@ export function ApiForm({ url, method = "POST", title, submitLabel, cancelHref, 
       if (redirectTo) router.push(redirectTo);
       else form.reset();
       router.refresh();
+      onDone?.();
     } catch (err) {
       setError((err as Error).message);
     } finally {
@@ -40,10 +42,28 @@ export function ApiForm({ url, method = "POST", title, submitLabel, cancelHref, 
       {children}
       {error && <ErrorMessage>{error}</ErrorMessage>}
       <div className="flex gap-2">
+        {onCancel && <Button type="button" variant="outline" size="small" onClick={onCancel} className="h-9! flex-1">취소</Button>}
         {cancelHref && <Link href={cancelHref} className={buttonClass("outline", "small", "h-9! flex-1")}>취소</Link>}
         <Button type="submit" size="small" disabled={loading} className="h-9! flex-1">{loading ? "저장 중..." : submitLabel}</Button>
       </div>
     </form>
+  );
+}
+
+// 버튼을 누르면 ApiForm을 모달(<dialog>)로 연다. 저장하거나 취소하면 닫힌다(Esc·바깥 클릭도 닫힘).
+export function ModalForm({ trigger, ...form }: Omit<Parameters<typeof ApiForm>[0], "onDone" | "onCancel"> & { trigger: string }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const saved = useRef(false);
+  const close = () => dialog.current?.close();
+  // 저장 없이 닫히면(취소·Esc·바깥 클릭) 고치다 만 값을 버린다
+  const closed = () => { if (!saved.current) dialog.current?.querySelector("form")?.reset(); saved.current = false; };
+  return (
+    <>
+      <button type="button" onClick={() => dialog.current?.showModal()} className={buttonClass("outline", "small")}>{trigger}</button>
+      <dialog ref={dialog} onClose={closed} onClick={(e) => e.target === dialog.current && close()} className="m-auto w-[calc(100%-32px)] max-w-md rounded-xl bg-transparent p-0 backdrop:bg-black/40">
+        <ApiForm {...form} onDone={() => { saved.current = true; close(); }} onCancel={close} />
+      </dialog>
+    </>
   );
 }
 

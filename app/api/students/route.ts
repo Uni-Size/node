@@ -16,6 +16,7 @@ const schema = z.object({
   previousSchool: z.string().trim().max(50, "출신 학교는 50자까지 입력할 수 있습니다.").optional(),
   // 빈칸("")은 Number("")=0으로 바뀌어 범위 오류로 보이므로, 먼저 undefined로 바꿔 "입력해주세요"가 나오게 한다
   heightCm: z.preprocess((v) => v === "" ? undefined : v, z.coerce.number({ message: "키를 입력해주세요." }).int("키는 정수(cm)로 입력해주세요.").min(80, "키는 80~220cm 사이로 입력해주세요.").max(220, "키는 80~220cm 사이로 입력해주세요.")),
+  waistCm: z.preprocess((v) => v === "" ? undefined : v, z.coerce.number().min(30, "허리둘레는 30~200cm 사이로 입력해주세요.").max(200, "허리둘레는 30~200cm 사이로 입력해주세요.").optional()),
   weightKg: z.preprocess((v) => v === "" ? undefined : v, z.coerce.number({ message: "몸무게를 입력해주세요." }).int("몸무게는 정수(kg)로 입력해주세요.").min(15, "몸무게는 15~200kg 사이로 입력해주세요.").max(200, "몸무게는 15~200kg 사이로 입력해주세요.")),
 }).refine((d) => !d.phone || d.phoneConsent, "학생 휴대폰 번호를 입력하려면 선택 동의에 체크해주세요.");
 
@@ -33,7 +34,7 @@ export async function POST(request: Request) {
   const result = await prisma.$transaction(async (tx) => {
     const existing = await tx.student.findFirst({ where: { name: data.name, birthDate: data.birthDate, schoolId: data.schoolId } });
     if (existing) throw new Error("ALREADY_REGISTERED");
-    const student = await tx.student.create({ data: { name:data.name,birthDate:data.birthDate,gender:data.gender,schoolId:data.schoolId,admissionYear:data.admissionYear,admissionGrade:data.admissionGrade,phone:data.phone?.replaceAll("-","")||null,guardianPhone,previousSchool:data.previousSchool||null,heightCm:data.heightCm,weightKg:data.weightKg,userId:user.id } });
+    const student = await tx.student.create({ data: { name:data.name,birthDate:data.birthDate,gender:data.gender,schoolId:data.schoolId,admissionYear:data.admissionYear,admissionGrade:data.admissionGrade,phone:data.phone?.replaceAll("-","")||null,guardianPhone,previousSchool:data.previousSchool||null,heightCm:data.heightCm,weightKg:data.weightKg,waistCm:data.waistCm,userId:user.id } });
     await tx.auditLog.create({ data: { userId:user.id,action:"STUDENT_REGISTERED",entityType:"Student",entityId:student.id,metadata:{ phoneConsent: !!student.phone } } });
     return student;
   }).catch((error) => { if (error instanceof Error && error.message === "ALREADY_REGISTERED") return null; throw error; });
