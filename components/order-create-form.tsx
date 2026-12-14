@@ -133,7 +133,7 @@ export function OrderCreateForm({ studentId, guardianId, products: catalog, name
 
   const items = picked.toSorted((a, b) => b.supported - a.supported).flatMap((product) => {
     const row = rows[product.id];
-    const from = row.receive !== product.id ? { exchangedFromProductId: row.receive } : {};
+    const from = row.receive !== product.id ? { exchangedFromProductId: product.id } : {}; // 교체 수령: 원래 지원 품목을 보낸다
     return [{ skuId: row.skuId, qty: product.supported + row.extra }, ...row.more.filter((line) => line.skuId)]
       .filter((line) => line.qty > 0)
       .map((line) => ({ skuId: line.skuId, quantity: line.qty, alterations: Object.entries(row.alts).map(([id, note]) => ({ id, note })), ...from }));
