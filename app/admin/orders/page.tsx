@@ -65,8 +65,8 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
     { key: "createdAt", header: "주문 시각", render: (o) => <span className="whitespace-nowrap text-gray-600">{time(o.createdAt)}</span> },
     { key: "student", header: "학생", render: (o) => o.student.name },
     ...(school ? [] : [{ key: "school", header: "학교", render: (o: (typeof orders)[number]) => o.student.school.name }]),
-    { key: "qty", header: "품목", align: "right", render: (o) => `${o.items.reduce((sum, item) => sum + item.quantity, 0)}개` },
-    { key: "amount", header: "금액", align: "right", render: (o) => `${o.items.reduce((sum, item) => sum + (item.quantity - item.supportedQty) * item.unitPrice, o.shippingFee).toLocaleString("ko-KR")}원` },
+    { key: "qty", header: "품목", render: (o) => `${o.items.reduce((sum, item) => sum + item.quantity, 0)}개` },
+    { key: "amount", header: "금액", render: (o) => `${o.items.reduce((sum, item) => sum + (item.quantity - item.supportedQty) * item.unitPrice, o.shippingFee).toLocaleString("ko-KR")}원` },
     { key: "status", header: "상태", render: (o) => <Badge size="small" variant={statusVariant(o.status)}>{orderStatusLabel[o.status]}</Badge> },
     { key: "payment", header: "결제", render: (o) => { const p = paymentSummary(o).state; return (RESERVED_STATUSES as readonly string[]).includes(o.status) || p === "PAID" || p === "REFUND" ? <Badge size="small" variant={paymentVariant[p]}>{paymentStateLabel[p]}</Badge> : <span className="text-12 text-gray-400">-</span>; } },
     { key: "action", header: "처리", render: (o) => o.status === "PREPARING" && !awaiting(o)

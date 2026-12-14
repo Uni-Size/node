@@ -19,13 +19,14 @@ const won = (n: number) => `${n.toLocaleString("ko-KR")}원`;
 const tel = (p: string | null) => p?.replace(/^(\d{3})(\d{3,4})(\d{4})$/, "$1-$2-$3") ?? "-";
 const seasons: Season[] = ["WINTER", "SUMMER"];
 const cell = "px-2.5 py-2 border-gray-300";
+const itemCell = "px-1 py-2 border-gray-300 sm:px-2";
 const label = `${cell} bg-gray-050 text-12 font-semibold text-gray-600 whitespace-nowrap`;
 
 export async function OrderSlip({ order, staff }: { order: SlipOrder; staff: boolean }) {
   const { student } = order;
   const fromIds = order.items.flatMap((i) => i.exchangedFromProductId ?? []);
   const fromName = new Map((await prisma.product.findMany({ where: { id: { in: fromIds } }, select: { id: true, name: true } })).map((p) => [p.id, p.name]));
-  // 상품 금액에서 나라 지원분을 빼고 택배비를 더한 것이 학생 결제 금액
+  // 상품 금액에서 나라 지원분을 빼고 명찰 비용과 택배비를 더한다.
   // 택배 품목이 있고 수령 완료·취소 전이면 택배비 아래에서 주소를 입력·변경한다(학생·스태프 모두)
   const addressEditable = order.items.some((i) => i.fulfillment === "DELIVERY") && EDITABLE_STATUSES.includes(order.status);
   const total = order.items.reduce((sum, i) => sum + i.quantity * i.unitPrice, 0);
@@ -33,14 +34,14 @@ export async function OrderSlip({ order, staff }: { order: SlipOrder; staff: boo
 
   const bundleAmount = nameTagBundleTotal(order);
   const attachmentAmount = order.items.reduce((sum, item) => sum + nameTagAttachmentTotal(item), 0);
+  const hasNameTagPurchase = order.nameTagBundleQty > 0;
+  const bringNameTags = !hasNameTagPurchase && attachmentAmount > 0;
 
   const note = (i: SlipOrder["items"][number]) => [
     i.receivedQty >= i.quantity ? "수령 완료" : !staff && (i.stock === "RESERVED" ? "예약 · 입고 대기" : order.status === "PARTIALLY_RECEIVED" && "추후 수령"),
     i.exchangedFromProductId && `${fromName.get(i.exchangedFromProductId)} 대신`,
     i.fulfillment === "DELIVERY" && "택배",
     i.alteration !== "NOT_REQUIRED" && `수선${i.alterationNote ? ` ${i.alterationNote}` : ""}`,
-    i.nameTagRequired && "학교 규정상 명찰 부착 필수",
-    i.nameTagAttachmentQty > 0 ? `명찰 부착 ${i.nameTagAttachmentQty}벌` : i.nameTag !== "NOT_REQUIRED" && "명찰",
   ].filter(Boolean).join(" · ");
 
   return (
@@ -67,43 +68,90 @@ export async function OrderSlip({ order, staff }: { order: SlipOrder; staff: boo
         </tbody>
       </table>
 
-      {seasons.map((season) => {
-        const items = order.items.filter((i) => i.sku.product.pattern.season === season);
-        if (items.length === 0) return null;
-        return (
-          <table key={season} className="w-full border-collapse">
-            <thead>
-              <tr className="[&_th]:border-b [&_th]:border-gray-300 bg-gray-050 text-12 text-gray-600">
-                <th className={`${cell} text-left text-14 text-gray-900`}>{seasonLabel[season]}</th>
-                <th className={`${cell} w-14`}>사이즈</th>
-                <th className={`${cell} w-12`}>수량</th>
-                {staff && <th className={`${cell} w-14`}>예약</th>}
-                <th className={`${cell} w-20 text-right`}>금액</th>
-                <th className={`${cell} w-24`}>비고</th>
-              </tr>
-            </thead>
-            <tbody>
-              {items.map((i) => (
-                <tr key={i.id} className="border-b border-gray-200 last:border-gray-300">
-                  <td className={`${cell} font-semibold`}>{i.sku.product.name}</td>
-                  <td className={`${cell} text-center`}>{i.sku.size}</td>
-                  <td className={`${cell} text-center`}>
-                    {i.quantity}
-                    {i.supportedQty > 0 && <small className="block text-11 text-primary-600 whitespace-nowrap">{i.supportedQty}개 지원</small>}
-                  </td>
-                  {staff && <td className={`${cell} text-center text-12`}>{itemState(order.status, i) === "예약(입고 대기)" && "입고 대기"}</td>}
-                  <td className={`${cell} text-right whitespace-nowrap`}>{won((i.quantity - i.supportedQty) * i.unitPrice)}</td>
-                  <td className={`${cell} text-center text-12 text-gray-600 break-keep`}>{note(i)}</td>
+      {order.items.length > 0 && (
+        <table aria-label="교복 품목" className="w-full table-fixed border-collapse">
+          <colgroup>
+            <col className={staff ? "w-[34%] sm:w-[46%]" : "w-[36%] sm:w-[48%]"} />
+            <col className={staff ? "w-[12%] sm:w-[9%]" : "w-[13%] sm:w-[10%]"} />
+            <col className={staff ? "w-[10%] sm:w-[8%]" : "w-[12%] sm:w-[9%]"} />
+            {staff && <col className="w-[11%] sm:w-[9%]" />}
+            <col className={staff ? "w-[17%] sm:w-[13%]" : "w-[18%] sm:w-[15%]"} />
+            <col />
+          </colgroup>
+          {seasons.map((season) => {
+            const items = order.items.filter((i) => i.sku.product.pattern.season === season);
+            if (items.length === 0) return null;
+            return (
+              <tbody key={season}>
+                <tr className="[&_th]:border-b [&_th]:border-gray-300 bg-gray-050 text-12 text-gray-600">
+                  <th scope="rowgroup" className={`${itemCell} text-14 text-gray-900`}>{seasonLabel[season]}</th>
+                  <th scope="col" className={itemCell}>사이즈</th>
+                  <th scope="col" className={itemCell}>수량</th>
+                  {staff && <th scope="col" className={itemCell}>예약</th>}
+                  <th scope="col" className={itemCell}>금액</th>
+                  <th scope="col" className={itemCell}>비고</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        );
-      })}
+                {items.map((i) => {
+                  const attachmentFee = nameTagAttachmentTotal(i);
+                  const unattachedQty = i.nameTagRequired ? i.quantity - i.nameTagAttachmentQty : 0;
+                  return (
+                    <tr key={i.id} className="border-b border-gray-200 last:border-gray-300">
+                      <td className={`${itemCell} font-semibold [overflow-wrap:anywhere]`}>
+                        {i.sku.product.name}
+                        {i.nameTagAttachmentQty > 0 && (
+                          <small className="block text-11 font-medium text-gray-600">명찰 부착 {i.nameTagAttachmentQty}벌</small>
+                        )}
+                        {i.nameTag !== "NOT_REQUIRED" && i.nameTagAttachmentQty === 0 && (
+                          <small className="block text-11 font-medium text-gray-600">명찰 부착 신청</small>
+                        )}
+                        {unattachedQty > 0 && (i.nameTagAttachmentQty > 0 || i.nameTag === "NOT_REQUIRED") && (
+                          <small className="block text-11 font-normal text-gray-500">명찰 필수 · 미신청 {unattachedQty}벌</small>
+                        )}
+                      </td>
+                      <td className={`${itemCell} text-center`}>{i.sku.size}</td>
+                      <td className={`${itemCell} text-center`}>
+                        {i.quantity}
+                        {i.supportedQty > 0 && <small className="block whitespace-nowrap text-11 text-primary-600">{i.supportedQty}개 지원</small>}
+                      </td>
+                      {staff && <td className={`${itemCell} text-center text-12 break-keep`}>{itemState(order.status, i) === "예약(입고 대기)" && "입고 대기"}</td>}
+                      <td className={`${itemCell} whitespace-nowrap`}>
+                        {won((i.quantity - i.supportedQty) * i.unitPrice + attachmentFee)}
+                        {attachmentFee > 0 && <small className="block whitespace-normal text-11 text-gray-500">부착 {won(attachmentFee)} 포함</small>}
+                      </td>
+                      <td className={`${itemCell} text-center text-12 text-gray-600 break-keep`}>{note(i)}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            );
+          })}
+        </table>
+      )}
+
+      {hasNameTagPurchase && (
+        <table aria-label="명찰 구매 내역" className="w-full border-collapse">
+          <thead className="border-y border-gray-300 bg-gray-050 text-12 text-gray-600">
+            <tr>
+              <th scope="col" className={`${cell} text-14 text-gray-900`}>명찰</th>
+              <th scope="col" className={`${cell} w-28`}>수량</th>
+              <th scope="col" className={`${cell} w-20`}>금액</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th scope="row" className={`${cell} font-medium`}>묶음 구매</th>
+              <td className={cell}>
+                {order.nameTagBundleQty}묶음
+                <small className="block text-11 text-gray-500">총 {order.nameTagBundleQty * order.nameTagBundleSize}개</small>
+              </td>
+              <td className={`${cell} whitespace-nowrap`}>{won(bundleAmount)}</td>
+            </tr>
+          </tbody>
+        </table>
+      )}
 
       <footer className="px-3 py-2.5 space-y-1 text-13 text-gray-600">
-        {order.nameTagBundleQty > 0 && <p className="flex justify-between gap-2"><span>명찰 {order.nameTagBundleQty}묶음 · 총 {order.nameTagBundleQty * order.nameTagBundleSize}개</span><span>{won(bundleAmount)}</span></p>}
-        {attachmentAmount > 0 && <p className="flex justify-between"><span>명찰 부착</span><span>{won(attachmentAmount)}</span></p>}
+        {bringNameTags && <p className="break-keep">부착에 사용할 명찰은 매장에 가져와 주세요.</p>}
         {order.shippingFee > 0 && <p className="flex justify-between"><span>택배비</span><span>{won(order.shippingFee)}</span></p>}
         {addressEditable && <DeliveryAddressInput orderId={order.id} address={order.deliveryAddress} />}
         <p className="flex justify-between pt-1.5 border-t border-gray-200 text-14 font-semibold text-gray-900"><span>결제 금액</span><span>{won(total - support + order.shippingFee + bundleAmount + attachmentAmount)}</span></p>

@@ -230,14 +230,14 @@ export function OrderCreateForm({ studentId, guardianId, products: catalog, name
       )}
       {products.length > 0 && (
         <div className="rounded-xl border border-gray-200">
-          <table className="w-full table-fixed text-left">
+          <table className="w-full table-fixed">
             <caption className="sr-only">{seasonLabel[tab]} 품목과 사이즈</caption>
             <colgroup><col className="w-[36%]" /><col className="w-[32%]" /><col className="w-[32%]" /></colgroup>
             <thead className="text-12 text-gray-600">
               <tr className="border-b border-gray-200 bg-gray-050">
                 <th scope="col" className="rounded-tl-xl px-2 py-2.5 font-semibold">품목</th>
                 <th scope="col" className="px-1 py-2.5 font-semibold">사이즈·수량</th>
-                <th scope="col" className="rounded-tr-xl px-2 py-2.5 text-right font-semibold">금액</th>
+                <th scope="col" className="rounded-tr-xl px-2 py-2.5 font-semibold">금액</th>
               </tr>
             </thead>
             <tbody>
@@ -295,11 +295,11 @@ export function OrderCreateForm({ studentId, guardianId, products: catalog, name
                           value={hasSize ? p.supported + row.extra : 0} min={p.supported || 1} max={p.supported + MAX_EXTRA}
                           onChange={(quantity) => update(p.id, { extra: quantity - p.supported })} disabled={!hasSize} />
                       </td>
-                      <td className="relative px-2 pb-3 pt-8 text-right align-bottom">
-                        <span className="absolute right-2 top-3 whitespace-nowrap text-12 font-semibold tabular-nums text-gray-900">
+                      <td className="relative px-2 pb-3 pt-8 align-bottom">
+                        <span className="absolute inset-x-2 top-3 whitespace-nowrap text-12 font-semibold tabular-nums text-gray-900">
                           {won(hasSize ? paidQty(row) * r.price : 0)}
                         </span>
-                        <div className={`inline-flex max-w-full flex-col rounded-md border text-left align-top ${open ? "border-primary-500 bg-primary-050 text-primary-700" : "border-gray-200 bg-white text-primary-900"}`}>
+                        <div className={`inline-flex max-w-full flex-col rounded-md border align-top ${open ? "border-primary-500 bg-primary-050 text-primary-700" : "border-gray-200 bg-white text-primary-900"}`}>
                           {(freeSize || extraSizes.length > 0) && (
                             <ul aria-label="선택한 사이즈와 수량" className="space-y-0.5 border-b border-current/15 px-1.5 py-1.5 text-11 font-medium tabular-nums">
                               {freeSize && <li>무료 {freeSize.size} · {p.supported}벌</li>}
@@ -319,7 +319,7 @@ export function OrderCreateForm({ studentId, guardianId, products: catalog, name
                           }}
                             aria-label={`${r.name} ${detailLabel}`}
                             aria-expanded={open} aria-controls={open ? detailId : undefined}
-                            className="flex min-h-8 items-center justify-between gap-1 rounded-md px-1.5 text-left text-12 leading-tight disabled:opacity-40">
+                            className="flex min-h-8 items-center justify-center gap-1 rounded-md px-1.5 text-center text-12 leading-tight disabled:opacity-40">
                             {detailLabel} <ChevronDown aria-hidden="true" className={`size-3.5 shrink-0 ${open ? "rotate-180" : ""}`} />
                           </button>
                         </div>
@@ -332,8 +332,8 @@ export function OrderCreateForm({ studentId, guardianId, products: catalog, name
                       const padding = last ? "pb-3" : "pb-1.5";
                       return (
                         <tr key={a.id} className={`${last ? "border-b border-gray-100" : ""} ${open ? "bg-primary-050" : ""}`}>
-                          <th scope="row" className={`px-2 text-left font-normal ${padding} ${open ? "shadow-[inset_3px_0_0_var(--color-primary-500)]" : ""}`}>
-                            <label htmlFor={a.required ? inputId : `${inputId}-enabled`} className="flex min-h-8 items-center gap-1.5 text-12 text-gray-700">
+                          <th scope="row" className={`px-2 font-normal ${padding} ${open ? "shadow-[inset_3px_0_0_var(--color-primary-500)]" : ""}`}>
+                            <label htmlFor={a.required ? inputId : `${inputId}-enabled`} className="flex min-h-8 items-center justify-center gap-1.5 text-12 text-gray-700">
                               {a.required ? <span className="text-11 font-semibold text-primary-700">필수</span> : (
                                 <input id={`${inputId}-enabled`} type="checkbox" className="size-4 shrink-0" checked={on}
                                   onChange={(e) => update(p.id, { alts: e.target.checked ? { ...row.alts, [a.id]: "" } : Object.fromEntries(Object.entries(row.alts).filter(([id]) => id !== a.id)) })} />

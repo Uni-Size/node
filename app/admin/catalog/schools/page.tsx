@@ -51,8 +51,8 @@ export default async function SchoolsPage({ searchParams }: { searchParams: Prom
       <section className="mt-7">
         <div className="overflow-x-auto bg-white rounded-xl border border-gray-200">
           <table className="w-full border-collapse">
-            <thead className="bg-gray-100 text-left">
-              <tr><th className={th}>학교 · 입학 연도</th><th className={th}>측정 기간</th><th className={`${th} text-right`}>취급 품목</th><th className={`${th} text-right`}>학생</th><th className={th}>관리</th></tr>
+            <thead className="bg-gray-100">
+              <tr><th className={th}>학교 · 입학 연도</th><th className={th}>측정 기간</th><th className={th}>취급 품목</th><th className={th}>학생</th><th className={th}>관리</th></tr>
             </thead>
             {[...groups].map(([name, years]) => (
               <tbody key={name}>
@@ -80,8 +80,8 @@ export default async function SchoolsPage({ searchParams }: { searchParams: Prom
                       </span>
                     </td>
                     <td className={`${td} text-13 text-gray-600`}>{day(s.fittingStartsAt)} ~ {day(s.fittingEndsAt)}</td>
-                    <td className={`${td} text-right whitespace-nowrap`}>동복 {s.products.filter((sp) => sp.product.pattern.season === "WINTER").length} · 하복 {s.products.filter((sp) => sp.product.pattern.season === "SUMMER").length}</td>
-                    <td className={`${td} text-right`}>{s._count.students}명</td>
+                    <td className={`${td} whitespace-nowrap`}>동복 {s.products.filter((sp) => sp.product.pattern.season === "WINTER").length} · 하복 {s.products.filter((sp) => sp.product.pattern.season === "SUMMER").length}</td>
+                    <td className={td}>{s._count.students}명</td>
                     <td className={td}>
                       <div className="flex items-start gap-3">
                         <Link href={`${here}?edit=${s.id}`} scroll={false} aria-haspopup="dialog" className="text-12 text-primary-600 hover:underline">수정</Link>

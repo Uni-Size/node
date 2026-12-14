@@ -30,7 +30,7 @@ export function CustomerPaymentConfirmation({ orderId, amount, paid }: { orderId
     <div className="mt-4 flex flex-col gap-2">
       <p className="text-13 leading-relaxed text-gray-600 break-keep">
         현장 결제를 마친 뒤 학부모가 직접 <strong>결제 완료</strong> 버튼을 눌러주세요.
-        버튼을 누르면 주문서의 품목, 사이즈, 수량, 수선 내용을 모두 확인한 것으로 기록돼요.
+        버튼을 누르면 주문서의 품목, 사이즈, 수량과 수선·명찰 내역을 확인한 것으로 기록돼요.
       </p>
       <Button type="button" disabled={busy} onClick={confirmPayment}>
         {busy ? "확인 중…" : `결제 완료 (${amount.toLocaleString("ko-KR")}원)`}

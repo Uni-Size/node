@@ -18,13 +18,14 @@ export const dynamic = "force-dynamic";
 export default async function SchoolDetailPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ edit?: string; add?: string }> }) {
   await staffPage();
   const [{ id }, { edit, add }] = await Promise.all([params, searchParams]);
+  const addingRequested = add === "product" || add === "new" || add === "link";
   const [school, allProducts, patterns] = await Promise.all([
     prisma.school.findUnique({
       where: { id },
       include: { products: { include: { product: { include: { _count: { select: { skus: true } }, pattern: { select: { part: true, season: true } } } }, exchangesTo: { select: { toProductId: true } } }, orderBy: { product: { name: "asc" } } } },
     }),
     prisma.product.findMany({ select: { id: true, name: true, category: true, itemType: true, pattern: { select: { season: true } } } }).then((ps) => ps.sort(byProduct)),
-    add === "new" ? prisma.pattern.findMany({
+    addingRequested ? prisma.pattern.findMany({
       select: { id: true, name: true, part: true, gender: true, season: true },
       orderBy: [{ season: "asc" }, { name: "asc" }],
     }) : [],
@@ -34,34 +35,29 @@ export default async function SchoolDetailPage({ params, searchParams }: { param
 
   const here = `/admin/catalog/schools/${id}`;
   const editing = school.products.find((sp) => sp.productId === edit);
-  const creating = add === "new" && !editing;
-  const linking = add === "link" && !editing;
   const linked = new Set(school.products.map((sp) => sp.productId));
   const addable = allProducts.filter((p) => !linked.has(p.id));
+  const adding = addingRequested && !editing;
+  const creating = adding && (add === "new" || addable.length === 0);
   const nameOf = new Map(school.products.map((sp) => [sp.productId, sp.product.name]));
   const policy = supportPolicy(school.products);
 
   const columns: Column<(typeof school.products)[number]>[] = [
     { key: "name", header: "품목", render: (sp) => <Link href={`/admin/catalog/products/${sp.productId}?school=${id}`} className="font-semibold text-primary-600 hover:underline">{sp.product.name}</Link> },
     { key: "category", header: "분류", render: (sp) => `${sp.product.category} · ${sp.product.itemType}` },
-    { key: "skus", header: "사이즈", align: "right", render: (sp) => `${sp.product._count.skus}개` },
-    { key: "price", header: "가격", align: "right", render: (sp) => `${sp.price.toLocaleString("ko-KR")}원` },
+    { key: "skus", header: "사이즈", render: (sp) => `${sp.product._count.skus}개` },
+    { key: "price", header: "가격", render: (sp) => `${sp.price.toLocaleString("ko-KR")}원` },
     { key: "gender", header: "대상", render: (sp) => genderLabel[sp.gender] },
-    { key: "supported", header: "지원", align: "right", render: (sp) => {
+    { key: "supported", header: "지원", render: (sp) => {
       const key = policy.keyFor(sp.productId);
       if (policy.sharedKeys.has(key) && policy.limits.get(key)) return "공통 1개";
       return sp.supportedQty > 0 ? `${sp.supportedQty}개` : <span className="text-gray-400">-</span>;
     } },
-    { key: "nameTag", header: "명찰 부착", render: (sp) => (
-      <div>
-        <span>{sp.nameTagRequired ? "부착 필수" : "부착 의무 없음"}</span>
-        {sp.nameTagRequired && (
-          <small className="block text-12 text-gray-500">
-            {school.nameTagsEnabled ? "매장 부착 신청 가능" : "학교 명찰 사용 꺼짐"}
-          </small>
-        )}
-      </div>
-    ) },
+    { key: "nameTag", header: "명찰 부착", render: (sp) => {
+      if (!sp.nameTagRequired) return <span className="text-gray-400">-</span>;
+      if (school.nameTagsEnabled) return "필수";
+      return <span className="whitespace-nowrap" title="품목은 부착 필수로 설정되어 있고 학교는 명찰을 사용하지 않습니다.">필수 · 미사용</span>;
+    } },
     { key: "exchange", header: "교체 수령", render: (sp) => (sp.exchangesTo.length > 0 ? sp.exchangesTo.map((e) => nameOf.get(e.toProductId)).join(", ") : <span className="text-gray-400">-</span>) },
     {
       key: "action", header: "관리", render: (sp) => (
@@ -83,11 +79,19 @@ export default async function SchoolDetailPage({ params, searchParams }: { param
       <ApiForm
         key={editing?.productId ?? (creating ? "create" : "link")}
         url={`/api/schools/${id}/products`}
-        title={editing ? `${editing.product.name} 수정` : creating ? "새 판매 품목 등록" : "기존 판매 품목 연결"}
+        title={editing ? `${editing.product.name} 수정` : "품목 추가"}
         submitLabel={editing ? "저장" : "추가"}
         cancelHref={here}
         redirectTo={here}
       >
+        {!editing && addable.length > 0 && (
+          <nav className="flex flex-wrap gap-2" aria-label="품목 추가 방식">
+            <Link href={`${here}?add=link`} replace scroll={false} aria-current={creating ? undefined : "page"}
+              className={buttonClass(creating ? "outline" : "primary", "small")}>기존 품목 연결</Link>
+            <Link href={`${here}?add=new`} replace scroll={false} aria-current={creating ? "page" : undefined}
+              className={buttonClass(creating ? "primary" : "outline", "small")}>새 품목 등록</Link>
+          </nav>
+        )}
         {editing ? (
           <input type="hidden" name="productId" value={editing.productId} />
         ) : creating ? (
@@ -155,8 +159,7 @@ export default async function SchoolDetailPage({ params, searchParams }: { param
           <p className="mt-1 text-13 text-gray-500">이 학교 학생이 주문 화면에서 보는 품목과 가격입니다. 가격 변경은 이후 주문부터 적용됩니다.</p>
         </div>
         <div className="flex shrink-0 flex-wrap items-center gap-2">
-          <Link href={`${here}?add=new`} scroll={false} aria-haspopup="dialog" className={buttonClass("outline", "small")}>새 품목 등록</Link>
-          {addable.length > 0 && <Link href={`${here}?add=link`} scroll={false} aria-haspopup="dialog" className={buttonClass("outline", "small")}>기존 품목 연결</Link>}
+          <Link href={`${here}?add=product`} scroll={false} aria-haspopup="dialog" className={buttonClass("outline", "small")}>품목 추가</Link>
           <ModalForm
             key={`${school.nameTagsEnabled}:${school.nameTagBundleSize}:${school.nameTagBundlePrice}`}
             trigger="명찰 설정" url={`/api/schools/${id}/name-tags`} method="PATCH" title="명찰 설정" submitLabel="명찰 설정 저장"
@@ -174,8 +177,8 @@ export default async function SchoolDetailPage({ params, searchParams }: { param
           </ModalForm>
         </div>
       </header>
-      {(editing || creating || (linking && addable.length > 0)) && (
-        <RouteDialog title={editing ? `${editing.product.name} 수정` : creating ? "새 판매 품목 등록" : "기존 판매 품목 연결"} closeHref={here}>
+      {(editing || adding) && (
+        <RouteDialog title={editing ? `${editing.product.name} 수정` : "품목 추가"} closeHref={here}>
           {productForm(editing)}
         </RouteDialog>
       )}
