@@ -1,5 +1,6 @@
-import type { OrderStatus, Prisma, StockState, WorkStatus } from "@prisma/client";
+import type { OrderStatus, Prisma, WorkStatus } from "@prisma/client";
 import { ApiError } from "./admin-api";
+import { nameTagAttachmentTotal, nameTagBundleTotal } from "./name-tags";
 import { alterationNote, badAlterationNote } from "./alteration";
 import { prisma } from "./prisma";
 import { SHIPPING_FEE } from "./presentation";
@@ -15,19 +16,20 @@ export const readyToHand = (i: { preparedQty: number; receivedQty: number; quant
 
 // 수선이 들어간(시작한) 품목: 교환·환불 불가 — 사이즈·수량 변경, 삭제, 결제 되돌리기, 주문 취소를 막는다.
 // 수선 대기(요청만 됨)는 아직 손대지 않았으니 바꿀 수 있다. 수선은 결제 전에도 시작할 수 있다(시간 단축).
-export const altered = (i: { alteration: WorkStatus }) => i.alteration === "IN_PROGRESS" || i.alteration === "DONE";
+export const altered = (i: { alteration: WorkStatus; nameTag?: WorkStatus }) =>
+  i.alteration === "IN_PROGRESS" || i.alteration === "DONE" || i.nameTag === "IN_PROGRESS" || i.nameTag === "DONE";
 
 // 주문 결제(품목 준비와 따로): 결제 장부(Payment, 결제 +·환불 −)와 주문 결제 금액의 차이로 계산한다. 부분 결제는 없다.
 // 결제 금액 = (수량 − 나라 지원) × 단가 + 택배비, 취소한 주문은 0(낸 돈은 전부 환불할 돈).
 // NONE = 낼 돈 없음, PAID = 결제 완료, REFUND = 품목을 줄이거나 빼서 돌려줄 돈이 있음(어드민에서 환불 기록),
-// BEFORE = 낼 돈이 있는데 재고 확인 중, AWAITING = 모든 품목 확인이 끝나 결제 카운터로 안내(결제 후 품목을 더해도 다시 결제 대기).
+// BEFORE = 주문 확정 전, AWAITING = 확정 후 낼 돈이 남아 있음. 재고 확인과 상품 준비는 결제와 별도로 진행한다.
 export type PaymentState = "NONE" | "BEFORE" | "AWAITING" | "PAID" | "REFUND";
-type PayOrder = { status: OrderStatus; shippingFee: number; items: { quantity: number; supportedQty: number; unitPrice: number; stock: StockState }[]; payments: { amount: number }[] };
+type PayOrder = { status: OrderStatus; shippingFee: number; nameTagBundleQty?: number; nameTagBundlePrice?: number; items: { quantity: number; supportedQty: number; unitPrice: number; nameTagAttachmentQty?: number }[]; payments: { amount: number }[] };
 export function paymentSummary(order: PayOrder) {
-  const total = order.status === "CANCELLED" ? 0 : order.items.reduce((sum, i) => sum + (i.quantity - i.supportedQty) * i.unitPrice, order.shippingFee);
+  const total = order.status === "CANCELLED" ? 0 : order.items.reduce((sum, i) => sum + (i.quantity - i.supportedQty) * i.unitPrice + nameTagAttachmentTotal(i), order.shippingFee + nameTagBundleTotal(order));
   const paid = order.payments.reduce((sum, p) => sum + p.amount, 0);
   const balance = total - paid;
-  const state: PaymentState = balance < 0 ? "REFUND" : balance === 0 ? (total === 0 ? "NONE" : "PAID") : order.items.some((i) => i.stock === "UNCHECKED") ? "BEFORE" : "AWAITING";
+  const state: PaymentState = balance < 0 ? "REFUND" : balance === 0 ? (total === 0 ? "NONE" : "PAID") : (order.status === "DRAFT" || order.status === "PENDING_APPROVAL") ? "BEFORE" : "AWAITING";
   return { total, paid, balance, state };
 }
 // 수령해도 되는 결제 상태: 낼 돈이 남지 않았으면(돌려줄 돈은 수령을 막지 않는다)
@@ -83,7 +85,7 @@ export async function syncOrderProgress(tx: Prisma.TransactionClient, orderId: s
 // 바꾸면 그 줄은 재고를 다시 확인하고 준비해야 하고(확인 전·준비 해제), 지원 수량을 다시 나눈 뒤 주문 상태를 맞춘다.
 // 수선이 들어간 줄은 교환·환불 불가.
 export async function changeItem(tx: Prisma.TransactionClient, itemId: string, skuId: string, quantity: number) {
-  const item = await tx.orderItem.findUnique({ where: { id: itemId }, select: { orderId: true, skuId: true, quantity: true, receivedQty: true, alteration: true, sku: { select: { productId: true } }, order: { select: { status: true, _count: { select: { items: true } } } } } });
+  const item = await tx.orderItem.findUnique({ where: { id: itemId }, select: { orderId: true, skuId: true, quantity: true, receivedQty: true, alteration: true, nameTag: true, nameTagAttachmentQty: true, sku: { select: { productId: true } }, order: { select: { status: true, _count: { select: { items: true } } } } } });
   if (!item) throw new ApiError(404, "주문 품목을 찾을 수 없습니다.");
   if (!EDITABLE_STATUSES.includes(item.order.status)) throw new ApiError(409, "수령 완료·취소된 주문은 고칠 수 없습니다.");
   if (item.receivedQty > 0) throw new ApiError(409, "이미 받아간 품목은 고칠 수 없습니다.");
@@ -94,7 +96,7 @@ export async function changeItem(tx: Prisma.TransactionClient, itemId: string, s
   } else {
     const sku = await tx.sku.findUnique({ where: { id: skuId }, select: { productId: true } });
     if (sku?.productId !== item.sku.productId) throw new ApiError(400, "같은 품목의 사이즈로만 바꿀 수 있습니다.");
-    await tx.orderItem.update({ where: { id: itemId }, data: { skuId, quantity, preparedQty: 0, stock: "UNCHECKED" } });
+    await tx.orderItem.update({ where: { id: itemId }, data: { skuId, quantity, preparedQty: 0, stock: "UNCHECKED", nameTagAttachmentQty: Math.min(quantity, item.nameTagAttachmentQty) } });
   }
   await resplitSupport(tx, item.orderId);
   await syncOrderProgress(tx, item.orderId);
@@ -103,7 +105,7 @@ export async function changeItem(tx: Prisma.TransactionClient, itemId: string, s
 
 // 주문에 품목 더하기(매장 수령) — 어드민·학부모 API가 같이 쓴다. 학교 판매 품목 중 학생 성별에 맞는 것만.
 // 같은 사이즈 줄이 있으면 그 줄 수량을 늘리고(재고 다시 확인·다시 준비), 수선·수령한 줄이면 거절한다(줄이 하나뿐이어야 해서).
-// 새 품목은 재고 확인 전이라 주문 결제 상태가 결제 전으로 돌아가고, 스태프가 확인하면 다시 결제 대기가 된다.
+// 새 품목으로 결제할 차액이 생기면 학부모가 현장에서 추가 결제를 확인한다.
 // alterations: 학부모가 적은 수선(null이면 스태프 — 필수 수선은 내용 없이 수선 대기로 넣고 작업 칸에서 적는다).
 // 학부모는 주문할 때와 같이 필수 수선은 내용을 꼭 적고, 패턴에 없는 수선은 고를 수 없다.
 export async function addItem(tx: Prisma.TransactionClient, orderId: string, skuId: string, quantity: number, alterations: { id: string; note: string }[] | null) {
@@ -111,7 +113,7 @@ export async function addItem(tx: Prisma.TransactionClient, orderId: string, sku
   if (!order) throw new ApiError(404, "주문을 찾을 수 없습니다.");
   if (!EDITABLE_STATUSES.includes(order.status)) throw new ApiError(409, "수령 완료·취소된 주문에는 품목을 더할 수 없습니다.");
   const sku = await tx.sku.findUnique({ where: { id: skuId }, select: { productId: true, product: { select: { pattern: { select: { alterations: { select: { alterationTypeId: true, required: true, alterationType: { select: { name: true } } }, orderBy: { alterationType: { name: "asc" } } } } } } } } });
-  const sp = sku && await tx.schoolProduct.findUnique({ where: { schoolId_productId: { schoolId: order.student.schoolId, productId: sku.productId } }, select: { price: true, gender: true } });
+  const sp = sku && await tx.schoolProduct.findUnique({ where: { schoolId_productId: { schoolId: order.student.schoolId, productId: sku.productId } }, select: { price: true, gender: true, nameTagRequired: true, school: { select: { nameTagsEnabled: true } } } });
   if (!sku || !sp) throw new ApiError(400, "이 학생에게 판매할 수 없는 품목입니다.");
   if (!visibleTo(sp.gender, order.student.gender)) {
     const products = await tx.schoolProduct.findMany({
@@ -130,7 +132,8 @@ export async function addItem(tx: Prisma.TransactionClient, orderId: string, sku
   const notes = alterations ? patternAlts.filter((a) => alterations.some((c) => c.id === a.alterationTypeId)).map((a) => alterationNote(a.alterationType.name, alterations.find((c) => c.id === a.alterationTypeId)!.note)) : [];
   const work = notes.length ? { alteration: "PENDING" as const, alterationNote: notes.join(", ") } : patternAlts.some((a) => a.required) ? { alteration: "PENDING" as const } : {};
 
-  const same = await tx.orderItem.findUnique({ where: { orderId_skuId_fulfillment: { orderId, skuId, fulfillment: "PICKUP" } }, select: { id: true, quantity: true, receivedQty: true, alteration: true } });
+  const nameTagRequired = sp.school.nameTagsEnabled && sp.nameTagRequired;
+  const same = await tx.orderItem.findUnique({ where: { orderId_skuId_fulfillment: { orderId, skuId, fulfillment: "PICKUP" } }, select: { id: true, quantity: true, receivedQty: true, alteration: true, nameTag: true } });
   let id: string;
   if (same) {
     if (lineLocked(same) || altered(same)) throw new ApiError(409, "같은 사이즈 품목을 이미 수선했거나 받아갔습니다. 다른 사이즈로 더하거나 매장에 문의해주세요.");
@@ -139,7 +142,7 @@ export async function addItem(tx: Prisma.TransactionClient, orderId: string, sku
     await tx.orderItem.update({ where: { id: same.id }, data: { quantity: same.quantity + quantity, preparedQty: 0, stock: "UNCHECKED" } });
     id = same.id;
   } else {
-    id = (await tx.orderItem.create({ data: { orderId, skuId, quantity, unitPrice: sp.price, ...work } })).id;
+    id = (await tx.orderItem.create({ data: { orderId, skuId, quantity, unitPrice: sp.price, nameTagRequired, ...work } })).id;
   }
   await resplitSupport(tx, orderId);
   await syncOrderProgress(tx, orderId);

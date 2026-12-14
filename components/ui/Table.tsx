@@ -4,7 +4,6 @@ export interface Column<T> {
   key: keyof T | string;
   header: string;
   width?: string;
-  align?: 'left' | 'center' | 'right';
   render?: (item: T, index: number) => ReactNode;
 }
 
@@ -32,7 +31,7 @@ export const Table = <T extends object>({
             {columns.map((column) => (
               <th
                 key={String(column.key)}
-                className={`p-4 text-14 font-semibold text-gray-700 border-b border-gray-200 whitespace-nowrap ${column.align === 'center' ? 'text-center' : column.align === 'right' ? 'text-right' : 'text-left'}`}
+                className="p-4 text-14 font-semibold text-gray-700 border-b border-gray-200 whitespace-nowrap"
                 style={{ width: column.width }}
               >
                 {column.header}
@@ -55,7 +54,7 @@ export const Table = <T extends object>({
                 onClick={onRowClick ? () => onRowClick(item) : undefined}
               >
                 {columns.map((column) => (
-                  <td key={String(column.key)} className={`p-4 text-14 text-gray-900 border-b border-gray-200 ${column.align === 'center' ? 'text-center' : column.align === 'right' ? 'text-right' : ''}`}>
+                  <td key={String(column.key)} className="p-4 text-14 text-gray-900 border-b border-gray-200">
                     {column.render
                       ? column.render(item, index)
                       : String(item[column.key as keyof T] ?? '')}

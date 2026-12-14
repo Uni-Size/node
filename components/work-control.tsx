@@ -2,6 +2,7 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import type { WorkStatus } from "@prisma/client";
+import { NAME_TAG_ATTACHMENT_PRICE } from "@/lib/name-tags";
 import { postJson } from "@/lib/api";
 import { workStatusLabel, workVariant } from "@/lib/presentation";
 import { Badge } from "@/components/ui/Badge";
@@ -16,7 +17,7 @@ const actions: Record<WorkStatus, { label: string; to: WorkStatus; muted?: boole
   DONE: [{ label: "되돌리기", to: "IN_PROGRESS", muted: true }],
 };
 
-export function WorkControl({ id, type, status, note, label }: { id: string; type: Type; status: WorkStatus; note?: string | null; label: string }) {
+export function WorkControl({ id, type, status, note, label, nameTagRequestQty = 0, nameTagAttachmentQty = 0 }: { id: string; type: Type; status: WorkStatus; note?: string | null; label: string; nameTagRequestQty?: number; nameTagAttachmentQty?: number }) {
   const router = useRouter();
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
@@ -30,6 +31,7 @@ export function WorkControl({ id, type, status, note, label }: { id: string; typ
       if (input === null) return;
       nextNote = input;
     }
+    if (type === "nameTag" && status === "NOT_REQUIRED" && !window.confirm(`${label} 명찰 부착 ${nameTagRequestQty}벌을 신청할까요? 부착 비용 ${(nameTagRequestQty * NAME_TAG_ATTACHMENT_PRICE).toLocaleString("ko-KR")}원이 주문에 추가됩니다.`)) return;
     setSaving(true);
     setError("");
     try {
@@ -46,7 +48,8 @@ export function WorkControl({ id, type, status, note, label }: { id: string; typ
     <div className="flex flex-col gap-1">
       <div className="flex items-center gap-2 whitespace-nowrap">
         {status === "NOT_REQUIRED" ? <span className="text-12 text-gray-400">없음</span> : <Badge size="small" variant={workVariant[status]}>{workStatusLabel[status]}</Badge>}
-        {actions[status].map((a) => (
+        {type === "nameTag" && nameTagAttachmentQty > 0 && <span className="text-12 text-gray-600">{nameTagAttachmentQty}벌</span>}
+        {(type === "nameTag" && status === "NOT_REQUIRED" && nameTagRequestQty === 0 ? [] : actions[status]).map((a) => (
           <button key={a.label} type="button" disabled={busy} onClick={() => send(a.to, status === "NOT_REQUIRED")}
             className={`text-12 hover:underline disabled:opacity-50 ${a.muted ? "text-gray-500" : "font-semibold text-primary-600"}`}>
             {a.label}

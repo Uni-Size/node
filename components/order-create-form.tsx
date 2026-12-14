@@ -7,11 +7,12 @@ import { badAlterationNote, isLengthAlteration } from "@/lib/alteration";
 import { ErrorMessage } from "@/components/ui/ErrorMessage";
 import { Button } from "@/components/ui/Button";
 import { seasonLabel } from "@/lib/presentation";
+import { MAX_NAME_TAG_BUNDLES, NAME_TAG_ATTACHMENT_PRICE } from "@/lib/name-tags";
 import { MAX_EXTRA, restoreOrderDraft, type Draft, type DraftLine, type DraftRow } from "@/lib/order-draft";
 
 // hidden: 학생 성별에 안 맞아 카드로는 안 보이고 교체 대상으로만 쓰는 품목
 type Season = "WINTER" | "SUMMER";
-type Product = { id: string; name: string; season: Season; price: number; supported: number; sharedSupport: boolean; hidden: boolean; exchangeTo: string[]; skus: { id: string; size: string }[]; recommended?: string; alterations: { id: string; name: string; required: boolean }[]; purchaseOf?: string };
+type Product = { id: string; name: string; season: Season; price: number; nameTagRequired: boolean; supported: number; sharedSupport: boolean; hidden: boolean; exchangeTo: string[]; skus: { id: string; size: string }[]; recommended?: string; alterations: { id: string; name: string; required: boolean }[]; purchaseOf?: string };
 
 const won = (n: number) => `${n.toLocaleString("ko-KR")}원`;
 const sizeSelectClass = "min-h-10 w-full min-w-0 rounded-md border border-gray-200 bg-white px-2 text-14";
@@ -57,7 +58,7 @@ function Stepper({ value, min, max = MAX_EXTRA, onChange, label, disabled = fals
   );
 }
 
-export function OrderCreateForm({ studentId, guardianId, products: catalog }: { studentId: string; guardianId: string; products: Product[] }) {
+export function OrderCreateForm({ studentId, guardianId, products: catalog, nameTagsEnabled, nameTagBundle }: { studentId: string; guardianId: string; products: Product[]; nameTagsEnabled: boolean; nameTagBundle: { size: number; price: number } }) {
   const all = useMemo(() => [
     ...catalog,
     ...catalog.filter((p) => p.sharedSupport && p.supported > 0 && !p.hidden).map((p) => ({
@@ -130,6 +131,37 @@ export function OrderCreateForm({ studentId, guardianId, products: catalog }: { 
   const picked = products.filter((p) => rows[p.id].skuId);
   const extraTotal = picked.reduce((sum, p) => sum + paidQty(rows[p.id]) * (byId.get(rows[p.id].receive) ?? p).price, 0);
 
+  const items = picked.toSorted((a, b) => b.supported - a.supported).flatMap((product) => {
+    const row = rows[product.id];
+    const from = row.receive !== product.id ? { exchangedFromProductId: row.receive } : {};
+    return [{ skuId: row.skuId, qty: product.supported + row.extra }, ...row.more.filter((line) => line.skuId)]
+      .filter((line) => line.qty > 0)
+      .map((line) => ({ skuId: line.skuId, quantity: line.qty, alterations: Object.entries(row.alts).map(([id, note]) => ({ id, note })), ...from }));
+  });
+  const nameTagSkus = new Map(all.flatMap((product) =>
+    product.skus.map((sku) => [sku.id, {
+      label: `${product.name} ${sku.size}`,
+      required: product.nameTagRequired,
+    }] as const)
+  ));
+  const selectedNameTagItems = new Map<string, number>();
+  if (nameTagsEnabled) {
+    for (const { skuId, quantity } of items) {
+      selectedNameTagItems.set(skuId, (selectedNameTagItems.get(skuId) ?? 0) + quantity);
+    }
+  }
+  const nameTagRequirements = [...selectedNameTagItems.keys()].filter((skuId) => nameTagSkus.get(skuId)?.required);
+  const nameTagAttachments = [...selectedNameTagItems]
+    .filter(([skuId]) => nameTagSkus.get(skuId)?.required)
+    .map(([skuId, max]) => ({
+      skuId, max, label: nameTagSkus.get(skuId)!.label,
+      quantity: Math.min(max, 20, draft.nameTagAttachments?.[skuId] ?? 0),
+    }));
+  const bundleQty = nameTagsEnabled && nameTagBundle.size > 0 ? draft.nameTagBundleQty ?? 0 : 0;
+  const bundleTotal = bundleQty * nameTagBundle.price;
+  const showNameTags = nameTagsEnabled && (nameTagBundle.size > 0 || nameTagRequirements.length > 0 || nameTagAttachments.length > 0);
+  const attachmentTotal = nameTagAttachments.reduce((sum, line) => sum + line.quantity * NAME_TAG_ATTACHMENT_PRICE, 0);
+
   async function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (!ready || loading) return;
@@ -155,17 +187,11 @@ export function OrderCreateForm({ studentId, guardianId, products: catalog }: { 
       return setError(alteration && isLengthAlteration(alteration.name) ? `${blank.name}의 ${alteration.name}은 총 길이를 인치(inch) 숫자로 적어주세요.` : `${blank.name}의 수선 내용을 적어주세요.`);
     }
     setLoading(true);
-    // 첫 줄이 지원 수량을 받는다(서버가 품목별로 앞 줄부터 지원을 배정). 같은 사이즈 줄은 서버가 합친다.
-    const items = picked.toSorted((a, b) => b.supported - a.supported).flatMap((p) => {
-      const r = rows[p.id];
-      const from = r.receive !== p.id ? { exchangedFromProductId: p.id } : {};
-      return [{ skuId: r.skuId, qty: p.supported + r.extra }, ...r.more.filter((l) => l.skuId)]
-        .filter((l) => l.qty > 0)
-        .map((l) => ({ skuId: l.skuId, quantity: l.qty, alterations: Object.entries(r.alts).map(([id, note]) => ({ id, note })), ...from }));
-    });
     let j: { id: string };
     try {
-      j = await postJson("/api/orders", { idempotencyKey, studentId, items });
+      j = await postJson("/api/orders", { idempotencyKey, studentId, items, nameTagBundleQty: bundleQty,
+        nameTagAttachments: nameTagAttachments.filter((line) => line.quantity > 0).map(({ skuId, quantity }) => ({ skuId, quantity })),
+      });
     } catch (err) {
       setLoading(false);
       return setError((err as Error).message);
@@ -204,14 +230,14 @@ export function OrderCreateForm({ studentId, guardianId, products: catalog }: { 
       )}
       {products.length > 0 && (
         <div className="rounded-xl border border-gray-200">
-          <table className="w-full table-fixed text-left">
+          <table className="w-full table-fixed">
             <caption className="sr-only">{seasonLabel[tab]} 품목과 사이즈</caption>
             <colgroup><col className="w-[36%]" /><col className="w-[32%]" /><col className="w-[32%]" /></colgroup>
             <thead className="text-12 text-gray-600">
               <tr className="border-b border-gray-200 bg-gray-050">
                 <th scope="col" className="rounded-tl-xl px-2 py-2.5 font-semibold">품목</th>
                 <th scope="col" className="px-1 py-2.5 font-semibold">사이즈·수량</th>
-                <th scope="col" className="rounded-tr-xl px-2 py-2.5 text-right font-semibold">금액</th>
+                <th scope="col" className="rounded-tr-xl px-2 py-2.5 font-semibold">금액</th>
               </tr>
             </thead>
             <tbody>
@@ -269,11 +295,11 @@ export function OrderCreateForm({ studentId, guardianId, products: catalog }: { 
                           value={hasSize ? p.supported + row.extra : 0} min={p.supported || 1} max={p.supported + MAX_EXTRA}
                           onChange={(quantity) => update(p.id, { extra: quantity - p.supported })} disabled={!hasSize} />
                       </td>
-                      <td className="relative px-2 pb-3 pt-8 text-right align-bottom">
-                        <span className="absolute right-2 top-3 whitespace-nowrap text-12 font-semibold tabular-nums text-gray-900">
+                      <td className="relative px-2 pb-3 pt-8 align-bottom">
+                        <span className="absolute inset-x-2 top-3 whitespace-nowrap text-12 font-semibold tabular-nums text-gray-900">
                           {won(hasSize ? paidQty(row) * r.price : 0)}
                         </span>
-                        <div className={`inline-flex max-w-full flex-col rounded-md border text-left align-top ${open ? "border-primary-500 bg-primary-050 text-primary-700" : "border-gray-200 bg-white text-primary-900"}`}>
+                        <div className={`inline-flex max-w-full flex-col rounded-md border align-top ${open ? "border-primary-500 bg-primary-050 text-primary-700" : "border-gray-200 bg-white text-primary-900"}`}>
                           {(freeSize || extraSizes.length > 0) && (
                             <ul aria-label="선택한 사이즈와 수량" className="space-y-0.5 border-b border-current/15 px-1.5 py-1.5 text-11 font-medium tabular-nums">
                               {freeSize && <li>무료 {freeSize.size} · {p.supported}벌</li>}
@@ -293,7 +319,7 @@ export function OrderCreateForm({ studentId, guardianId, products: catalog }: { 
                           }}
                             aria-label={`${r.name} ${detailLabel}`}
                             aria-expanded={open} aria-controls={open ? detailId : undefined}
-                            className="flex min-h-8 items-center justify-between gap-1 rounded-md px-1.5 text-left text-12 leading-tight disabled:opacity-40">
+                            className="flex min-h-8 items-center justify-center gap-1 rounded-md px-1.5 text-center text-12 leading-tight disabled:opacity-40">
                             {detailLabel} <ChevronDown aria-hidden="true" className={`size-3.5 shrink-0 ${open ? "rotate-180" : ""}`} />
                           </button>
                         </div>
@@ -306,8 +332,8 @@ export function OrderCreateForm({ studentId, guardianId, products: catalog }: { 
                       const padding = last ? "pb-3" : "pb-1.5";
                       return (
                         <tr key={a.id} className={`${last ? "border-b border-gray-100" : ""} ${open ? "bg-primary-050" : ""}`}>
-                          <th scope="row" className={`px-2 text-left font-normal ${padding} ${open ? "shadow-[inset_3px_0_0_var(--color-primary-500)]" : ""}`}>
-                            <label htmlFor={a.required ? inputId : `${inputId}-enabled`} className="flex min-h-8 items-center gap-1.5 text-12 text-gray-700">
+                          <th scope="row" className={`px-2 font-normal ${padding} ${open ? "shadow-[inset_3px_0_0_var(--color-primary-500)]" : ""}`}>
+                            <label htmlFor={a.required ? inputId : `${inputId}-enabled`} className="flex min-h-8 items-center justify-center gap-1.5 text-12 text-gray-700">
                               {a.required ? <span className="text-11 font-semibold text-primary-700">필수</span> : (
                                 <input id={`${inputId}-enabled`} type="checkbox" className="size-4 shrink-0" checked={on}
                                   onChange={(e) => update(p.id, { alts: e.target.checked ? { ...row.alts, [a.id]: "" } : Object.fromEntries(Object.entries(row.alts).filter(([id]) => id !== a.id)) })} />
@@ -410,16 +436,60 @@ export function OrderCreateForm({ studentId, guardianId, products: catalog }: { 
       )}
       {products.length === 0 && <p className="text-14 text-gray-500">학교에 등록된 판매 상품이 없습니다. 매장에 문의해주세요.</p>}
 
+      {products.length > 0 && showNameTags && (
+        <section className="flex flex-col gap-3 rounded-xl border border-gray-200 p-4 text-14 text-gray-700">
+          <h2 className="text-16 font-semibold text-gray-900">명찰</h2>
+          {nameTagBundle.size > 0 && (
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <b>명찰 공동구매</b>
+                <p className="text-13 text-gray-500">한 묶음 {nameTagBundle.size}개 · {won(nameTagBundle.price)}</p>
+              </div>
+              <Stepper label="명찰 묶음 수량" value={bundleQty} min={0} max={MAX_NAME_TAG_BUNDLES}
+                onChange={(quantity) => saveDraft({ ...latestDraft.current, nameTagBundleQty: quantity })} />
+            </div>
+          )}
+          {nameTagRequirements.length > 0 && (
+            <div>
+              <p className="font-semibold">학교 규정상 명찰 부착이 필요한 품목</p>
+              <ul className="list-disc pl-5">
+                {nameTagRequirements.map((skuId) => <li key={skuId}>{nameTagSkus.get(skuId)!.label}</li>)}
+              </ul>
+              {bundleQty === 0 && <p className="mt-1 break-keep">명찰은 다른 곳에서 준비해도 됩니다.</p>}
+            </div>
+          )}
+          {bundleQty === 0 && attachmentTotal > 0 && <p className="break-keep">부착에 사용할 명찰을 매장에 가져와 주세요.</p>}
+          {nameTagAttachments.length > 0 && (
+            <fieldset className="space-y-2 border-t border-gray-200 pt-3">
+              <legend className="sr-only">명찰 부착 신청</legend>
+              <p className="font-semibold">명찰 부착 신청 · 1벌당 {won(NAME_TAG_ATTACHMENT_PRICE)}</p>
+              {nameTagAttachments.map(({ skuId, label, max, quantity }) => (
+                <div className="flex items-center justify-between gap-2" key={skuId}>
+                  <span>{label}</span>
+                  <Stepper label={`${label} 명찰 부착 수량`} value={quantity} min={0} max={Math.min(max, 20)}
+                    onChange={(next) => saveDraft({
+                      ...latestDraft.current,
+                      nameTagAttachments: { ...latestDraft.current.nameTagAttachments, [skuId]: next },
+                    })} />
+                </div>
+              ))}
+            </fieldset>
+          )}
+        </section>
+      )}
+
       {products.length > 0 && (
         <section className="flex flex-col gap-1.5 p-4 rounded-xl bg-gray-050 text-14 text-gray-600">
           <p className="flex justify-between"><span>추가 구입</span><span>{won(extraTotal)}</span></p>
-          <p className="flex justify-between pt-2 mt-1 border-t border-gray-200 text-16 font-bold text-gray-900"><span>결제 예정 금액</span><span>{won(extraTotal)}</span></p>
+          {bundleQty > 0 && <p className="flex justify-between"><span>명찰 {bundleQty}묶음</span><span>{won(bundleTotal)}</span></p>}
+          {attachmentTotal > 0 && <p className="flex justify-between"><span>명찰 부착</span><span>{won(attachmentTotal)}</span></p>}
+          <p className="flex justify-between pt-2 mt-1 border-t border-gray-200 text-16 font-bold text-gray-900"><span>결제 예정 금액</span><span>{won(extraTotal + bundleTotal + attachmentTotal)}</span></p>
           <p className="text-12 text-gray-500">나라 지원분은 결제 금액에 포함되지 않아요.</p>
         </section>
       )}
 
       {error && <ErrorMessage>{error}</ErrorMessage>}
-      <Button type="submit" size="large" disabled={loading || products.length === 0}>{loading ? "주문 저장 중..." : "주문 확정 요청"}</Button>
+      <Button type="submit" size="large" disabled={loading || products.length === 0}>{loading ? "주문 저장 중..." : "사이즈 확정"}</Button>
     </form>
   );
 }

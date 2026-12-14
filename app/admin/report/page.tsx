@@ -41,11 +41,11 @@ export default async function ReportPage({ searchParams }: { searchParams: Promi
 
   const productColumns: Column<(typeof report.byProduct)[number]>[] = [
     { key: "name", header: "제품", render: (p) => <span className="whitespace-nowrap"><b className="font-semibold">{p.name}</b> <small className="text-11 text-gray-500">{p.category}</small></span> },
-    { key: "qty", header: "수량", align: "right", render: (p) => `${p.qty}개` },
+    { key: "qty", header: "수량", render: (p) => `${p.qty}개` },
     { key: "sizes", header: "사이즈별", render: (p) => (
       <span className="text-13 text-gray-700">{[...p.sizes].sort(([a], [b]) => bySize(a, b)).map(([size, n]) => `${size} × ${n}`).join(" · ")}</span>
     ) },
-    { key: "amount", header: "학생 결제액", align: "right", render: (p) => won(p.amount) },
+    { key: "amount", header: "학생 결제액", render: (p) => won(p.amount) },
   ];
 
   const rows = report.rows.slice(0, ROW_LIMIT);
@@ -59,7 +59,7 @@ export default async function ReportPage({ searchParams }: { searchParams: Promi
       </div>
     ) },
     { key: "product", header: "제품", render: ({ item: i }) => <span className="whitespace-nowrap">{i.sku.product.name} <b>{i.sku.size}</b></span> },
-    { key: "qty", header: "수량", align: "right", render: ({ item: i }) => <span className="whitespace-nowrap">{i.quantity}개{i.supportedQty > 0 && <small className="block text-11 text-gray-500">지원 {i.supportedQty}</small>}</span> },
+    { key: "qty", header: "수량", render: ({ item: i }) => <span className="whitespace-nowrap">{i.quantity}개{i.supportedQty > 0 && <small className="block text-11 text-gray-500">지원 {i.supportedQty}</small>}</span> },
     { key: "status", header: "상태", render: ({ order: o }) => <Badge size="small" variant={statusVariant(o.status)}>{orderStatusLabel[o.status]}</Badge> },
   ];
 

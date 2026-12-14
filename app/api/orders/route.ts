@@ -4,11 +4,14 @@ import { z } from "zod";
 import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { remainingSupport, splitSupported, visibleTo } from "@/lib/orders";
+import { MAX_NAME_TAG_BUNDLES } from "@/lib/name-tags";
 import { alterationNote, badAlterationNote } from "@/lib/alteration";
 import { sharedPurchaseTargets, supportPolicy, type SupportPolicy } from "@/lib/support-policy";
 
 const schema = z.object({
   idempotencyKey: z.string().uuid(), studentId: z.string().cuid(),
+  nameTagBundleQty: z.number().int().min(0).max(MAX_NAME_TAG_BUNDLES).default(0),
+  nameTagAttachments: z.array(z.object({ skuId: z.string().cuid(), quantity: z.number().int().min(1).max(20) })).default([]),
   items: z.array(z.object({ skuId: z.string().cuid(), quantity: z.number().int().min(1).max(20), exchangedFromProductId: z.string().cuid().optional(), alterations: z.array(z.object({ id: z.string().cuid(), note: z.string().trim().max(100) })).max(10).optional() })).min(1),
 });
 // 수령 방법은 학생이 고르지 않는다: 주문은 모두 매장 수령으로 들어가고, 택배는 어드민이 품목별로 바꾼다(주소도 그때 받는다).
@@ -19,7 +22,7 @@ const ACTIVE = "ACTIVE_ORDER_EXISTS";
 export async function POST(request:Request){
   const user=await getCurrentUser("customer"); if(!user)return fail("다시 학생 확인을 진행해주세요.",401);
   const parsed=schema.safeParse(await request.json().catch(()=>null)); if(!parsed.success)return fail("주문 품목을 확인해주세요.");
-  const student=await prisma.student.findUnique({where:{id:parsed.data.studentId}}); if(!student||student.userId!==user.id)return fail("학생 정보에 접근할 수 없습니다.",403);
+  const student=await prisma.student.findUnique({where:{id:parsed.data.studentId},include:{school:{select:{nameTagsEnabled:true,nameTagBundleSize:true,nameTagBundlePrice:true}}}}); if(!student||student.userId!==user.id)return fail("학생 정보에 접근할 수 없습니다.",403);
   if(!student.admittedAt)return fail("스태프 입장 승인 후 주문할 수 있습니다.",409);
 
   const skuIds=parsed.data.items.map(i=>i.skuId);
@@ -27,6 +30,22 @@ export async function POST(request:Request){
   const spById=new Map(schoolProducts.map(sp=>[sp.productId,sp]));
   const spBySku=new Map(schoolProducts.flatMap(sp=>sp.product.skus.map(sku=>[sku.id,sp] as const)));
   if(skuIds.some(id=>!spBySku.has(id)))return fail("판매할 수 없는 품목이 포함되어 있습니다.");
+  const { nameTagBundleQty, nameTagAttachments } = parsed.data;
+  const { nameTagsEnabled, nameTagBundleSize, nameTagBundlePrice } = student.school;
+  if (!nameTagsEnabled && (nameTagBundleQty > 0 || nameTagAttachments.length > 0)) {
+    return fail("이 학교에서는 명찰 주문을 받지 않습니다.");
+  }
+  if (nameTagBundleQty > 0 && nameTagBundleSize === 0) return fail("이 학교는 매장 명찰 공동구매를 운영하지 않습니다.");
+  const attachmentBySku = new Map(nameTagAttachments.map(({ skuId, quantity }) => [skuId, quantity]));
+  const quantityBySku = new Map<string, number>();
+  for (const item of parsed.data.items) {
+    quantityBySku.set(item.skuId, (quantityBySku.get(item.skuId) ?? 0) + item.quantity);
+  }
+  if (attachmentBySku.size !== nameTagAttachments.length || nameTagAttachments.some(({ skuId, quantity }) => {
+    const product = spBySku.get(skuId);
+    return !product?.nameTagRequired || quantity > (quantityBySku.get(skuId) ?? 0);
+  })) return fail("명찰 부착 가능 품목과 신청 수량을 확인해주세요.");
+
   const visibleIds = new Set(schoolProducts.filter((sp) => visibleTo(sp.gender, student.gender)).map((sp) => sp.productId));
   const purchaseTargets = sharedPurchaseTargets(schoolProducts, visibleIds);
   if (parsed.data.items.some((item) => {
@@ -65,7 +84,12 @@ export async function POST(request:Request){
   // 같은 키로 재시도하면(응답 유실 등) 새로 만들지 않고 기존 주문을 돌려준다
   const existing=await prisma.order.findUnique({where:{idempotencyKey}}); if(existing){if(existing.studentId!==student.id)return fail("학생 정보에 접근할 수 없습니다.",403);return NextResponse.json({id:existing.id,orderNumber:existing.orderNumber},{status:200});}
   // 한 학생당 진행 중 주문은 1건(취소·수령 완료 후에는 새 주문 가능). Serializable이라 두 탭에서 동시에 내도 하나만 들어간다.
-  let order; try{order=await prisma.$transaction(async tx=>{if(await tx.order.findFirst({where:{studentId:student.id,status:{notIn:[...DONE]}},select:{id:true}}))throw new Error(ACTIVE);const policy=supportPolicy(schoolProducts);const merged=build(await remainingSupport(tx,student.id,policy),policy);const created=await tx.order.create({data:{orderNumber,idempotencyKey,studentId:student.id,status:"PENDING_APPROVAL",items:{create:[...merged.values()].map(({chosen,...m})=>({...m,...alterationOf(m.skuId,chosen)}))}}});await tx.auditLog.create({data:{userId:user.id,action:"ORDER_SUBMITTED",entityType:"Order",entityId:created.id}});return created;},{isolationLevel:Prisma.TransactionIsolationLevel.Serializable});}
+  let order; try{order=await prisma.$transaction(async tx=>{if(await tx.order.findFirst({where:{studentId:student.id,status:{notIn:[...DONE]}},select:{id:true}}))throw new Error(ACTIVE);const policy=supportPolicy(schoolProducts);const merged=build(await remainingSupport(tx,student.id,policy),policy);const created=await tx.order.create({data:{orderNumber,idempotencyKey,studentId:student.id,status:"APPROVED",approvedAt:new Date(),nameTagBundleQty,
+    ...(nameTagBundleQty > 0 && { nameTagBundleSize, nameTagBundlePrice }),
+    items:{create:[...merged.values()].map(({chosen,...m})=>{
+      const nameTagAttachmentQty = attachmentBySku.get(m.skuId) ?? 0;
+      return {...m,...alterationOf(m.skuId,chosen),nameTagRequired:nameTagsEnabled && !!spBySku.get(m.skuId)?.nameTagRequired,...(nameTagAttachmentQty > 0 && {nameTagAttachmentQty,nameTag:"PENDING" as const})};
+    })}}});await tx.auditLog.create({data:{userId:user.id,action:"ORDER_SUBMITTED",entityType:"Order",entityId:created.id}});return created;},{isolationLevel:Prisma.TransactionIsolationLevel.Serializable});}
   catch(e){
     if(e instanceof Error&&e.message===ACTIVE)return fail("이미 진행 중인 주문이 있습니다. 주문 현황에서 확인해주세요. 사이즈 변경은 매장 스태프에게 요청해주세요.",409);
     // 같은 키 동시 재시도(P2002) 또는 직렬화 충돌(P2034): 먼저 들어간 주문이 이 요청의 것이면 그대로 돌려준다

@@ -27,7 +27,7 @@ export default async function WorkPage({ searchParams }: { searchParams: Promise
     prisma.orderItem.findMany({
       where: all ? activeOrder : { AND: [activeOrder, needsWork] },
       orderBy: { order: { createdAt: "asc" } },
-      include: { order: { include: { student: { include: { school: { select: { name: true } } } } } }, sku: { include: { product: { select: { name: true } } } } },
+      include: { order: { include: { student: { include: { school: { select: { name: true, nameTagsEnabled: true, products: { where: { nameTagRequired: true }, select: { productId: true } } } } } } } }, sku: { include: { product: { select: { name: true } } } } },
     }),
     prisma.orderItem.count({ where: { AND: [activeOrder, needsWork] } }),
     prisma.orderItem.count({ where: activeOrder }),
@@ -43,7 +43,7 @@ export default async function WorkPage({ searchParams }: { searchParams: Promise
     { key: "student", header: "학생", render: (i) => <div className="whitespace-nowrap">{i.order.student.name}<small className="block text-11 text-gray-500">{i.order.student.school.name}</small></div> },
     { key: "item", header: "품목", render: (i) => <div className="whitespace-nowrap">{i.sku.product.name} <b>{i.sku.size}</b><small className="block text-11 text-gray-500">{i.quantity}개</small></div> },
     { key: "alteration", header: "수선", render: (i) => <WorkControl id={i.id} type="alteration" status={i.alteration} note={i.alterationNote} label={`${i.order.student.name} ${i.sku.product.name}`} /> },
-    { key: "nameTag", header: "명찰", render: (i) => <WorkControl id={i.id} type="nameTag" status={i.nameTag} label={`${i.order.student.name} ${i.sku.product.name}`} /> },
+    { key: "nameTag", header: "명찰", render: (i) => <WorkControl id={i.id} type="nameTag" status={i.nameTag} nameTagAttachmentQty={i.nameTagAttachmentQty} nameTagRequestQty={i.order.student.school.nameTagsEnabled && i.order.student.school.products.some(({ productId }) => productId === i.sku.productId) ? i.quantity : 0} label={`${i.order.student.name} ${i.sku.product.name}`} /> },
   ];
 
   const tab = (active: boolean) => `flex items-center gap-1.5 pb-2.5 whitespace-nowrap ${active ? "-mb-px border-b-2 border-primary-900 font-semibold text-primary-900" : "text-gray-500 hover:text-gray-900"}`;

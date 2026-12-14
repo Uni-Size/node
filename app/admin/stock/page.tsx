@@ -125,14 +125,14 @@ export default async function ReservationPage({ searchParams }: { searchParams: 
                     <table className="w-full border-collapse text-13">
                       <thead className="bg-gray-100 text-gray-700">
                         <tr>
-                          <th className="sticky left-0 z-10 p-3 text-left font-semibold bg-gray-100 border-b border-gray-200 whitespace-nowrap">품목</th>
+                          <th className="sticky left-0 z-10 p-3 font-semibold bg-gray-100 border-b border-gray-200 whitespace-nowrap">품목</th>
                           {sizes.map((size) => <th key={size} className="p-3 min-w-20 font-semibold border-b border-l border-gray-200">{size}</th>)}
                         </tr>
                       </thead>
                       <tbody>
                         {group.map((r) => (
                           <tr key={r.id}>
-                            <th className="sticky left-0 z-10 p-3 text-left font-normal bg-white border-b border-gray-100 whitespace-nowrap">
+                            <th className="sticky left-0 z-10 p-3 font-normal bg-white border-b border-gray-100 whitespace-nowrap">
                               <Link href={`/admin/catalog/products/${r.id}`} className="font-semibold text-primary-600 hover:underline">{r.name}</Link>
                               <small className="block text-11 text-gray-500">{genderLabel[r.gender]}</small>
                             </th>

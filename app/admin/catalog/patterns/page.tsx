@@ -146,7 +146,7 @@ export default async function PatternsPage({ searchParams }: { searchParams: Pro
           치마·바지 기준은 몸의 허리둘레 실측값(cm)입니다. 원본 후보와 검토 기준입니다. 실제 적용값은 패턴별 주문 자동 추천 사이즈표에서 확인할 수 있습니다.
         </p>
         <div className="mt-3 overflow-x-auto">
-          <table className="w-full text-left text-13">
+          <table className="w-full text-13">
             <thead className="bg-gray-50">
               <tr>
                 <th scope="col" className="p-2">원본 허리둘레 (cm)</th>
@@ -192,7 +192,7 @@ export default async function PatternsPage({ searchParams }: { searchParams: Pro
             연령별 평균은 초안 검토에 참고합니다. 주문에서 사용할 허리둘레는 학생의 키·몸무게와 기존 생년월일·성별로 추정합니다.
           </p>
           <div className="mt-2 overflow-x-auto">
-            <table className="w-full text-left text-13">
+            <table className="w-full text-13">
               <thead className="bg-gray-50">
                 <tr>
                   {["만 나이", "남자 허리", "남자 가슴", "여자 허리", "여자 가슴"].map((heading) => (
@@ -267,7 +267,7 @@ export default async function PatternsPage({ searchParams }: { searchParams: Pro
                 {editing?.name === "바지" ? (
                   <p className="mt-2">이 패턴의 판매 호수는 허리둘레 실측값과 달라 공급처 환산표가 필요합니다.</p>
                 ) : (
-                  <table className="mt-2 w-full text-left">
+                  <table className="mt-2 w-full">
                     <thead className="bg-gray-50">
                       <tr>
                         <th scope="col" className="p-2">허리둘레 (cm)</th>

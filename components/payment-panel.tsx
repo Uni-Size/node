@@ -12,7 +12,7 @@ type Entry = { id: string; amount: number; method: string; note: string | null; 
 const won = (n: number) => `${n.toLocaleString("ko-KR")}원`;
 const primary = "px-3 py-2 rounded-md bg-primary-900 text-white text-13 font-semibold whitespace-nowrap disabled:opacity-50";
 
-// 카운터 담당: 주문 단위 결제(부분 결제 없음)와 환불 기록. 품목을 고친 뒤 생긴 차액도 여기서 처리한다.
+// 카운터에서 학부모의 결제 확인 내역을 조회하고 환불을 기록한다.
 // 마지막 기록은 잘못 눌렀을 때 되돌릴 수 있다(화면 안에서 한 번 더 확인).
 export function PaymentPanel({ orderId, total, paid, balance, state, entries, revertable }: {
   orderId: string; total: number; paid: number; balance: number; state: PaymentState; entries: Entry[]; revertable: boolean;
@@ -57,12 +57,7 @@ export function PaymentPanel({ orderId, total, paid, balance, state, entries, re
       </dl>
 
       {state === "NONE" && <p className="mt-3 p-3 rounded-lg bg-gray-050 text-13 text-gray-700">0원 주문이에요(전부 나라 지원). <b>결제 단계 없이</b> 준비가 끝나면 바로 수령할 수 있어요.</p>}
-      {state === "BEFORE" && <p className="mt-3 text-13 text-gray-500">모든 품목의 재고 확인이 끝나면 결제할 수 있어요.</p>}
-      {state === "AWAITING" && (
-        <button type="button" onClick={() => run(`/api/orders/${orderId}/pay`)} disabled={busy || locked} title={locked ? LOCKED_TITLE : undefined} className={`${primary} mt-3 w-full`}>
-          {busy ? "처리 중" : `결제 완료 (${won(balance)})`}
-        </button>
-      )}
+      {state === "AWAITING" && <p className="mt-3 text-13 text-gray-500">현장 결제 후 학부모가 주문 화면에서 결제 완료를 확인합니다.</p>}
       {state === "REFUND" && (
         <div className="mt-3 flex flex-col gap-2">
           <div className="flex gap-2">

@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { postJson } from "@/lib/api";
 import { Button, buttonClass } from "@/components/ui/Button";
 import { ErrorMessage } from "@/components/ui/ErrorMessage";
+import { ModalDialog } from "@/components/ui/ModalDialog";
 import { LOCKED_TITLE, useEditLocked } from "@/components/edit-lock";
 
 // 어드민 카드형 폼. 필드는 children으로 받고, FormData를 그대로 JSON으로 보낸다.
@@ -59,10 +60,10 @@ export function ModalForm({ trigger, ...form }: Omit<Parameters<typeof ApiForm>[
   const closed = () => { if (!saved.current) dialog.current?.querySelector("form")?.reset(); saved.current = false; };
   return (
     <>
-      <button type="button" onClick={() => dialog.current?.showModal()} className={buttonClass("outline", "small")}>{trigger}</button>
-      <dialog ref={dialog} onClose={closed} onClick={(e) => e.target === dialog.current && close()} className="m-auto w-[calc(100%-32px)] max-w-md rounded-xl bg-transparent p-0 backdrop:bg-black/40">
+      <button type="button" onClick={() => dialog.current?.showModal()} aria-haspopup="dialog" className={buttonClass("outline", "small")}>{trigger}</button>
+      <ModalDialog dialogRef={dialog} title={form.title} onClose={closed}>
         <ApiForm {...form} onDone={() => { saved.current = true; close(); }} onCancel={close} />
-      </dialog>
+      </ModalDialog>
     </>
   );
 }

@@ -3,7 +3,8 @@ import { Copy, School as SchoolIcon } from "lucide-react";
 import { prisma } from "@/lib/prisma";
 import { Input } from "@/components/ui/Input";
 import { buttonClass } from "@/components/ui/Button";
-import { ApiForm, DeleteButton } from "@/components/api-form";
+import { ApiForm, DeleteButton, ModalForm } from "@/components/api-form";
+import { RouteDialog } from "@/components/route-dialog";
 import { staffPage } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
@@ -25,18 +26,33 @@ export default async function SchoolsPage({ searchParams }: { searchParams: Prom
   const source = schools.find((s) => s.id === copy); // 복제 원본(입학 연도)
   // 학교(이름) 아래에 그 학교가 받는 입학 연도들. DB에는 학교+입학 연도마다 한 행이다.
   const groups = Map.groupBy(schools, (s) => s.name);
+  const here = "/admin/catalog/schools";
+  // 복제는 측정 기간을 가져오지 않으므로 dates는 수정할 때만 넘긴다
+  const fields = (school?: (typeof schools)[number], year = new Date().getFullYear() + 1, dates?: (typeof schools)[number]) => (
+    <>
+      <Input name="name" label="학교 이름" size="sm" defaultValue={school?.name} required fullWidth />
+      <Input name="year" label="입학 연도" type="number" size="sm" defaultValue={year} required fullWidth />
+      <div className="grid grid-cols-2 gap-3">
+        <Input name="fittingStartsAt" label="측정 시작일" type="date" size="sm" defaultValue={dateValue(dates?.fittingStartsAt)} fullWidth />
+        <Input name="fittingEndsAt" label="측정 종료일" type="date" size="sm" defaultValue={dateValue(dates?.fittingEndsAt)} fullWidth />
+      </div>
+    </>
+  );
 
   return (
     <>
-      <header>
-        <h1 className="text-20 sm:text-24 font-bold text-gray-900">학교 관리</h1>
-        <p className="mt-1 text-13 text-gray-500">학교마다 입학 연도별로 판매 품목·가격·지원 수량을 따로 관리합니다. 입학 연도를 누르면 판매 품목을 관리하고, 학교 줄의 복제 버튼은 가장 최근 연도 설정을 오른쪽 폼으로 가져옵니다.</p>
+      <header className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="text-20 sm:text-24 font-bold text-gray-900">학교 관리</h1>
+          <p className="mt-1 text-13 text-gray-500">학교마다 입학 연도별로 판매 품목·가격·지원 수량을 따로 관리합니다. 입학 연도를 누르면 판매 품목을 관리하고, 학교 줄의 복제 버튼은 가장 최근 연도 설정으로 새 입학 연도를 만듭니다.</p>
+        </div>
+        <ModalForm trigger="학교 추가" url="/api/schools" title="학교 추가" submitLabel="추가">{fields()}</ModalForm>
       </header>
-      <section className="grid gap-4 mt-7 lg:grid-cols-[minmax(0,2fr)_minmax(280px,1fr)]">
-        <div className="self-start overflow-x-auto bg-white rounded-xl border border-gray-200">
+      <section className="mt-7">
+        <div className="overflow-x-auto bg-white rounded-xl border border-gray-200">
           <table className="w-full border-collapse">
-            <thead className="bg-gray-100 text-left">
-              <tr><th className={th}>학교 · 입학 연도</th><th className={th}>측정 기간</th><th className={`${th} text-right`}>취급 품목</th><th className={`${th} text-right`}>학생</th><th className={th}>관리</th></tr>
+            <thead className="bg-gray-100">
+              <tr><th className={th}>학교 · 입학 연도</th><th className={th}>측정 기간</th><th className={th}>취급 품목</th><th className={th}>학생</th><th className={th}>관리</th></tr>
             </thead>
             {[...groups].map(([name, years]) => (
               <tbody key={name}>
@@ -49,7 +65,7 @@ export default async function SchoolsPage({ searchParams }: { searchParams: Prom
                     </span>
                   </td>
                   <td className={`${td} border-gray-200`}>
-                    <Link href={`/admin/catalog/schools?copy=${years[0].id}`} className={`${buttonClass("outline", "small")} inline-flex items-center gap-1 whitespace-nowrap`}>
+                    <Link href={`${here}?copy=${years[0].id}`} scroll={false} aria-haspopup="dialog" className={`${buttonClass("outline", "small")} inline-flex items-center gap-1 whitespace-nowrap`}>
                       <Copy className="w-3.5 h-3.5" /> {years[0].year + 1} 복제
                     </Link>
                   </td>
@@ -64,11 +80,11 @@ export default async function SchoolsPage({ searchParams }: { searchParams: Prom
                       </span>
                     </td>
                     <td className={`${td} text-13 text-gray-600`}>{day(s.fittingStartsAt)} ~ {day(s.fittingEndsAt)}</td>
-                    <td className={`${td} text-right whitespace-nowrap`}>동복 {s.products.filter((sp) => sp.product.pattern.season === "WINTER").length} · 하복 {s.products.filter((sp) => sp.product.pattern.season === "SUMMER").length}</td>
-                    <td className={`${td} text-right`}>{s._count.students}명</td>
+                    <td className={`${td} whitespace-nowrap`}>동복 {s.products.filter((sp) => sp.product.pattern.season === "WINTER").length} · 하복 {s.products.filter((sp) => sp.product.pattern.season === "SUMMER").length}</td>
+                    <td className={td}>{s._count.students}명</td>
                     <td className={td}>
                       <div className="flex items-start gap-3">
-                        <Link href={`/admin/catalog/schools?edit=${s.id}`} className="text-12 text-primary-600 hover:underline">수정</Link>
+                        <Link href={`${here}?edit=${s.id}`} scroll={false} aria-haspopup="dialog" className="text-12 text-primary-600 hover:underline">수정</Link>
                         <DeleteButton url={`/api/schools/${s.id}`} confirmText={`'${s.name} ${s.year}학년도 입학'을(를) 삭제할까요?`} />
                       </div>
                     </td>
@@ -79,17 +95,17 @@ export default async function SchoolsPage({ searchParams }: { searchParams: Prom
             {schools.length === 0 && <tbody><tr><td colSpan={5} className="p-12 text-center text-14 text-gray-500">등록된 학교가 없습니다.</td></tr></tbody>}
           </table>
         </div>
-
-        {/* key: 수정·복제 대상이 바뀌면 폼을 새로 그려 defaultValue를 다시 채운다 */}
-        <div className="self-start">
+      </section>
+      {(editing || source) && (
+        <RouteDialog title={editing ? "학교 수정" : "학교 복제"} closeHref={here}>
           <ApiForm
-            key={editing?.id ?? (source ? `copy-${source.id}` : "new")}
+            key={editing?.id ?? `copy-${source?.id}`}
             url={editing ? `/api/schools/${editing.id}` : "/api/schools"}
             method={editing ? "PATCH" : "POST"}
-            title={editing ? "학교 수정" : source ? "학교 복제" : "학교 추가"}
-            submitLabel={editing ? "저장" : source ? "복제" : "추가"}
-            cancelHref={(editing || source) && "/admin/catalog/schools"}
-            redirectTo={(editing || source) && "/admin/catalog/schools"}
+            title={editing ? "학교 수정" : "학교 복제"}
+            submitLabel={editing ? "저장" : "복제"}
+            cancelHref={here}
+            redirectTo={here}
           >
             {source && !editing && (
               <div className="p-3 rounded-lg bg-primary-050 text-13 text-gray-700">
@@ -98,15 +114,10 @@ export default async function SchoolsPage({ searchParams }: { searchParams: Prom
                 <input type="hidden" name="copyFrom" value={source.id} />
               </div>
             )}
-            <Input name="name" label="학교 이름" size="sm" defaultValue={editing?.name ?? source?.name} required fullWidth />
-            <Input name="year" label="입학 연도" type="number" size="sm" defaultValue={editing?.year ?? (source ? source.year + 1 : new Date().getFullYear() + 1)} required fullWidth />
-            <div className="grid grid-cols-2 gap-3">
-              <Input name="fittingStartsAt" label="측정 시작일" type="date" size="sm" defaultValue={dateValue(editing?.fittingStartsAt)} fullWidth />
-              <Input name="fittingEndsAt" label="측정 종료일" type="date" size="sm" defaultValue={dateValue(editing?.fittingEndsAt)} fullWidth />
-            </div>
+            {editing ? fields(editing, editing.year, editing) : fields(source, source!.year + 1)}
           </ApiForm>
-        </div>
-      </section>
+        </RouteDialog>
+      )}
     </>
   );
 }

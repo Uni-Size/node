@@ -7,7 +7,8 @@ import { byProduct, genderLabel, partLabel, seasonLabel, selectClass } from "@/l
 import { buttonClass } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { Table, type Column } from "@/components/ui/Table";
-import { ApiForm, DeleteButton } from "@/components/api-form";
+import { ApiForm, DeleteButton, ModalForm } from "@/components/api-form";
+import { RouteDialog } from "@/components/route-dialog";
 import { ProductFields } from "@/components/product-fields";
 import { supportPolicy } from "@/lib/support-policy";
 import { staffPage } from "@/lib/auth";
@@ -17,13 +18,14 @@ export const dynamic = "force-dynamic";
 export default async function SchoolDetailPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ edit?: string; add?: string }> }) {
   await staffPage();
   const [{ id }, { edit, add }] = await Promise.all([params, searchParams]);
+  const addingRequested = add === "product" || add === "new" || add === "link";
   const [school, allProducts, patterns] = await Promise.all([
     prisma.school.findUnique({
       where: { id },
       include: { products: { include: { product: { include: { _count: { select: { skus: true } }, pattern: { select: { part: true, season: true } } } }, exchangesTo: { select: { toProductId: true } } }, orderBy: { product: { name: "asc" } } } },
     }),
     prisma.product.findMany({ select: { id: true, name: true, category: true, itemType: true, pattern: { select: { season: true } } } }).then((ps) => ps.sort(byProduct)),
-    add === "new" ? prisma.pattern.findMany({
+    addingRequested ? prisma.pattern.findMany({
       select: { id: true, name: true, part: true, gender: true, season: true },
       orderBy: [{ season: "asc" }, { name: "asc" }],
     }) : [],
@@ -33,47 +35,155 @@ export default async function SchoolDetailPage({ params, searchParams }: { param
 
   const here = `/admin/catalog/schools/${id}`;
   const editing = school.products.find((sp) => sp.productId === edit);
-  const creating = add === "new" && !editing;
   const linked = new Set(school.products.map((sp) => sp.productId));
   const addable = allProducts.filter((p) => !linked.has(p.id));
+  const adding = addingRequested && !editing;
+  const creating = adding && (add === "new" || addable.length === 0);
   const nameOf = new Map(school.products.map((sp) => [sp.productId, sp.product.name]));
-  // 교체 후보: 이 학교에서 파는 같은 착용 부위(상의/하의)의 다른 품목
-  const exchangeCandidates = editing ? school.products.filter((sp) => sp.productId !== editing.productId && sp.product.pattern.part === editing.product.pattern.part) : [];
-  const exchangeChecked = new Set(editing?.exchangesTo.map((e) => e.toProductId));
   const policy = supportPolicy(school.products);
 
   const columns: Column<(typeof school.products)[number]>[] = [
     { key: "name", header: "품목", render: (sp) => <Link href={`/admin/catalog/products/${sp.productId}?school=${id}`} className="font-semibold text-primary-600 hover:underline">{sp.product.name}</Link> },
     { key: "category", header: "분류", render: (sp) => `${sp.product.category} · ${sp.product.itemType}` },
-    { key: "skus", header: "사이즈", align: "right", render: (sp) => `${sp.product._count.skus}개` },
-    { key: "price", header: "가격", align: "right", render: (sp) => `${sp.price.toLocaleString("ko-KR")}원` },
+    { key: "skus", header: "사이즈", render: (sp) => `${sp.product._count.skus}개` },
+    { key: "price", header: "가격", render: (sp) => `${sp.price.toLocaleString("ko-KR")}원` },
     { key: "gender", header: "대상", render: (sp) => genderLabel[sp.gender] },
-    { key: "supported", header: "지원", align: "right", render: (sp) => {
+    { key: "supported", header: "지원", render: (sp) => {
       const key = policy.keyFor(sp.productId);
       if (policy.sharedKeys.has(key) && policy.limits.get(key)) return "공통 1개";
       return sp.supportedQty > 0 ? `${sp.supportedQty}개` : <span className="text-gray-400">-</span>;
+    } },
+    { key: "nameTag", header: "명찰 부착", render: (sp) => {
+      if (!sp.nameTagRequired) return <span className="text-gray-400">-</span>;
+      if (school.nameTagsEnabled) return "필수";
+      return <span className="whitespace-nowrap" title="품목은 부착 필수로 설정되어 있고 학교는 명찰을 사용하지 않습니다.">필수 · 미사용</span>;
     } },
     { key: "exchange", header: "교체 수령", render: (sp) => (sp.exchangesTo.length > 0 ? sp.exchangesTo.map((e) => nameOf.get(e.toProductId)).join(", ") : <span className="text-gray-400">-</span>) },
     {
       key: "action", header: "관리", render: (sp) => (
         <div className="flex items-start gap-3">
-          <Link href={`${here}?edit=${sp.productId}`} className="text-12 text-primary-600 hover:underline">수정</Link>
+          <Link href={`${here}?edit=${sp.productId}`} scroll={false} aria-haspopup="dialog" className="text-12 text-primary-600 hover:underline">수정</Link>
           <DeleteButton url={`/api/schools/${id}/products/${sp.productId}`} confirmText={`'${sp.product.name}'을(를) 이 학교 판매 목록에서 뺄까요? 품목은 그대로 남습니다.`} label="빼기" />
         </div>
       ),
     },
   ];
 
+  const schoolProducts = school.products;
+  const nameTagsEnabled = school.nameTagsEnabled;
+  function productForm(editing?: (typeof schoolProducts)[number]) {
+    // 교체 후보: 이 학교에서 파는 같은 착용 부위(상의/하의)의 다른 품목
+    const exchangeCandidates = editing ? schoolProducts.filter((sp) => sp.productId !== editing.productId && sp.product.pattern.part === editing.product.pattern.part) : [];
+    const exchangeChecked = new Set(editing?.exchangesTo.map((e) => e.toProductId));
+    return (
+      <ApiForm
+        key={editing?.productId ?? (creating ? "create" : "link")}
+        url={`/api/schools/${id}/products`}
+        title={editing ? `${editing.product.name} 수정` : "품목 추가"}
+        submitLabel={editing ? "저장" : "추가"}
+        cancelHref={here}
+        redirectTo={here}
+      >
+        {!editing && addable.length > 0 && (
+          <nav className="flex flex-wrap gap-2" aria-label="품목 추가 방식">
+            <Link href={`${here}?add=link`} replace scroll={false} aria-current={creating ? undefined : "page"}
+              className={buttonClass(creating ? "outline" : "primary", "small")}>기존 품목 연결</Link>
+            <Link href={`${here}?add=new`} replace scroll={false} aria-current={creating ? "page" : undefined}
+              className={buttonClass(creating ? "primary" : "outline", "small")}>새 품목 등록</Link>
+          </nav>
+        )}
+        {editing ? (
+          <input type="hidden" name="productId" value={editing.productId} />
+        ) : creating ? (
+          <>
+            <input type="hidden" name="action" value="create" />
+            <ProductFields patterns={patterns} />
+          </>
+        ) : (
+          <label className="flex flex-col gap-2 text-15 text-gray-700">
+            품목
+            <select name="productId" required className={selectClass}>
+              <option value="">선택</option>
+              {addable.map((p) => <option key={p.id} value={p.id}>{p.name} ({p.category})</option>)}
+            </select>
+          </label>
+        )}
+        <Input name="price" label="가격(원)" type="number" min={0} step={1} size="sm" defaultValue={editing?.price} required fullWidth />
+        <label className="flex flex-col gap-2 text-15 text-gray-700">
+          대상 학생
+          <select name="gender" required defaultValue={editing?.gender ?? "UNISEX"} className={selectClass}>
+            <option value="UNISEX">공용 (모두)</option>
+            <option value="FEMALE">여학생</option>
+            <option value="MALE">남학생</option>
+          </select>
+        </label>
+        <p className="-mt-2 text-12 text-gray-500">주문 화면에서 이 품목이 보이는 학생입니다. 교체 대상으로는 성별과 관계없이 받을 수 있습니다(예: 치마는 여학생, 바지는 남학생 + 치마→바지 교체).</p>
+        <Input name="supportedQty" label="나라 지원 수량" type="number" min={0} max={10} size="sm" defaultValue={editing?.supportedQty ?? 0} required fullWidth />
+        <p className="-mt-2 text-12 text-gray-500">학생 1명당 무료로 지원되는 수량입니다. 지원 수량이 있으면 학생은 반드시 사이즈를 골라 받고, 넘는 수량은 위 가격으로 추가 구입합니다.</p>
+        <label className="flex flex-col gap-2 text-15 text-gray-700">
+          이 품목의 명찰 부착 규정
+          <select name="nameTagRequired" defaultValue={editing?.nameTagRequired ? "yes" : "no"} className={selectClass}>
+            <option value="no">부착 의무 없음</option>
+            <option value="yes">부착 필수</option>
+          </select>
+        </label>
+        <p className="text-12 text-gray-500">
+          {nameTagsEnabled
+            ? "매장 부착 신청은 부착 필수 품목에만 표시됩니다. 비용은 벌당 2,000원입니다."
+            : "품목별 규정은 저장됩니다. 학교 명찰 사용을 켜면 부착 필수 품목의 매장 신청이 열립니다."}
+        </p>
+        {editing && (
+          <fieldset className="flex flex-col gap-2 text-13 text-gray-700">
+            <legend className="mb-1 text-15">교체 수령 ({partLabel[editing.product.pattern.part]})</legend>
+            {exchangeCandidates.length === 0 ? (
+              <p className="text-12 text-gray-500">이 학교에 같은 착용 부위의 다른 품목이 없습니다. 먼저 판매 품목으로 추가해주세요.</p>
+            ) : (
+              exchangeCandidates.map((sp) => (
+                <label key={sp.productId} className="flex items-center gap-2">
+                  <input type="checkbox" name={`exchange-${sp.productId}`} defaultChecked={exchangeChecked.has(sp.productId)} className="w-4 h-4" /> {sp.product.name}(으)로 바꿔 받기 가능
+                </label>
+              ))
+            )}
+            <p className="text-12 text-gray-500">바지와 치마는 어느 쪽에서 체크해도 양방향으로 적용됩니다. 지원이 있는 경우 두 품목을 합쳐 학생당 1벌까지 지원합니다.</p>
+          </fieldset>
+        )}
+      </ApiForm>
+    );
+  }
+
   return (
     <>
-      <header className="flex items-center justify-between gap-3">
+      <header className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="flex flex-wrap items-center gap-x-2 text-20 sm:text-24 font-bold text-gray-900"><BackLink href="/admin/catalog/schools" label="학교 목록" />{school.name} <small className="text-14 font-medium text-gray-500">{school.year}</small></h1>
           <p className="mt-1 text-13 text-gray-500">이 학교 학생이 주문 화면에서 보는 품목과 가격입니다. 가격 변경은 이후 주문부터 적용됩니다.</p>
         </div>
+        <div className="flex shrink-0 flex-wrap items-center gap-2">
+          <Link href={`${here}?add=product`} scroll={false} aria-haspopup="dialog" className={buttonClass("outline", "small")}>품목 추가</Link>
+          <ModalForm
+            key={`${school.nameTagsEnabled}:${school.nameTagBundleSize}:${school.nameTagBundlePrice}`}
+            trigger="명찰 설정" url={`/api/schools/${id}/name-tags`} method="PATCH" title="명찰 설정" submitLabel="명찰 설정 저장"
+          >
+            <label className="flex flex-col gap-2 text-15 text-gray-700">
+              학교 명찰 사용
+              <select name="enabled" defaultValue={school.nameTagsEnabled ? "yes" : "no"} className={selectClass}>
+                <option value="no">명찰 사용 안 함</option>
+                <option value="yes">명찰 사용</option>
+              </select>
+            </label>
+            <Input name="bundleSize" label="한 묶음당 명찰 개수" type="number" min={0} max={100} step={1} defaultValue={school.nameTagBundleSize} required fullWidth />
+            <Input name="bundlePrice" label="한 묶음 가격(원)" type="number" min={0} max={1000000} step={1} defaultValue={school.nameTagBundlePrice} required fullWidth />
+            <p className="text-12 text-gray-500">명찰을 쓰는 학교는 품목별 부착 규정을 설정하세요. 공동구매를 운영하지 않으면 묶음 개수와 가격을 모두 0으로 저장하세요.</p>
+          </ModalForm>
+        </div>
       </header>
-      <section className="grid gap-4 mt-7 lg:grid-cols-[minmax(0,2fr)_minmax(280px,1fr)]">
-        <div className="flex flex-col gap-6 self-start min-w-0">
+      {(editing || adding) && (
+        <RouteDialog title={editing ? `${editing.product.name} 수정` : "품목 추가"} closeHref={here}>
+          {productForm(editing)}
+        </RouteDialog>
+      )}
+      <section className="mt-7">
+        <div className="flex flex-col gap-6 min-w-0">
           {(["WINTER", "SUMMER"] as Season[]).map((season) => {
             const rows = school.products.filter((sp) => sp.product.pattern.season === season);
             const amounts = new Map<string, number>();
@@ -90,76 +200,10 @@ export default async function SchoolDetailPage({ params, searchParams }: { param
                   {seasonLabel[season]}
                   <small className="text-12 font-normal text-gray-500">{rows.length}개 품목{support > 0 && ` · ${hasSharedSupport ? "최대 지원금" : "지원금"} ${support.toLocaleString("ko-KR")}원`}</small>
                 </h2>
-                <Table columns={columns} data={rows} getRowKey={(sp) => sp.productId} emptyMessage={`${seasonLabel[season]} 품목이 없습니다. 오른쪽에서 추가해주세요.`} />
+                <Table columns={columns} data={rows} getRowKey={(sp) => sp.productId} emptyMessage={`${seasonLabel[season]} 품목이 없습니다. 위의 버튼으로 추가해주세요.`} />
               </div>
             );
           })}
-        </div>
-        <div className="flex flex-col gap-3 self-start">
-          {!editing && (
-            <div className="flex flex-wrap gap-2">
-              <Link href={`${here}?add=new`} className={buttonClass(creating ? "primary" : "outline", "small")}>새 품목 등록</Link>
-              {addable.length > 0 && <Link href={here} className={buttonClass(creating ? "outline" : "primary", "small")}>기존 품목 연결</Link>}
-            </div>
-          )}
-          {editing || creating || addable.length > 0 ? (
-            <ApiForm
-              key={editing?.productId ?? (creating ? "create" : "link")}
-              url={`/api/schools/${id}/products`}
-              title={editing ? `${editing.product.name} 수정` : creating ? "새 판매 품목 등록" : "기존 판매 품목 연결"}
-              submitLabel={editing ? "저장" : "추가"}
-              cancelHref={editing ? here : undefined}
-              redirectTo={editing || creating ? here : undefined}
-            >
-              {editing ? (
-                <input type="hidden" name="productId" value={editing.productId} />
-              ) : creating ? (
-                <>
-                  <input type="hidden" name="action" value="create" />
-                  <ProductFields patterns={patterns} />
-                </>
-              ) : (
-                <label className="flex flex-col gap-2 text-15 text-gray-700">
-                  품목
-                  <select name="productId" required className={selectClass}>
-                    <option value="">선택</option>
-                    {addable.map((p) => <option key={p.id} value={p.id}>{p.name} ({p.category})</option>)}
-                  </select>
-                </label>
-              )}
-              <Input name="price" label="가격(원)" type="number" min={0} step={1} size="sm" defaultValue={editing?.price} required fullWidth />
-              <label className="flex flex-col gap-2 text-15 text-gray-700">
-                대상 학생
-                <select name="gender" required defaultValue={editing?.gender ?? "UNISEX"} className={selectClass}>
-                  <option value="UNISEX">공용 (모두)</option>
-                  <option value="FEMALE">여학생</option>
-                  <option value="MALE">남학생</option>
-                </select>
-              </label>
-              <p className="-mt-2 text-12 text-gray-500">주문 화면에서 이 품목이 보이는 학생입니다. 교체 대상으로는 성별과 관계없이 받을 수 있습니다(예: 치마는 여학생, 바지는 남학생 + 치마→바지 교체).</p>
-              <Input name="supportedQty" label="나라 지원 수량" type="number" min={0} max={10} size="sm" defaultValue={editing?.supportedQty ?? 0} required fullWidth />
-              <p className="-mt-2 text-12 text-gray-500">학생 1명당 무료로 지원되는 수량입니다. 지원 수량이 있으면 학생은 반드시 사이즈를 골라 받고, 넘는 수량은 위 가격으로 추가 구입합니다.</p>
-              {editing && (
-                <fieldset className="flex flex-col gap-2 text-13 text-gray-700">
-                  <legend className="mb-1 text-15">교체 수령 ({partLabel[editing.product.pattern.part]})</legend>
-                  {exchangeCandidates.length === 0 ? (
-                    <p className="text-12 text-gray-500">이 학교에 같은 착용 부위의 다른 품목이 없습니다. 먼저 판매 품목으로 추가해주세요.</p>
-                  ) : (
-                    exchangeCandidates.map((sp) => (
-                      <label key={sp.productId} className="flex items-center gap-2">
-                        <input type="checkbox" name={`exchange-${sp.productId}`} defaultChecked={exchangeChecked.has(sp.productId)} className="w-4 h-4" /> {sp.product.name}(으)로 바꿔 받기 가능
-                      </label>
-                    ))
-                  )}
-                  <p className="text-12 text-gray-500">바지와 치마는 어느 쪽에서 체크해도 양방향으로 적용됩니다. 지원이 있는 경우 두 품목을 합쳐 학생당 1벌까지 지원합니다.</p>
-                </fieldset>
-              )}
-            </ApiForm>
-          ) : (
-            <p className="p-5 bg-white border border-gray-200 rounded-xl text-13 text-gray-500">
-              연결할 기존 품목이 없습니다. 새 품목을 등록할 수 있습니다.
-            </p>
-          )}
         </div>
       </section>
     </>

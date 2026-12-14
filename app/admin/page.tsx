@@ -71,7 +71,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
     { key: "orderNumber", header: "주문번호", render: (o) => <Link href={`/admin/orders/${o.id}`} className="font-semibold text-primary-600 hover:underline">{o.orderNumber}</Link> },
     { key: "student", header: "학생", render: (o) => o.student.name },
     { key: "school", header: "학교", render: (o) => o.student.school.name },
-    { key: "qty", header: "수량", align: "right", render: (o) => `${o.items.reduce((sum, item) => sum + item.quantity, 0)}개` },
+    { key: "qty", header: "수량", render: (o) => `${o.items.reduce((sum, item) => sum + item.quantity, 0)}개` },
     { key: "status", header: "상태", render: (o) => <Badge size="small" variant={statusVariant(o.status)}>{orderStatusLabel[o.status]}</Badge> },
   ];
 
@@ -89,10 +89,10 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
         {s.fitting && <span className="ml-2"><Badge size="small" variant="info">측정 중</Badge></span>}
       </div>
     ) },
-    { key: "students", header: "학생", align: "right", render: (s) => s.students },
-    { key: "pending", header: "승인 대기", align: "right", render: (s) => count(s.pending, `/admin/orders?status=pending&school=${s.id}`, true) },
-    { key: "preparing", header: "준비 중", align: "right", render: (s) => count(s.preparing, `/admin/orders?status=preparing&school=${s.id}`) },
-    { key: "ready", header: "수령 가능", align: "right", render: (s) => count(s.ready, `/admin/orders?status=ready&school=${s.id}`) },
+    { key: "students", header: "학생", render: (s) => s.students },
+    { key: "pending", header: "승인 대기", render: (s) => count(s.pending, `/admin/orders?status=pending&school=${s.id}`, true) },
+    { key: "preparing", header: "준비 중", render: (s) => count(s.preparing, `/admin/orders?status=preparing&school=${s.id}`) },
+    { key: "ready", header: "수령 가능", render: (s) => count(s.ready, `/admin/orders?status=ready&school=${s.id}`) },
   ];
 
   return (

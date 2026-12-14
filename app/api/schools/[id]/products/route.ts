@@ -1,3 +1,4 @@
+import { revalidatePath } from "next/cache";
 import { ApiError, adminHandler, audit, readJson } from "@/lib/admin-api";
 import { prisma } from "@/lib/prisma";
 import { newSchoolProductSchema, schoolProductSchema } from "@/lib/schemas";
@@ -7,18 +8,19 @@ import { newSchoolProductSchema, schoolProductSchema } from "@/lib/schemas";
 export const POST = adminHandler<{ id: string }>({ P2003: "학교나 품목을 찾을 수 없습니다." }, async (request, { id: schoolId }, userId) => {
   const body = await readJson(request);
   if (body?.action === "create") {
-    const { price, supportedQty, gender, ...productFields } = newSchoolProductSchema.parse(body);
+    const { price, supportedQty, gender, nameTagRequired, ...productFields } = newSchoolProductSchema.parse(body);
     const product = await prisma.product.create({
       data: {
         ...productFields,
-        schools: { create: { schoolId, price, supportedQty, gender } },
+        schools: { create: { schoolId, price, supportedQty, gender, nameTagRequired } },
       },
       select: { id: true },
     });
     await audit(userId, "PRODUCT_CREATED", "Product", product.id, { schoolId });
+    revalidatePath(`/admin/catalog/schools/${schoolId}`);
     return product;
   }
-  const { productId, price, supportedQty, gender } = schoolProductSchema.parse(body);
+  const { productId, price, supportedQty, gender, nameTagRequired } = schoolProductSchema.parse(body);
   // 교체 대상은 체크박스 이름 "exchange-<품목ID>"로 들어온다(같은 이름 여러 개는 폼 JSON 변환에서 하나만 남기 때문).
   const exchangeTo = Object.keys(body ?? {}).filter((k) => k.startsWith("exchange-") && body[k]).map((k) => k.slice("exchange-".length));
   await prisma.$transaction(async (tx) => {
@@ -39,8 +41,8 @@ export const POST = adminHandler<{ id: string }>({ P2003: "학교나 품목을 �
 
     await tx.schoolProduct.upsert({
       where: { schoolId_productId: { schoolId, productId } },
-      create: { schoolId, productId, price, supportedQty, gender },
-      update: { price, supportedQty, gender },
+      create: { schoolId, productId, price, supportedQty, gender, nameTagRequired },
+      update: { price, supportedQty, gender, nameTagRequired },
     });
     await tx.schoolProductExchange.deleteMany({
       where: {
@@ -57,4 +59,5 @@ export const POST = adminHandler<{ id: string }>({ P2003: "학교나 품목을 �
     ] });
   }, { isolationLevel: "Serializable" });
   await audit(userId, "SCHOOL_PRODUCT_SAVED", "School", schoolId);
+  revalidatePath(`/admin/catalog/schools/${schoolId}`);
 });
