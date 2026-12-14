@@ -57,6 +57,10 @@ export function validateWaistSizeChart(text: string | undefined) {
   return text.trim();
 }
 
+// 추정 허리둘레가 허리둘레표 범위 밖이면 추천이 없다 — 직원이 직접 사이즈를 확인해야 한다.
+export const waistOutOfRange = (waistSizeChart: string, waistCm: number | null) =>
+  waistCm !== null && !!waistSizeChart && !parseWaistSizeChart(waistSizeChart).some(({ min, max }) => waistCm >= min && waistCm <= max);
+
 export function recommendedSku(skus: { id: string; size: string }[], sizes: SizeRow[], heightCm: number | null, weightKg: number | null, waistSizeChart = "", waistCm: number | null = null) {
   if (waistCm !== null && waistSizeChart) {
     // 맞닿는 범위에서는 큰 쪽 행을 적용한다.
