@@ -1,6 +1,6 @@
 import { estimateWaistCm } from "./estimated-waist";
 import { describe, expect, it } from "vitest";
-import { formatSizeChart, parseSizeChart, recommendSize, recommendedSku, validateWaistSizeChart } from "./size-chart";
+import { formatSizeChart, parseSizeChart, recommendSize, recommendedSku, validateWaistSizeChart, waistOutOfRange } from "./size-chart";
 
 describe("사이즈표 입력", () => {
   it("공백·탭·쉼표, - 와 ~, 몸무게 생략을 모두 읽는다", () => {
@@ -61,4 +61,17 @@ it("학생의 키·몸무게로 허리둘레를 추정해 기존 패턴 추천�
   expect(recommendedSku([{ id: "skirt-68", size: "68" }], [], student.heightCm, student.weightKg, "66.5-69.5 68", waist)).toBe("skirt-68");
   expect(estimateWaistCm({ ...student, weightKg: null }, today)).toBeNull();
   expect(estimateWaistCm(student, new Date("2032-06-01T00:00:00Z"))).toBeNull();
+});
+
+describe("허리둘레표 범위 밖", () => {
+  const chart = "62-66.5 85 90\n66.5-72.5 95";
+  it("범위 밖이면 스태프 확인 대상", () => {
+    expect(waistOutOfRange(chart, 44)).toBe(true);
+    expect(waistOutOfRange(chart, 107)).toBe(true);
+  });
+  it("범위 안·추정값 없음·표 없음이면 아니다", () => {
+    expect(waistOutOfRange(chart, 66.5)).toBe(false);
+    expect(waistOutOfRange(chart, null)).toBe(false);
+    expect(waistOutOfRange("", 44)).toBe(false);
+  });
 });
