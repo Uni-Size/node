@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { MAX_NAME_TAG_BUNDLES } from "./name-tags";
+
 export const MAX_EXTRA = 10;
 
 const lineSchema = z.object({ skuId: z.string(), qty: z.number().int().min(1).max(MAX_EXTRA) });
@@ -12,6 +14,8 @@ const rowSchema = z.object({
 });
 const draftSchema = z.object({
   rows: z.record(z.string(), rowSchema),
+  nameTagBundleQty: z.number().int().min(0).max(MAX_NAME_TAG_BUNDLES).optional(),
+  nameTagAttachments: z.record(z.string(), z.number().int().min(0).max(20)).optional(),
 });
 
 export type Draft = z.infer<typeof draftSchema>;
@@ -64,5 +68,5 @@ export function restoreOrderDraft(products: DraftProduct[], saved: string | null
       alts: Object.fromEntries(Object.entries(row.alts).filter(([id]) => alterations.has(id))),
     };
   }
-  return { rows };
+  return { ...draft, rows };
 }

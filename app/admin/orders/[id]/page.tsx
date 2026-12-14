@@ -18,6 +18,7 @@ import { EditLockProvider } from "@/components/edit-lock";
 import { EDITABLE_STATUSES, OPEN_STATUSES, altered, paymentSummary, readyToHand, remainingSupport, settled, visibleTo } from "@/lib/orders";
 import { estimateWaistCm } from "@/lib/estimated-waist";
 import { recommendedSku } from "@/lib/size-chart";
+import { AutoRefresh } from "@/components/auto-refresh";
 import { PaymentPanel } from "@/components/payment-panel";
 import { OrderSlip, slipInclude } from "@/components/order-slip";
 import { FulfillmentControl } from "@/components/fulfillment-control";
@@ -40,7 +41,7 @@ export default async function AdminOrderPage({ params, searchParams }: { params:
   // 수령 완료·취소 전에는 품목을 더하고, 받아가지 않았고 수선이 들어가지 않은 줄은 고치거나 뺄 수 있다(각 API와 같은 기준)
   const editable = EDITABLE_STATUSES.includes(order.status);
   const skusByProduct = new Map<string, { id: string; size: string }[]>();
-  const sellable = editable ? (await prisma.schoolProduct.findMany({ where: { schoolId: order.student.schoolId }, select: { productId: true, price: true, gender: true, supportedQty: true, exchangesTo: { select: { toProductId: true } }, product: { select: { id: true, name: true, category: true, itemType: true, skus: { select: { id: true, size: true } }, pattern: { select: { season: true, waistSizeChart: true, sizes: { orderBy: { sortOrder: "asc" } } } } } } } })).sort((a, b) => byProduct(a.product, b.product)) : [];
+  const sellable = editable ? (await prisma.schoolProduct.findMany({ where: { schoolId: order.student.schoolId }, select: { productId: true, price: true, gender: true, supportedQty: true, nameTagRequired: true, school: { select: { nameTagsEnabled: true } }, exchangesTo: { select: { toProductId: true } }, product: { select: { id: true, name: true, category: true, itemType: true, skus: { select: { id: true, size: true } }, pattern: { select: { season: true, waistSizeChart: true, sizes: { orderBy: { sortOrder: "asc" } } } } } } } })).sort((a, b) => byProduct(a.product, b.product)) : [];
   for (const sp of sellable) skusByProduct.set(sp.product.id, sp.product.skus.toSorted((a, b) => bySize(a.size, b.size)));
   // 이미 들어간 줄(교체 수령 등 카드에 안 보이는 품목 포함)도 사이즈를 바꿀 수 있게 목록을 채운다
   const missing = editable ? order.items.map((i) => i.sku.productId).filter((pid) => !skusByProduct.has(pid)) : [];
@@ -60,6 +61,7 @@ export default async function AdminOrderPage({ params, searchParams }: { params:
   const pay = paymentSummary(order);
   const payment = pay.state;
   const open = order.items.filter((i) => i.receivedQty < i.quantity);
+  const workItems = order.items.filter((i) => i.alteration !== "NOT_REQUIRED" || i.nameTag !== "NOT_REQUIRED");
   const tabs = [
     { key: "fitting", label: "시착", count: null },
     { key: "counter", label: "결제", count: payment === "AWAITING" || payment === "REFUND" ? paymentStateLabel[payment] : null },
@@ -93,10 +95,11 @@ export default async function AdminOrderPage({ params, searchParams }: { params:
       </div>
     );
   };
+  const attachableProducts = new Set(sellable.filter((product) => product.school.nameTagsEnabled && product.nameTagRequired).map((product) => product.productId));
   const work = (i: Item, type: "alteration" | "nameTag") => {
     const status = type === "alteration" ? i.alteration : i.nameTag;
-    if (workEditable && i.receivedQty === 0) return <WorkControl id={i.id} type={type} status={status} note={type === "alteration" ? i.alterationNote : undefined} label={`${order.student.name} ${i.sku.product.name}`} />;
-    return status === "NOT_REQUIRED" ? <span className="text-12 text-gray-400">없음</span> : <Badge size="small" variant={workVariant[status]}>{workStatusLabel[status]}</Badge>;
+    if (workEditable && i.receivedQty === 0) return <WorkControl id={i.id} type={type} status={status} note={type === "alteration" ? i.alterationNote : undefined} nameTagAttachmentQty={i.nameTagAttachmentQty} nameTagRequestQty={attachableProducts.has(i.sku.productId) ? i.quantity : 0} label={`${order.student.name} ${i.sku.product.name}`} />;
+    return status === "NOT_REQUIRED" ? <span className="text-12 text-gray-400">없음</span> : <Badge size="small" variant={workVariant[status]}>{workStatusLabel[status]}{type === "nameTag" && i.nameTagAttachmentQty > 0 && ` · ${i.nameTagAttachmentQty}벌`}</Badge>;
   };
   // 준비: 수선·명찰이 끝나고 매장에 있는(예약 아님) 품목만. 준비된 품목은 결제가 끝났으면 먼저 넘겨줄 수 있다.
   const prep = (i: Item) => {
@@ -142,6 +145,7 @@ export default async function AdminOrderPage({ params, searchParams }: { params:
         </div>
       </header>
 
+      {payment === "AWAITING" && (tab === "counter" || tab === "prep") && <AutoRefresh />}
       <OrderTabs tabs={tabs} active={tab} />
 
       <section className="mt-6 grid gap-6 xl:grid-cols-[minmax(320px,420px)_minmax(0,1fr)] xl:items-start">
@@ -162,16 +166,16 @@ export default async function AdminOrderPage({ params, searchParams }: { params:
               entries={order.payments.map((p) => ({ id: p.id, amount: p.amount, method: p.method, note: p.note, paidAt: p.paidAt.toISOString(), by: p.user?.name ?? null }))} />
           </>}
           {tab === "stock" && <>
-            <p className="text-13 text-gray-600">매장에 있으면 <b>재고 있음</b>, 없으면 <b>없음 · 예약</b>(발주 필요). 예약 품목이 들어오면 <b>입고됨</b>. 모든 품목을 확인하면 결제 대기가 됩니다.</p>
+            <p className="text-13 text-gray-600">매장에 있으면 <b>재고 있음</b>, 없으면 <b>없음 · 예약</b>(발주 필요). 예약 품목이 들어오면 <b>입고됨</b>.</p>
             <Table columns={columns.stock} data={order.items} getRowKey={(i) => i.id} />
           </>}
-          {tab === "work" && <Table columns={columns.work} data={order.items} getRowKey={(i) => i.id} />}
+          {tab === "work" && <Table columns={columns.work} data={workItems} getRowKey={(i) => i.id} emptyMessage="수선 또는 명찰 작업이 등록된 품목이 없습니다." />}
           {tab === "prep" && <>
             <OrderItemsEditor orderId={order.id} lines={editorLines} products={addable} editable={editable} />
             {order.status !== "PENDING_APPROVAL" && (
               <div className="flex flex-wrap items-center justify-between gap-3 p-3 bg-white border border-gray-200 rounded-xl">
-                <span className="text-13 text-gray-600">{payment === "REFUND" ? `넘겨줄 수 있어요. 카운터에서 ${(-pay.balance).toLocaleString("ko-KR")}원 환불을 기록해야 해요.` : payment === "NONE" ? "0원 주문이라 결제 단계가 없어요. 준비된 품목부터 넘겨줄 수 있어요." : settled(payment) ? "결제가 끝났어요. 준비된 품목부터 넘겨줄 수 있어요." : payment === "BEFORE" ? "재고 확인과 결제가 끝나야 넘겨줄 수 있어요." : `결제 카운터에서 ${pay.balance.toLocaleString("ko-KR")}원을 받아야 넘겨줄 수 있어요.`}</span>
-                <OrderActions id={order.id} status={order.status} handover={order.items.filter(readyToHand).length} payment={payment} showPay={false} />
+                <span className="text-13 text-gray-600">{payment === "REFUND" ? `넘겨줄 수 있어요. 카운터에서 ${(-pay.balance).toLocaleString("ko-KR")}원 환불을 기록해야 해요.` : payment === "NONE" ? "0원 주문이라 결제 단계가 없어요. 준비된 품목부터 넘겨줄 수 있어요." : settled(payment) ? "결제가 끝났어요. 준비된 품목부터 넘겨줄 수 있어요." : "학부모가 결제 완료를 확인하면 품목을 넘겨줄 수 있어요."}</span>
+                <OrderActions id={order.id} status={order.status} handover={order.items.filter(readyToHand).length} payment={payment} />
               </div>
             )}
             {editable && order.items.some((i) => i.receivedQty === 0) && (

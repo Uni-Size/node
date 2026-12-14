@@ -37,7 +37,7 @@ function handler<P>(getUser: () => Promise<{ id: string } | null>, unauthorized:
 export const adminHandler = <P = object>(messages: PrismaMessages, fn: (request: Request, params: P, userId: string) => Promise<unknown>) =>
   handler(requireStaff, "권한이 없습니다.", messages, fn);
 // 학부모 API: 학부모 휴대폰 인증을 마친 손님만(계정 id로 자기 학생인지는 핸들러에서 확인)
-const verifiedCustomer = async () => { const u = await getCurrentUser("customer"); return u?.phone && u.consentedAt ? u : null; };
+export const verifiedCustomer = async () => { const u = await getCurrentUser("customer"); return u?.role === "CUSTOMER" && u.phone && u.consentedAt ? u : null; };
 export const customerHandler = <P = object>(messages: PrismaMessages, fn: (request: Request, params: P, userId: string) => Promise<unknown>) =>
   handler(verifiedCustomer, "학부모 휴대폰 인증을 다시 해주세요.", messages, fn);
 // 학생 주문 현황 화면에서 쓰는 API: 스태프가 그 화면을 열었을 때도 동작한다(스태프면 자기 학생 확인은 건너뛴다)

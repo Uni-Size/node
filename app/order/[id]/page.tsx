@@ -1,13 +1,15 @@
 import { notFound, redirect } from "next/navigation";
 import { Check, CreditCard, Package, Shirt } from "lucide-react";
+import { CustomerPaymentConfirmation } from "@/components/customer-payment-confirmation";
 import { AutoRefresh } from "@/components/auto-refresh";
 import { OrderApprovalRefresh } from "@/components/order-approval-refresh";
 import { OrderSlip, slipInclude } from "@/components/order-slip";
 import { prisma } from "@/lib/prisma";
 import { MobileShell } from "@/components/mobile-shell";
-import { getCurrentUser, requireStaff } from "@/lib/auth";
+import { requireStaff } from "@/lib/auth";
+import { verifiedCustomer } from "@/lib/admin-api";
 import { CustomerOrderEditor } from "@/components/customer-order-editor";
-import { EDITABLE_STATUSES, altered, paymentSummary, settled } from "@/lib/orders";
+import { EDITABLE_STATUSES, altered, paymentSummary, readyToHand, settled } from "@/lib/orders";
 import { byProduct, bySize } from "@/lib/presentation";
 import { registrationOpen } from "@/lib/school-filter";
 import { awaitingOrderApproval } from "@/lib/order-approval-events";
@@ -23,18 +25,16 @@ const stepCircle: Record<StepState, string> = {
 
 export default async function OrderPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  // 직원은 모든 주문, 학생은 자기 주문만 본다. 둘 다 로그인돼 있으면 직원으로 본다.
-  const staff = await requireStaff();
-  const user = staff ?? await getCurrentUser("customer");
-  if (!user) redirect("/visit");
+  const [staff, customer] = await Promise.all([requireStaff(), verifiedCustomer()]);
+  if (!staff && !customer) redirect("/visit");
   const order = await prisma.order.findFirst({ where: { OR: [{ id }, { orderNumber: id }] }, include: slipInclude });
   if (!order) notFound();
-  const isStaff = !!staff;
-  if (!isStaff && order.student.userId !== user.id) notFound();
+  const isOwner = customer?.id === order.student.userId;
+  if (!staff && !isOwner) notFound();
   order.items.sort((a, b) => byProduct(a.sku.product, b.sku.product));
 
   // 학부모: 측정 기간에 받아가기 전 품목은 사이즈 변경(규칙은 lib/orders의 changeItem과 같다)
-  const school = isStaff ? null : await prisma.school.findUnique({ where: { id: order.student.school.id }, select: { fittingStartsAt: true, fittingEndsAt: true, products: { select: { productId: true, product: { select: { skus: { select: { id: true, size: true } } } } } } } });
+  const school = staff ? null : await prisma.school.findUnique({ where: { id: order.student.school.id }, select: { fittingStartsAt: true, fittingEndsAt: true, products: { select: { productId: true, product: { select: { skus: { select: { id: true, size: true } } } } } } } });
   const canEdit = !!school && EDITABLE_STATUSES.includes(order.status) && registrationOpen(school);
   let editor = null;
   if (canEdit) {
@@ -49,18 +49,17 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
   const isReady = order.status === "READY" || order.status === "PARTIALLY_RECEIVED" || order.status === "RECEIVED";
   const partial = order.status === "PARTIALLY_RECEIVED";
   const done = order.status === "RECEIVED";
-  // 결제는 품목 준비와 따로: 스태프가 모든 품목 재고를 확인하면 결제 대기 → 결제 카운터 안내
-  const { state: pay, balance: due } = paymentSummary(order);
+  const { state: pay, balance: due, paid: recordedAmount } = paymentSummary(order);
   const paid = settled(pay);
   const awaitingPay = isApproved && !done && pay === "AWAITING";
-  const canPickUp = isReady && paid;
+  const canPickUp = paid && order.items.some(readyToHand);
   const confirmedDate = order.approvedAt ?? order.createdAt;
 
   const steps: { label: string; sub: string; state: StepState; Icon: typeof Check }[] = [
     { label: "주문 확정", sub: confirmedDate.toLocaleDateString("ko-KR", { month: "long", day: "numeric" }), state: isApproved ? "done" : "active", Icon: Check },
-    { label: "결제", sub: !isApproved ? "승인 후" : paid ? (pay === "NONE" ? "지원" : "완료") : awaitingPay ? `${due.toLocaleString("ko-KR")}원` : "재고 확인 중", state: isApproved && paid ? "done" : awaitingPay ? "active" : "todo", Icon: CreditCard },
+    { label: "결제", sub: !isApproved ? "승인 후" : paid ? (pay === "NONE" ? "지원" : "완료") : awaitingPay ? `${due.toLocaleString("ko-KR")}원` : "결제 전", state: isApproved && paid ? "done" : awaitingPay ? "active" : "todo", Icon: CreditCard },
     { label: "상품 준비", sub: isReady ? "완료" : isApproved ? "진행 중" : "준비 전", state: isReady ? "done" : isApproved ? "active" : "todo", Icon: Package },
-    { label: "수령 가능", sub: canPickUp ? "수령 가능" : "준비 전", state: canPickUp ? "active" : "todo", Icon: Shirt },
+    { label: "수령 가능", sub: done ? "수령 완료" : canPickUp ? "수령 가능" : "준비 전", state: done ? "done" : canPickUp ? "active" : "todo", Icon: Shirt },
   ];
 
   return (
@@ -80,22 +79,24 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
         ))}
       </ol>
 
-      <section className="mt-2.5 bg-white p-4">
-        <OrderSlip order={order} staff={false} />
-      </section>
-
       {waitingApproval && <OrderApprovalRefresh orderId={order.id} />}
       {isApproved && !done && <AutoRefresh seconds={10} />}
       {awaitingPay && (
         <section className="mt-2.5 bg-white p-6 border-l-4 border-primary-500">
           <b className="text-16 font-bold text-gray-900">결제 카운터에서 {due.toLocaleString("ko-KR")}원을 결제해주세요.</b>
-          <p className="mt-2 text-13 leading-relaxed text-gray-500 break-keep">주문번호 <b className="text-gray-900">{order.orderNumber}</b>를 보여주세요. 결제가 끝나면 준비된 품목부터 받을 수 있어요.</p>
+          <p className="mt-2 text-13 leading-relaxed text-gray-500 break-keep">직원에게 주문번호 <b className="text-gray-900">{order.orderNumber}</b>를 보여주고, 아래 주문서의 품목, 사이즈, 수량, 수선 내용을 함께 확인해주세요.</p>
+          {isOwner
+            ? <CustomerPaymentConfirmation orderId={order.id} amount={due} paid={recordedAmount} />
+            : <p className="mt-4 text-13 text-gray-600">결제 완료는 주문한 학부모 계정에서 확인할 수 있어요.</p>}
         </section>
       )}
+      <section className="mt-2.5 bg-white p-4">
+        <OrderSlip order={order} staff={false} />
+      </section>
       {editor}
 
-      {order.status !== "CANCELLED" && <section className="mt-2.5 bg-white p-6">
-        <b className="text-14 font-semibold text-gray-900">{partial ? "남은 품목이 준비되면 이 화면에 표시돼요." : canPickUp ? "매장에서 주문번호를 보여주세요." : "결제 대기중으로 결제가 끝날때까지 해당페이지를 닫지 말고 유지해주세요"}</b>
+      {order.status !== "CANCELLED" && !done && <section className="mt-2.5 bg-white p-6">
+        <b className="text-14 font-semibold text-gray-900">{partial ? "남은 품목이 준비되면 이 화면에 표시돼요." : canPickUp ? "매장에서 주문번호를 보여주세요." : "모든 품목이 준비되면 이 화면에 표시돼요."}</b>
         <p className="mt-2 text-13 leading-relaxed text-gray-500 break-keep">{waitingApproval ? "승인되면 이 화면에 바로 표시돼요." : isReady ? "수령 처리 시 수령인 확인과 서명이 기록됩니다." : "이 화면은 자동으로 새로고침돼요."}</p>
       </section>}
     </MobileShell>

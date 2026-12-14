@@ -46,7 +46,7 @@ enum GarmentPart {
 }
 
 // 품목 재고 확인: 스태프가 품목마다 매장에 있는지 본다(수량을 세지 않는다). 예약 = 매장에 없어 입고를 기다림(발주 필요).
-// 결제 상태는 따로 저장하지 않는다 — 모든 품목 확인이 끝나고 낼 돈이 남으면 결제 대기(lib/orders paymentState).
+// 결제 상태는 따로 저장하지 않는다 — 주문 확정 후 낼 돈이 남으면 결제 대기(lib/orders paymentSummary).
 enum StockState {
   UNCHECKED
   IN_STOCK
@@ -106,6 +106,9 @@ model School {
   year            Int
   fittingStartsAt DateTime?
   fittingEndsAt   DateTime?
+  nameTagsEnabled Boolean @default(false)
+  nameTagBundleSize Int @default(0)
+  nameTagBundlePrice Int @default(0)
   students        Student[]
   products        SchoolProduct[]
 
@@ -203,6 +206,8 @@ model SchoolProduct {
   schoolId      String
   productId     String
   price         Int
+  nameTagRequired Boolean @default(false)
+  nameTagAttachable Boolean              @default(false)
   supportedQty  Int                     @default(0) // 나라에서 지원하는 수량(무료). 넘는 수량은 학생이 price로 추가 구입
   gender        PatternGender           @default(UNISEX) // 주문 화면에 카드가 보이는 학생 성별. 교체 대상으로는 성별과 무관하게 받을 수 있다
   school        School                  @relation(fields: [schoolId], references: [id])
@@ -240,6 +245,9 @@ model Order {
   studentId       String
   status          OrderStatus  @default(DRAFT)
   deliveryAddress String? // 택배 품목이 있을 때만 필수
+  nameTagBundleQty Int         @default(0)
+  nameTagBundleSize Int        @default(0)
+  nameTagBundlePrice Int       @default(0)
   shippingFee     Int          @default(0) // 택배 품목이 있으면 주문당 한 번(주문 당시 금액 저장)
   approvedAt      DateTime?
   readyAt         DateTime?
@@ -264,6 +272,8 @@ model OrderItem {
   fulfillment            FulfillmentMethod @default(PICKUP)
   alteration             WorkStatus        @default(NOT_REQUIRED)
   alterationNote         String? // 수선 내용 (예: 바지 기장 2cm 줄임)
+  nameTagRequired        Boolean             @default(false)
+  nameTagAttachmentQty   Int                 @default(0)
   nameTag                WorkStatus        @default(NOT_REQUIRED)
   stock                  StockState        @default(UNCHECKED)
   preparedQty            Int               @default(0)

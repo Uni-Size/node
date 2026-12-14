@@ -1,6 +1,7 @@
 import type { Prisma, Season } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { itemState, seasonLabel } from "@/lib/presentation";
+import { nameTagAttachmentTotal, nameTagBundleTotal } from "@/lib/name-tags";
 import { EDITABLE_STATUSES } from "@/lib/orders";
 import { DeliveryAddressInput } from "@/components/delivery-address-input";
 
@@ -30,12 +31,16 @@ export async function OrderSlip({ order, staff }: { order: SlipOrder; staff: boo
   const total = order.items.reduce((sum, i) => sum + i.quantity * i.unitPrice, 0);
   const support = order.items.reduce((sum, i) => sum + i.supportedQty * i.unitPrice, 0);
 
+  const bundleAmount = nameTagBundleTotal(order);
+  const attachmentAmount = order.items.reduce((sum, item) => sum + nameTagAttachmentTotal(item), 0);
+
   const note = (i: SlipOrder["items"][number]) => [
-    i.receivedQty >= i.quantity ? "수령 완료" : !staff && order.status === "PARTIALLY_RECEIVED" && "추후 수령",
+    i.receivedQty >= i.quantity ? "수령 완료" : !staff && (i.stock === "RESERVED" ? "예약 · 입고 대기" : order.status === "PARTIALLY_RECEIVED" && "추후 수령"),
     i.exchangedFromProductId && `${fromName.get(i.exchangedFromProductId)} 대신`,
     i.fulfillment === "DELIVERY" && "택배",
     i.alteration !== "NOT_REQUIRED" && `수선${i.alterationNote ? ` ${i.alterationNote}` : ""}`,
-    i.nameTag !== "NOT_REQUIRED" && "명찰",
+    i.nameTagRequired && "학교 규정상 명찰 부착 필수",
+    i.nameTagAttachmentQty > 0 ? `명찰 부착 ${i.nameTagAttachmentQty}벌` : i.nameTag !== "NOT_REQUIRED" && "명찰",
   ].filter(Boolean).join(" · ");
 
   return (
@@ -97,9 +102,11 @@ export async function OrderSlip({ order, staff }: { order: SlipOrder; staff: boo
       })}
 
       <footer className="px-3 py-2.5 space-y-1 text-13 text-gray-600">
+        {order.nameTagBundleQty > 0 && <p className="flex justify-between gap-2"><span>명찰 {order.nameTagBundleQty}묶음 · 총 {order.nameTagBundleQty * order.nameTagBundleSize}개</span><span>{won(bundleAmount)}</span></p>}
+        {attachmentAmount > 0 && <p className="flex justify-between"><span>명찰 부착</span><span>{won(attachmentAmount)}</span></p>}
         {order.shippingFee > 0 && <p className="flex justify-between"><span>택배비</span><span>{won(order.shippingFee)}</span></p>}
         {addressEditable && <DeliveryAddressInput orderId={order.id} address={order.deliveryAddress} />}
-        <p className="flex justify-between pt-1.5 border-t border-gray-200 text-14 font-semibold text-gray-900"><span>결제 금액</span><span>{won(total - support + order.shippingFee)}</span></p>
+        <p className="flex justify-between pt-1.5 border-t border-gray-200 text-14 font-semibold text-gray-900"><span>결제 금액</span><span>{won(total - support + order.shippingFee + bundleAmount + attachmentAmount)}</span></p>
         {!addressEditable && order.shippingFee > 0 && order.deliveryAddress && <p className="break-keep">배송지 {order.deliveryAddress}</p>}
       </footer>
     </article>
