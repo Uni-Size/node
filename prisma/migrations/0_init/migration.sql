@@ -1,4 +1,3 @@
--- 개발 단계에서 마이그레이션 10개를 최종 스키마 하나로 합쳤다(2026-11-22). 이후 변경은 새 마이그레이션으로 추가한다.
 -- CreateSchema
 CREATE SCHEMA IF NOT EXISTS "public";
 
@@ -6,13 +5,10 @@ CREATE SCHEMA IF NOT EXISTS "public";
 CREATE TYPE "Role" AS ENUM ('ADMIN', 'STAFF', 'CUSTOMER');
 
 -- CreateEnum
-CREATE TYPE "OrderStatus" AS ENUM ('DRAFT', 'PENDING_APPROVAL', 'APPROVED', 'ALLOCATED', 'PREPARING', 'READY', 'PARTIALLY_RECEIVED', 'RECEIVED', 'CANCELLED');
+CREATE TYPE "OrderStatus" AS ENUM ('DRAFT', 'PENDING_APPROVAL', 'APPROVED', 'PREPARING', 'READY', 'PARTIALLY_RECEIVED', 'RECEIVED', 'CANCELLED');
 
 -- CreateEnum
 CREATE TYPE "FulfillmentMethod" AS ENUM ('PICKUP', 'DELIVERY');
-
--- CreateEnum
-CREATE TYPE "AllocationStatus" AS ENUM ('UNALLOCATED', 'ALLOCATED', 'BACKORDERED', 'RELEASED');
 
 -- CreateEnum
 CREATE TYPE "PatternGender" AS ENUM ('MALE', 'FEMALE', 'UNISEX');
@@ -24,6 +20,9 @@ CREATE TYPE "Season" AS ENUM ('WINTER', 'SUMMER');
 CREATE TYPE "GarmentPart" AS ENUM ('TOP', 'BOTTOM');
 
 -- CreateEnum
+CREATE TYPE "StockState" AS ENUM ('UNCHECKED', 'IN_STOCK', 'RESERVED');
+
+-- CreateEnum
 CREATE TYPE "WorkStatus" AS ENUM ('NOT_REQUIRED', 'PENDING', 'IN_PROGRESS', 'DONE');
 
 -- CreateTable
@@ -31,9 +30,10 @@ CREATE TABLE "User" (
     "id" TEXT NOT NULL,
     "name" TEXT NOT NULL,
     "phone" TEXT,
-    "email" TEXT,
+    "loginId" TEXT,
     "role" "Role" NOT NULL,
     "passwordHash" TEXT,
+    "consentedAt" TIMESTAMP(3),
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMP(3) NOT NULL,
 
@@ -52,12 +52,27 @@ CREATE TABLE "Session" (
 );
 
 -- CreateTable
+CREATE TABLE "PhoneVerification" (
+    "id" TEXT NOT NULL,
+    "phone" TEXT NOT NULL,
+    "codeHash" TEXT NOT NULL,
+    "attempts" INTEGER NOT NULL DEFAULT 0,
+    "expiresAt" TIMESTAMP(3) NOT NULL,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "PhoneVerification_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
 CREATE TABLE "School" (
     "id" TEXT NOT NULL,
     "name" TEXT NOT NULL,
     "year" INTEGER NOT NULL,
     "fittingStartsAt" TIMESTAMP(3),
     "fittingEndsAt" TIMESTAMP(3),
+    "nameTagsEnabled" BOOLEAN NOT NULL DEFAULT false,
+    "nameTagBundleSize" INTEGER NOT NULL DEFAULT 0,
+    "nameTagBundlePrice" INTEGER NOT NULL DEFAULT 0,
 
     CONSTRAINT "School_pkey" PRIMARY KEY ("id")
 );
@@ -73,8 +88,10 @@ CREATE TABLE "Student" (
     "previousSchool" TEXT,
     "heightCm" INTEGER,
     "weightKg" INTEGER,
+    "waistCm" DOUBLE PRECISION,
     "phone" TEXT,
     "guardianPhone" TEXT NOT NULL,
+    "admittedAt" TIMESTAMP(3),
     "userId" TEXT,
     "schoolId" TEXT NOT NULL,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -93,8 +110,39 @@ CREATE TABLE "Pattern" (
     "image" BYTEA,
     "imageType" TEXT,
     "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "waistSizeChart" TEXT NOT NULL DEFAULT '',
 
     CONSTRAINT "Pattern_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "PatternSize" (
+    "patternId" TEXT NOT NULL,
+    "size" TEXT NOT NULL,
+    "heightMin" INTEGER NOT NULL,
+    "heightMax" INTEGER NOT NULL,
+    "weightMin" INTEGER,
+    "weightMax" INTEGER,
+    "sortOrder" INTEGER NOT NULL,
+
+    CONSTRAINT "PatternSize_pkey" PRIMARY KEY ("patternId","size")
+);
+
+-- CreateTable
+CREATE TABLE "AlterationType" (
+    "id" TEXT NOT NULL,
+    "name" TEXT NOT NULL,
+
+    CONSTRAINT "AlterationType_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "PatternAlteration" (
+    "patternId" TEXT NOT NULL,
+    "alterationTypeId" TEXT NOT NULL,
+    "required" BOOLEAN NOT NULL,
+
+    CONSTRAINT "PatternAlteration_pkey" PRIMARY KEY ("patternId","alterationTypeId")
 );
 
 -- CreateTable
@@ -113,7 +161,8 @@ CREATE TABLE "SchoolProduct" (
     "schoolId" TEXT NOT NULL,
     "productId" TEXT NOT NULL,
     "price" INTEGER NOT NULL,
-    "isRequired" BOOLEAN NOT NULL DEFAULT false,
+    "nameTagRequired" BOOLEAN NOT NULL DEFAULT false,
+    "nameTagAttachable" BOOLEAN NOT NULL DEFAULT false,
     "supportedQty" INTEGER NOT NULL DEFAULT 0,
     "gender" "PatternGender" NOT NULL DEFAULT 'UNISEX',
 
@@ -140,18 +189,6 @@ CREATE TABLE "Sku" (
 );
 
 -- CreateTable
-CREATE TABLE "Inventory" (
-    "id" TEXT NOT NULL,
-    "skuId" TEXT NOT NULL,
-    "onHand" INTEGER NOT NULL DEFAULT 0,
-    "reserved" INTEGER NOT NULL DEFAULT 0,
-    "version" INTEGER NOT NULL DEFAULT 0,
-    "updatedAt" TIMESTAMP(3) NOT NULL,
-
-    CONSTRAINT "Inventory_pkey" PRIMARY KEY ("id")
-);
-
--- CreateTable
 CREATE TABLE "Order" (
     "id" TEXT NOT NULL,
     "orderNumber" TEXT NOT NULL,
@@ -159,6 +196,9 @@ CREATE TABLE "Order" (
     "studentId" TEXT NOT NULL,
     "status" "OrderStatus" NOT NULL DEFAULT 'DRAFT',
     "deliveryAddress" TEXT,
+    "nameTagBundleQty" INTEGER NOT NULL DEFAULT 0,
+    "nameTagBundleSize" INTEGER NOT NULL DEFAULT 0,
+    "nameTagBundlePrice" INTEGER NOT NULL DEFAULT 0,
     "shippingFee" INTEGER NOT NULL DEFAULT 0,
     "approvedAt" TIMESTAMP(3),
     "readyAt" TIMESTAMP(3),
@@ -179,37 +219,16 @@ CREATE TABLE "OrderItem" (
     "supportedQty" INTEGER NOT NULL DEFAULT 0,
     "unitPrice" INTEGER NOT NULL,
     "fulfillment" "FulfillmentMethod" NOT NULL DEFAULT 'PICKUP',
-    "allocation" "AllocationStatus" NOT NULL DEFAULT 'UNALLOCATED',
     "alteration" "WorkStatus" NOT NULL DEFAULT 'NOT_REQUIRED',
     "alterationNote" TEXT,
+    "nameTagRequired" BOOLEAN NOT NULL DEFAULT false,
+    "nameTagAttachmentQty" INTEGER NOT NULL DEFAULT 0,
     "nameTag" "WorkStatus" NOT NULL DEFAULT 'NOT_REQUIRED',
+    "stock" "StockState" NOT NULL DEFAULT 'UNCHECKED',
     "preparedQty" INTEGER NOT NULL DEFAULT 0,
     "receivedQty" INTEGER NOT NULL DEFAULT 0,
 
     CONSTRAINT "OrderItem_pkey" PRIMARY KEY ("id")
-);
-
--- CreateTable
-CREATE TABLE "PurchaseOrder" (
-    "id" TEXT NOT NULL,
-    "number" TEXT NOT NULL,
-    "status" TEXT NOT NULL DEFAULT 'DRAFT',
-    "orderedAt" TIMESTAMP(3),
-    "receivedAt" TIMESTAMP(3),
-    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-
-    CONSTRAINT "PurchaseOrder_pkey" PRIMARY KEY ("id")
-);
-
--- CreateTable
-CREATE TABLE "PurchaseOrderItem" (
-    "id" TEXT NOT NULL,
-    "purchaseOrderId" TEXT NOT NULL,
-    "skuId" TEXT NOT NULL,
-    "quantity" INTEGER NOT NULL,
-    "receivedQuantity" INTEGER NOT NULL DEFAULT 0,
-
-    CONSTRAINT "PurchaseOrderItem_pkey" PRIMARY KEY ("id")
 );
 
 -- CreateTable
@@ -218,6 +237,8 @@ CREATE TABLE "Payment" (
     "orderId" TEXT NOT NULL,
     "amount" INTEGER NOT NULL,
     "method" TEXT NOT NULL,
+    "note" TEXT,
+    "userId" TEXT,
     "paidAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
     CONSTRAINT "Payment_pkey" PRIMARY KEY ("id")
@@ -265,7 +286,7 @@ CREATE TABLE "AuditLog" (
 CREATE UNIQUE INDEX "User_phone_key" ON "User"("phone");
 
 -- CreateIndex
-CREATE UNIQUE INDEX "User_email_key" ON "User"("email");
+CREATE UNIQUE INDEX "User_loginId_key" ON "User"("loginId");
 
 -- CreateIndex
 CREATE UNIQUE INDEX "Session_tokenHash_key" ON "Session"("tokenHash");
@@ -277,6 +298,9 @@ CREATE INDEX "Session_userId_idx" ON "Session"("userId");
 CREATE INDEX "Session_expiresAt_idx" ON "Session"("expiresAt");
 
 -- CreateIndex
+CREATE INDEX "PhoneVerification_phone_createdAt_idx" ON "PhoneVerification"("phone", "createdAt");
+
+-- CreateIndex
 CREATE UNIQUE INDEX "School_name_year_key" ON "School"("name", "year");
 
 -- CreateIndex
@@ -286,10 +310,10 @@ CREATE INDEX "Student_name_previousSchool_idx" ON "Student"("name", "previousSch
 CREATE UNIQUE INDEX "Pattern_name_gender_season_part_key" ON "Pattern"("name", "gender", "season", "part");
 
 -- CreateIndex
-CREATE UNIQUE INDEX "Sku_code_key" ON "Sku"("code");
+CREATE UNIQUE INDEX "AlterationType_name_key" ON "AlterationType"("name");
 
 -- CreateIndex
-CREATE UNIQUE INDEX "Inventory_skuId_key" ON "Inventory"("skuId");
+CREATE UNIQUE INDEX "Sku_code_key" ON "Sku"("code");
 
 -- CreateIndex
 CREATE UNIQUE INDEX "Order_orderNumber_key" ON "Order"("orderNumber");
@@ -301,7 +325,7 @@ CREATE UNIQUE INDEX "Order_idempotencyKey_key" ON "Order"("idempotencyKey");
 CREATE UNIQUE INDEX "OrderItem_orderId_skuId_fulfillment_key" ON "OrderItem"("orderId", "skuId", "fulfillment");
 
 -- CreateIndex
-CREATE UNIQUE INDEX "PurchaseOrder_number_key" ON "PurchaseOrder"("number");
+CREATE INDEX "Payment_orderId_idx" ON "Payment"("orderId");
 
 -- CreateIndex
 CREATE INDEX "AuditLog_entityType_entityId_idx" ON "AuditLog"("entityType", "entityId");
@@ -314,6 +338,15 @@ ALTER TABLE "Student" ADD CONSTRAINT "Student_userId_fkey" FOREIGN KEY ("userId"
 
 -- AddForeignKey
 ALTER TABLE "Student" ADD CONSTRAINT "Student_schoolId_fkey" FOREIGN KEY ("schoolId") REFERENCES "School"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "PatternSize" ADD CONSTRAINT "PatternSize_patternId_fkey" FOREIGN KEY ("patternId") REFERENCES "Pattern"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "PatternAlteration" ADD CONSTRAINT "PatternAlteration_patternId_fkey" FOREIGN KEY ("patternId") REFERENCES "Pattern"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "PatternAlteration" ADD CONSTRAINT "PatternAlteration_alterationTypeId_fkey" FOREIGN KEY ("alterationTypeId") REFERENCES "AlterationType"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "Product" ADD CONSTRAINT "Product_patternId_fkey" FOREIGN KEY ("patternId") REFERENCES "Pattern"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
@@ -334,9 +367,6 @@ ALTER TABLE "SchoolProductExchange" ADD CONSTRAINT "SchoolProductExchange_school
 ALTER TABLE "Sku" ADD CONSTRAINT "Sku_productId_fkey" FOREIGN KEY ("productId") REFERENCES "Product"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "Inventory" ADD CONSTRAINT "Inventory_skuId_fkey" FOREIGN KEY ("skuId") REFERENCES "Sku"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
-
--- AddForeignKey
 ALTER TABLE "Order" ADD CONSTRAINT "Order_studentId_fkey" FOREIGN KEY ("studentId") REFERENCES "Student"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
@@ -346,13 +376,10 @@ ALTER TABLE "OrderItem" ADD CONSTRAINT "OrderItem_orderId_fkey" FOREIGN KEY ("or
 ALTER TABLE "OrderItem" ADD CONSTRAINT "OrderItem_skuId_fkey" FOREIGN KEY ("skuId") REFERENCES "Sku"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "PurchaseOrderItem" ADD CONSTRAINT "PurchaseOrderItem_purchaseOrderId_fkey" FOREIGN KEY ("purchaseOrderId") REFERENCES "PurchaseOrder"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
-
--- AddForeignKey
-ALTER TABLE "PurchaseOrderItem" ADD CONSTRAINT "PurchaseOrderItem_skuId_fkey" FOREIGN KEY ("skuId") REFERENCES "Sku"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
-
--- AddForeignKey
 ALTER TABLE "Payment" ADD CONSTRAINT "Payment_orderId_fkey" FOREIGN KEY ("orderId") REFERENCES "Order"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "Payment" ADD CONSTRAINT "Payment_userId_fkey" FOREIGN KEY ("userId") REFERENCES "User"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "Receipt" ADD CONSTRAINT "Receipt_orderId_fkey" FOREIGN KEY ("orderId") REFERENCES "Order"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
@@ -363,7 +390,3 @@ ALTER TABLE "MessageLog" ADD CONSTRAINT "MessageLog_orderId_fkey" FOREIGN KEY ("
 -- AddForeignKey
 ALTER TABLE "AuditLog" ADD CONSTRAINT "AuditLog_userId_fkey" FOREIGN KEY ("userId") REFERENCES "User"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
-
--- 가용(보유 − 예약)이 음수가 되지 않도록 DB에서 막는다. 앱 코드(재고 수정·배정)도 먼저 검사하지만, 이 제약이 마지막 안전장치다.
--- Prisma 스키마는 CHECK 제약을 표현하지 못하므로 SQL로만 관리한다(prisma migrate diff에는 나타나지 않음).
-ALTER TABLE "Inventory" ADD CONSTRAINT "Inventory_stock_non_negative" CHECK ("reserved" >= 0 AND "onHand" >= "reserved");

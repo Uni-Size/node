@@ -1,1 +1,0 @@
-ALTER TABLE "School" ADD COLUMN "nameTagRequired" BOOLEAN NOT NULL DEFAULT false;
