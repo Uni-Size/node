@@ -12,7 +12,7 @@ export function PatternCell({ pattern: p, shared }: {
       <Link href={`/admin/catalog/patterns?edit=${p.id}`} title={`${p.name} 패턴 수정`} className="hover:text-primary-600 hover:underline">{p.name}</Link>
       <small className="block text-11 text-gray-500">{partLabel[p.part]}</small>
       {shared !== undefined && shared > 1 && (
-        <Link href={`/admin/catalog/products?pattern=${p.id}`} className="block text-11 text-primary-600 hover:underline">같은 패턴 품목 {shared}개</Link>
+        <Link href={`/admin/catalog/products?pattern=${p.id}`} className="block text-11 text-primary-600 hover:underline">같은 패턴 품목 {shared}</Link>
       )}
     </span>
   );

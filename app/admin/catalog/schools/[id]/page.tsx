@@ -48,12 +48,12 @@ export default async function SchoolDetailPage({ params, searchParams }: { param
     // 이 학교 주문 화면에 보이는 학생 성별. 패턴 성별과 다를 때만(예: 공용 패턴 바지를 남학생에게만) 패턴 값을 덧붙인다
     { key: "gender", header: "성별", render: (sp) => <span className="whitespace-nowrap">{genderLabel[sp.gender]}{sp.gender !== sp.product.pattern.gender && <small className="block text-11 text-gray-500">패턴 {genderLabel[sp.product.pattern.gender]}</small>}</span> },
     { key: "pattern", header: "패턴", render: (sp) => <PatternCell pattern={sp.product.pattern} shared={sp.product.pattern._count.products} /> },
-    { key: "skus", header: "사이즈", render: (sp) => `${sp.product._count.skus}개` },
-    { key: "price", header: "가격", render: (sp) => `${sp.price.toLocaleString("ko-KR")}원` },
+    { key: "skus", header: "사이즈", render: (sp) => sp.product._count.skus },
+    { key: "price", header: "가격(원)", render: (sp) => sp.price.toLocaleString("ko-KR") },
     { key: "supported", header: "지원", render: (sp) => {
       const key = policy.keyFor(sp.productId);
-      if (policy.sharedKeys.has(key) && policy.limits.get(key)) return "공통 1개";
-      return sp.supportedQty > 0 ? `${sp.supportedQty}개` : <span className="text-gray-400">-</span>;
+      if (policy.sharedKeys.has(key) && policy.limits.get(key)) return "공통 1";
+      return sp.supportedQty > 0 ? sp.supportedQty : <span className="text-gray-400">-</span>;
     } },
     { key: "nameTag", header: "명찰 부착", render: (sp) => {
       if (!sp.nameTagRequired) return <span className="text-gray-400">-</span>;

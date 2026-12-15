@@ -104,10 +104,10 @@ export default async function PatternsPage({ searchParams }: { searchParams: Pro
         return (
           <div className="whitespace-nowrap">
             <div title={sizes.join(", ")}>
-              판매 {first === undefined ? "사이즈 없음" : first === last ? first : `${first} ~ ${last} (${sizes.length}개)`}
+              판매 {first === undefined ? "사이즈 없음" : first === last ? first : `${first} ~ ${last} (${sizes.length})`}
             </div>
             <small className="text-gray-500" title={formatSizeChart(p.sizes)}>
-              {p.waistSizeChart ? "허리둘레 추천표 등록" : p.sizes.length ? `추천표 ${p.sizes.length}개` : "추천표 미등록"}
+              {p.waistSizeChart ? "허리둘레 추천표 등록" : p.sizes.length ? `추천표 ${p.sizes.length}` : "추천표 미등록"}
             </small>
             {waistDraftItems.some(({ matches }) => matches(p.name)) && (
               <Link href={`/admin/catalog/patterns?edit=${p.id}#pattern-size-draft`} className="block text-12 text-primary-600 hover:underline">
@@ -125,7 +125,7 @@ export default async function PatternsPage({ searchParams }: { searchParams: Pro
         const schools = new Set(p.products.flatMap(({ schools }) => schools.map(({ schoolId }) => schoolId))).size;
         return (
           <Link href={`/admin/catalog/products?pattern=${p.id}`} className="whitespace-nowrap text-primary-600 hover:underline">
-            품목 {p.products.length}개<small className="block text-11 text-gray-500">학교 {schools}곳</small>
+            품목 {p.products.length}<small className="block text-11 text-gray-500">학교 {schools}</small>
           </Link>
         );
       },
