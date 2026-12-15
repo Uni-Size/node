@@ -48,7 +48,7 @@ export default async function SchoolDetailPage({ params, searchParams }: { param
     { key: "name", header: "품목", render: (sp) => <ProductCell product={sp.product} school={id} /> },
     // 이 학교 주문 화면에 보이는 학생 성별. 패턴 성별과 다를 때만(예: 공용 패턴 바지를 남학생에게만) 패턴 값을 덧붙인다
     { key: "gender", header: "성별", render: (sp) => <GenderCell gender={sp.gender} pattern={sp.product.pattern.gender} /> },
-    { key: "pattern", header: "패턴", render: (sp) => <PatternCell pattern={sp.product.pattern} productId={sp.productId} /> },
+    { key: "pattern", header: "패턴", render: (sp) => <PatternCell pattern={sp.product.pattern} productId={sp.productId} group={`school-product-${sp.productId}`} /> },
     { key: "price", header: "가격(원)", render: (sp) => sp.price.toLocaleString("ko-KR") },
     { key: "supported", header: "지원", render: (sp) => {
       const key = policy.keyFor(sp.productId);
@@ -60,7 +60,7 @@ export default async function SchoolDetailPage({ params, searchParams }: { param
       if (school.nameTagsEnabled) return "필수";
       return <span className="whitespace-nowrap" title="품목은 부착 필수로 설정되어 있고 학교는 명찰을 사용하지 않습니다.">필수 · 미사용</span>;
     } },
-    { key: "exchange", header: "교체 수령", render: (sp) => <ProductList school={id} products={sp.exchangesTo.map((e) => ({ id: e.toProductId, name: nameOf.get(e.toProductId) ?? "" }))} /> },
+    { key: "exchange", header: "교체 수령", render: (sp) => <ProductList school={id} group={`school-product-${sp.productId}`} products={sp.exchangesTo.map((e) => ({ id: e.toProductId, name: nameOf.get(e.toProductId) ?? "" }))} /> },
     {
       key: "action", header: "관리", render: (sp) => (
         <div className="flex items-start gap-3">
