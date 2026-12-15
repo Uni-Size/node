@@ -46,7 +46,6 @@ export function restoreOrderDraft(products: DraftProduct[], saved: string | null
   const rows: Draft["rows"] = {};
   for (const product of products) {
     if (product.hidden) continue;
-    const minimum = product.supported > 0 ? 0 : 1;
     const row = draft?.rows[product.id];
     const target = row && product.supported > 0 && product.exchangeTo.includes(row.receive)
       ? byId.get(row.receive) : undefined;
@@ -54,7 +53,7 @@ export function restoreOrderDraft(products: DraftProduct[], saved: string | null
     if (!row || row.receive !== receiving.id) {
       rows[product.id] = {
         receive: product.id, skuId: "",
-        extra: minimum, more: [], alts: {},
+        extra: product.supported > 0 ? 0 : 1, more: [], alts: {},
       };
       continue;
     }
@@ -64,7 +63,6 @@ export function restoreOrderDraft(products: DraftProduct[], saved: string | null
       ...row,
       // 이전 초안은 자동 선택과 직접 선택을 구분할 수 없으므로 사이즈를 다시 고른다.
       skuId: draft?.manualSizeSelection && skus.has(row.skuId) ? row.skuId : "",
-      extra: Math.max(row.extra, minimum),
       more: row.more.filter(({ skuId }) => !skuId || skus.has(skuId)),
       alts: Object.fromEntries(Object.entries(row.alts).filter(([id]) => alterations.has(id))),
     };
