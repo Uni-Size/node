@@ -25,7 +25,7 @@ export default async function SchoolDetailPage({ params, searchParams }: { param
   const [school, allProducts, patterns] = await Promise.all([
     prisma.school.findUnique({
       where: { id },
-      include: { products: { include: { product: { include: { pattern: { select: { id: true, name: true, part: true, season: true, gender: true, _count: { select: { products: true } } } } } }, exchangesTo: { select: { toProductId: true } } }, orderBy: { product: { name: "asc" } } } },
+      include: { products: { include: { product: { include: { pattern: { select: { id: true, name: true, part: true, season: true, gender: true, products: { select: { id: true, name: true } } } } } }, exchangesTo: { select: { toProductId: true } } }, orderBy: { product: { name: "asc" } } } },
     }),
     prisma.product.findMany({ select: { id: true, name: true, category: true, itemType: true, pattern: { select: { season: true } } } }).then((ps) => ps.sort(byProduct)),
     addingRequested ? prisma.pattern.findMany({
@@ -49,7 +49,7 @@ export default async function SchoolDetailPage({ params, searchParams }: { param
     { key: "name", header: "품목", render: (sp) => <><Link href={`/admin/catalog/products/${sp.productId}?school=${id}`} className="font-semibold text-primary-600 hover:underline">{sp.product.name}</Link><small className="block text-11 text-gray-500">{sp.product.category} · {sp.product.itemType}</small></> },
     // 이 학교 주문 화면에 보이는 학생 성별. 패턴 성별과 다를 때만(예: 공용 패턴 바지를 남학생에게만) 패턴 값을 덧붙인다
     { key: "gender", header: "성별", render: (sp) => <span className="whitespace-nowrap"><GenderBadge gender={sp.gender} />{sp.gender !== sp.product.pattern.gender && <small className="block text-11 text-gray-500">패턴 {genderLabel[sp.product.pattern.gender]}</small>}</span> },
-    { key: "pattern", header: "패턴", render: (sp) => <PatternCell pattern={sp.product.pattern} shared={sp.product.pattern._count.products} /> },
+    { key: "pattern", header: "패턴", render: (sp) => <PatternCell pattern={sp.product.pattern} productId={sp.productId} /> },
     { key: "price", header: "가격(원)", render: (sp) => sp.price.toLocaleString("ko-KR") },
     { key: "supported", header: "지원", render: (sp) => {
       const key = policy.keyFor(sp.productId);

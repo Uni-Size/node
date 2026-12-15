@@ -26,7 +26,7 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
       where: productSearchWhere(params),
       select: {
         id: true, name: true, category: true, itemType: true,
-        pattern: { select: { id: true, name: true, season: true, part: true, gender: true, _count: { select: { products: true } } } },
+        pattern: { select: { id: true, name: true, season: true, part: true, gender: true, products: { select: { id: true, name: true } } } },
         skus: { select: { size: true } },
         schools: { select: { school: { select: { id: true, name: true, year: true } } } },
       },
@@ -52,7 +52,7 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
     { key: "name", header: "품목", render: (p) => <><Link href={`${BASE}/${p.id}`} className="font-semibold text-primary-600 hover:underline">{p.name}</Link><small className="block text-11 text-gray-500">{p.category} · {p.itemType}</small></> },
     { key: "season", header: "계절", render: (p) => <SeasonBadge season={p.pattern.season} /> },
     { key: "gender", header: "성별", render: (p) => <GenderBadge gender={p.pattern.gender} /> },
-    { key: "pattern", header: "패턴", render: (p) => <PatternCell pattern={p.pattern} shared={params.pattern === p.pattern.id ? undefined : p.pattern._count.products} /> },
+    { key: "pattern", header: "패턴", render: (p) => <PatternCell pattern={p.pattern} productId={p.id} showSiblings={params.pattern !== p.pattern.id} /> },
     { key: "skus", header: "사이즈", render: (p) => {
       if (!p.skus.length) return <span className="text-12 text-red-500">없음</span>;
       const sizes = p.skus.map((s) => s.size).sort(bySize);
