@@ -10,7 +10,8 @@ import { Table, type Column } from "@/components/ui/Table";
 import { ApiForm, DeleteButton, ModalForm } from "@/components/api-form";
 import { RouteDialog } from "@/components/route-dialog";
 import { ProductFields } from "@/components/product-fields";
-import { ProductKind } from "@/components/product-kind";
+import { PatternCell } from "@/components/pattern-cell";
+import { SeasonBadge } from "@/components/ui/Badge";
 import { supportPolicy } from "@/lib/support-policy";
 import { staffPage } from "@/lib/auth";
 
@@ -44,8 +45,9 @@ export default async function SchoolDetailPage({ params, searchParams }: { param
   const policy = supportPolicy(school.products);
 
   const columns: Column<(typeof school.products)[number]>[] = [
-    { key: "name", header: "품목", render: (sp) => <Link href={`/admin/catalog/products/${sp.productId}?school=${id}`} className="font-semibold text-primary-600 hover:underline">{sp.product.name}</Link> },
-    { key: "kind", header: "종류 · 패턴", render: (sp) => <ProductKind product={sp.product} shared={sp.product.pattern._count.products} /> },
+    { key: "name", header: "품목", render: (sp) => <><Link href={`/admin/catalog/products/${sp.productId}?school=${id}`} className="font-semibold text-primary-600 hover:underline">{sp.product.name}</Link><small className="block text-11 text-gray-500">{sp.product.category} · {sp.product.itemType}</small></> },
+    { key: "season", header: "계절", render: (sp) => <SeasonBadge season={sp.product.pattern.season} /> },
+    { key: "pattern", header: "패턴", render: (sp) => <PatternCell pattern={sp.product.pattern} shared={sp.product.pattern._count.products} /> },
     { key: "skus", header: "사이즈", render: (sp) => `${sp.product._count.skus}개` },
     { key: "price", header: "가격", render: (sp) => `${sp.price.toLocaleString("ko-KR")}원` },
     { key: "gender", header: "대상", render: (sp) => genderLabel[sp.gender] },
