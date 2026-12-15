@@ -11,6 +11,7 @@ import { ApiForm, DeleteButton, ModalForm } from "@/components/api-form";
 import { RouteDialog } from "@/components/route-dialog";
 import { ProductFields } from "@/components/product-fields";
 import { PatternCell } from "@/components/pattern-cell";
+import { LinkList } from "@/components/school-list";
 import { GenderBadge } from "@/components/ui/Badge";
 import { supportPolicy } from "@/lib/support-policy";
 import { staffPage } from "@/lib/auth";
@@ -60,7 +61,7 @@ export default async function SchoolDetailPage({ params, searchParams }: { param
       if (school.nameTagsEnabled) return "필수";
       return <span className="whitespace-nowrap" title="품목은 부착 필수로 설정되어 있고 학교는 명찰을 사용하지 않습니다.">필수 · 미사용</span>;
     } },
-    { key: "exchange", header: "교체 수령", render: (sp) => (sp.exchangesTo.length > 0 ? sp.exchangesTo.map((e) => nameOf.get(e.toProductId)).join(", ") : <span className="text-gray-400">-</span>) },
+    { key: "exchange", header: "교체 수령", render: (sp) => <LinkList items={sp.exchangesTo.map((e) => ({ href: `/admin/catalog/products/${e.toProductId}?school=${id}`, label: nameOf.get(e.toProductId) ?? "" }))} /> },
     {
       key: "action", header: "관리", render: (sp) => (
         <div className="flex items-start gap-3">
