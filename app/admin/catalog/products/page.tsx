@@ -33,7 +33,7 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
     }),
     prisma.school.findMany({ orderBy: [{ year: "desc" }, { name: "asc" }], select: { id: true, name: true, year: true } }),
     prisma.product.findMany({ distinct: ["category", "itemType"], select: { category: true, itemType: true } }),
-    prisma.pattern.findMany({ omit: { image: true, waistSizeChart: true }, orderBy: [{ name: "asc" }, { part: "asc" }, { gender: "asc" }, { season: "asc" }] }),
+    prisma.pattern.findMany({ omit: { image: true }, orderBy: [{ name: "asc" }, { part: "asc" }, { gender: "asc" }, { season: "asc" }] }),
   ]);
   const pattern = patterns.find((p) => p.id === params.pattern);
   // ponytail: 매장 품목 순서(byProduct)는 DB로 못 정렬해서 걸린 품목을 다 불러와 정렬한 뒤 자른다. 품목이 수천 개가 되면 정렬 키를 컬럼으로 저장한다.

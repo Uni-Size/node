@@ -23,6 +23,56 @@ export function parseSizeChart(text: string | undefined): (SizeRow & { sortOrder
 export const formatSizeChart = (rows: SizeRow[]) =>
   rows.map((r) => `${r.size} ${r.heightMin}-${r.heightMax}${r.weightMin !== null ? ` ${r.weightMin}-${r.weightMax}` : ""}`).join("\n");
 
+// 문자 사이즈 S~6XL. XXL·XXXL은 2XL·3XL과 같은 사이즈로 본다.
+const LETTERS = ["XS", "S", "M", "L", "XL", "2XL", "3XL", "4XL", "5XL", "6XL"];
+export const normSize = (s: string) => s.trim().toUpperCase().replace(/^(X{2,})L$/, (x) => `${x.length - 1}XL`);
+const letterRank = (s: string) => LETTERS.indexOf(normSize(s));
+// 숫자 사이즈는 숫자 순("85" < "100"), 문자 사이즈는 XS→6XL 순, 둘이 섞이면 숫자 먼저
+export const bySize = (a: string, b: string) => {
+  const [ra, rb] = [letterRank(a), letterRank(b)];
+  if (ra >= 0 || rb >= 0) return ra < 0 ? -1 : rb < 0 ? 1 : ra - rb;
+  return a.localeCompare(b, "ko", { numeric: true });
+};
+
+// 패턴에 추천표가 없을 때 쓰는 기본표. 한국 10대 표준 체형(만 13세 남녀 평균) 기준이라 키는 공통, 몸무게로 사이즈를 가른다.
+// 근거: 2017 소아청소년 성장도표 BMI·신장 50백분위 + Kwak 외(2021) 허리둘레 추정식 → 기존 허리둘레 사이즈표 구간.
+const chart = (lines: string) => parseSizeChart(lines.trim().split(/\s*\n\s*/).map((l) => l.replace(/^(\S+) /, "$1 135-190 ")).join("\n"));
+const CHEST = { 80: "39-44", 85: "44-46", 90: "46-49", 95: "49-59", 100: "59-62", 105: "62-69", 110: "69-76", 115: "76-84", 120: "84-90", 125: "90-98", 130: "98-106", 135: "106-115" };
+export const FALLBACK_CHARTS: { name: string; rows: SizeRow[] }[] = [
+  { name: "허리 사이즈(62~116)", rows: chart(`62 44-45
+    65 45-49
+    68 49-52
+    71 52-55
+    74 55-59
+    77 59-62
+    80 62-66
+    83 66-69
+    86 69-73
+    89 73-76
+    92 76-80
+    95 80-84
+    98 84-88
+    101 88-92
+    104 92-96
+    107 96-100
+    110 100-104
+    113 104-108
+    116 108-112`) },
+  { name: "가슴 사이즈(80~135)", rows: chart(Object.entries(CHEST).map(([s, w]) => `${s} ${w}`).join("\n")) },
+  // 문자 사이즈는 가슴 사이즈에 맞춘다: XS=85, S=90, M=95, L=100, XL=105 … 6XL=130
+  { name: "문자 사이즈(XS~6XL)", rows: chart(LETTERS.map((l, i) => `${l} ${Object.values(CHEST)[i + 1]}`).join("\n")) },
+  { name: "FREE", rows: [{ size: "FREE", heightMin: 0, heightMax: 300, weightMin: null, weightMax: null }] },
+];
+
+// 패턴 추천표가 있으면 그것, 없으면 품목 판매 사이즈와 가장 많이 겹치는 기본표(하나도 안 겹치면 없음)
+export function chartFor<T extends { size: string }>(own: T[], skuSizes: string[]): { rows: (T | SizeRow)[]; fallback?: string } {
+  if (own.length) return { rows: own };
+  const have = new Set(skuSizes.map(normSize));
+  const hits = (c: { rows: SizeRow[] }) => c.rows.filter((r) => have.has(r.size)).length;
+  const best = FALLBACK_CHARTS.reduce((a, c) => (hits(c) > hits(a) ? c : a));
+  return hits(best) ? { rows: best.rows, fallback: best.name } : { rows: [] };
+}
+
 // 범위를 벗어난 만큼(cm + kg)이 가장 작은 사이즈. 같으면 뒤 줄(큰 사이즈) — 성장을 생각해 크게 권한다.
 // rows는 작은 사이즈부터(sortOrder 순).
 export function recommendSize(rows: SizeRow[], heightCm: number | null, weightKg: number | null) {
@@ -36,39 +86,10 @@ export function recommendSize(rows: SizeRow[], heightCm: number | null, weightKg
   return best!.size;
 }
 
-function parseWaistSizeChart(text: string) {
-  const rows: { min: number; max: number; candidates: string[] }[] = [];
-  for (const [index, line] of text.split("\n").map((line) => line.trim()).filter(Boolean).entries()) {
-    const match = /^(\d+(?:\.\d+)?)-(\d+(?:\.\d+)?)\s+(\S+(?:\s+\S+)*)$/.exec(line);
-    const min = Number(match?.[1]);
-    const max = Number(match?.[2]);
-    const previous = rows.at(-1);
-    if (!match || min < 30 || max > 200 || min >= max || (previous && min < previous.max)) {
-      throw new z.ZodError([{ code: "custom", path: ["waistSizeChart"], message: `허리둘레표 ${index + 1}번째 줄의 범위와 순서를 확인해주세요. (예: 66.5-72.5 95)` }]);
-    }
-    rows.push({ min, max, candidates: match[3].split(/\s+/) });
-  }
-  return rows;
-}
-
-export function validateWaistSizeChart(text: string | undefined) {
-  if (text === undefined) return undefined;
-  parseWaistSizeChart(text);
-  return text.trim();
-}
-
-// 추정 허리둘레가 허리둘레표 범위 밖이면 추천이 없다 — 직원이 직접 사이즈를 확인해야 한다.
-export const waistOutOfRange = (waistSizeChart: string, waistCm: number | null) =>
-  waistCm !== null && !!waistSizeChart && !parseWaistSizeChart(waistSizeChart).some(({ min, max }) => waistCm >= min && waistCm <= max);
-
-export function recommendedSku(skus: { id: string; size: string }[], sizes: SizeRow[], heightCm: number | null, weightKg: number | null, waistSizeChart = "", waistCm: number | null = null) {
-  if (waistCm !== null && waistSizeChart) {
-    // 맞닿는 범위에서는 큰 쪽 행을 적용한다.
-    const row = parseWaistSizeChart(waistSizeChart).findLast(({ min, max }) => waistCm >= min && waistCm <= max);
-    const candidate = row?.candidates.findLast((size) => skus.some((sku) => sku.size === size));
-    return skus.find((sku) => sku.size === candidate)?.id ?? null;
-  }
-  const have = new Set(skus.map((s) => s.size));
-  const size = recommendSize(sizes.filter((s) => have.has(s.size)), heightCm, weightKg);
-  return skus.find((s) => s.size === size)?.id ?? null;
+// 패턴 사이즈표(없으면 기본표) 중 이 품목에 실제로 있는 사이즈만 놓고 키·몸무게로 추천한다
+export function recommendedSku(skus: { id: string; size: string }[], sizes: SizeRow[], heightCm: number | null, weightKg: number | null) {
+  const { rows } = chartFor(sizes, skus.map((s) => s.size));
+  const have = new Set(skus.map((s) => normSize(s.size)));
+  const size = recommendSize(rows.filter((s) => have.has(normSize(s.size))), heightCm, weightKg);
+  return size === null ? null : skus.find((s) => normSize(s.size) === normSize(size))?.id ?? null;
 }

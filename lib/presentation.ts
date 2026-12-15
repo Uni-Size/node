@@ -2,8 +2,6 @@ import type { BadgeProps } from "@/components/ui/Badge";
 import { GarmentPart, OrderStatus, PatternGender, Season, StockState, WorkStatus } from "@prisma/client";
 import type { PaymentState } from "@/lib/orders";
 
-// 택배 품목이 하나라도 있으면 주문당 한 번 붙는 택배비
-export const SHIPPING_FEE = 4000;
 
 export const orderStatusLabel: Record<OrderStatus, string> = {
   DRAFT: "작성 중", PENDING_APPROVAL: "승인 대기", APPROVED: "승인 완료",
@@ -52,8 +50,7 @@ export const selectClass = "w-full h-9 px-2.5 text-13 text-gray-700 border borde
 export const genderLabel: Record<PatternGender, string> = { MALE: "남", FEMALE: "여", UNISEX: "공용" };
 export const seasonLabel: Record<Season, string> = { WINTER: "동복", SUMMER: "하복" };
 export const partLabel: Record<GarmentPart, string> = { TOP: "상의", BOTTOM: "하의" };
-// "95", "100", "76", "M" 같은 사이즈를 숫자 우선으로 정렬
-export const bySize = (a: string, b: string) => a.localeCompare(b, "ko", { numeric: true });
+export { bySize } from "./size-chart";
 // 품목 목록 순서: 셔츠·블라우스·카라티류(넥타이·리본 포함) → 하의 → 조끼 → 자켓·후드 → 체육복(상의 → 하의) → 하복 상의 → 하복 하의. 같은 종류끼리는 이름순.
 // ponytail: 종류(itemType)는 자유 입력이라 목록에 없는 새 종류는 자켓·후드 뒤·체육복 앞에 붙는다. 새 종류가 생기면 여기에 끼워 넣는다.
 const ITEM_ORDER = ["셔츠", "블라우스", "카라긴팔티", "카라반팔티", "라운드티", "반팔", "넥타이", "리본", "바지", "치마", "반바지", "조끼", "자켓", "후드"];

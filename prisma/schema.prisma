@@ -154,7 +154,7 @@ model Pattern {
   products    Product[]
   alterations PatternAlteration[]
   sizes       PatternSize[]
-  waistSizeChart String @default("")
+  waistSizeChart String @default("") // 사용 안 함(허리둘레 추천 제거). 운영 DB를 바꾸지 않으려고 칸만 남겨 둠
 
   @@unique([name, gender, season, part])
 }
@@ -248,7 +248,7 @@ model Order {
   nameTagBundleQty Int         @default(0)
   nameTagBundleSize Int        @default(0)
   nameTagBundlePrice Int       @default(0)
-  shippingFee     Int          @default(0) // 택배 품목이 있으면 주문당 한 번(주문 당시 금액 저장)
+  shippingFee     Int          @default(0) // 사용 안 함(택배비 제거). 운영 DB를 바꾸지 않으려고 칸만 남겨 둠
   approvedAt      DateTime?
   readyAt         DateTime?
   receivedAt      DateTime?

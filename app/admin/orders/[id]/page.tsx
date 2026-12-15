@@ -16,8 +16,7 @@ import { WorkControl } from "@/components/work-control";
 import { OrderItemsEditor } from "@/components/order-items-editor";
 import { EditLockProvider } from "@/components/edit-lock";
 import { EDITABLE_STATUSES, OPEN_STATUSES, altered, paymentSummary, readyToHand, remainingSupport, settled, visibleTo } from "@/lib/orders";
-import { estimateWaistCm } from "@/lib/estimated-waist";
-import { recommendedSku, waistOutOfRange } from "@/lib/size-chart";
+import { recommendedSku } from "@/lib/size-chart";
 import { AutoRefresh } from "@/components/auto-refresh";
 import { PaymentPanel } from "@/components/payment-panel";
 import { OrderSlip, slipInclude } from "@/components/order-slip";
@@ -36,12 +35,11 @@ export default async function AdminOrderPage({ params, searchParams }: { params:
     include: { ...slipInclude, receipts: true, payments: { orderBy: { paidAt: "asc" }, include: { user: { select: { name: true } } } } },
   });
   if (!order) notFound();
-  const estimatedWaistCm = estimateWaistCm(order.student);
   order.items.sort((a, b) => byProduct(a.sku.product, b.sku.product));
   // 수령 완료·취소 전에는 품목을 더하고, 받아가지 않았고 수선이 들어가지 않은 줄은 고치거나 뺄 수 있다(각 API와 같은 기준)
   const editable = EDITABLE_STATUSES.includes(order.status);
   const skusByProduct = new Map<string, { id: string; size: string }[]>();
-  const sellable = editable ? (await prisma.schoolProduct.findMany({ where: { schoolId: order.student.schoolId }, select: { productId: true, price: true, gender: true, supportedQty: true, nameTagRequired: true, school: { select: { nameTagsEnabled: true } }, exchangesTo: { select: { toProductId: true } }, product: { select: { id: true, name: true, category: true, itemType: true, skus: { select: { id: true, size: true } }, pattern: { select: { season: true, waistSizeChart: true, sizes: { orderBy: { sortOrder: "asc" } } } } } } } })).sort((a, b) => byProduct(a.product, b.product)) : [];
+  const sellable = editable ? (await prisma.schoolProduct.findMany({ where: { schoolId: order.student.schoolId }, select: { productId: true, price: true, gender: true, supportedQty: true, nameTagRequired: true, school: { select: { nameTagsEnabled: true } }, exchangesTo: { select: { toProductId: true } }, product: { select: { id: true, name: true, category: true, itemType: true, skus: { select: { id: true, size: true } }, pattern: { select: { season: true, sizes: { orderBy: { sortOrder: "asc" } } } } } } } })).sort((a, b) => byProduct(a.product, b.product)) : [];
   for (const sp of sellable) skusByProduct.set(sp.product.id, sp.product.skus.toSorted((a, b) => bySize(a.size, b.size)));
   // 이미 들어간 줄(교체 수령 등 카드에 안 보이는 품목 포함)도 사이즈를 바꿀 수 있게 목록을 채운다
   const missing = editable ? order.items.map((i) => i.sku.productId).filter((pid) => !skusByProduct.has(pid)) : [];
@@ -53,7 +51,7 @@ export default async function AdminOrderPage({ params, searchParams }: { params:
   const visibleIds = new Set(sellable.filter((sp) => visibleTo(sp.gender, order.student.gender)).map((sp) => sp.productId));
   const purchaseTargets = sharedPurchaseTargets(sellable, visibleIds);
   const addable = sellable.filter((sp) => visibleIds.has(sp.productId) || purchaseTargets.has(sp.productId)).map((sp) => ({ id: sp.product.id, name: sp.product.name, price: sp.price, skus: skusByProduct.get(sp.product.id) ?? [],
-    recommendedSkuId: recommendedSku(sp.product.skus, sp.product.pattern.sizes, order.student.heightCm, order.student.weightKg, sp.product.pattern.waistSizeChart, estimatedWaistCm), supportLeft: supportLeft.get(policy.keyFor(sp.product.id)) ?? 0 }));
+    recommendedSkuId: recommendedSku(sp.product.skus, sp.product.pattern.sizes, order.student.heightCm, order.student.weightKg), supportLeft: supportLeft.get(policy.keyFor(sp.product.id)) ?? 0 }));
 
   // 담당별 탭: 시착 / 카운터(결제) / 재고 확인 / 수선·명찰 / 준비·수령(품목 수정 포함). 탭 이름 옆 숫자는 그 담당이 처리할 일.
   const workEditable = OPEN_STATUSES.includes(order.status);
@@ -73,17 +71,13 @@ export default async function AdminOrderPage({ params, searchParams }: { params:
   const tab = tabs.find((t) => t.key === wanted)?.key ?? "counter";
   // 시착: 학생 키·몸무게로 고른 추천 사이즈와 주문 사이즈를 나란히 보여 준다(사이즈 변경은 준비 담당이 품목 수정으로)
   const fitProducts = await prisma.product.findMany({ where: { id: { in: order.items.map((i) => i.sku.productId) } },
-    select: { id: true, skus: { select: { id: true, size: true } }, pattern: { select: { waistSizeChart: true, sizes: { orderBy: { sortOrder: "asc" } } } } } });
-  const recommendedSize = new Map(fitProducts.map((p) => { const id = recommendedSku(p.skus, p.pattern.sizes, order.student.heightCm, order.student.weightKg, p.pattern.waistSizeChart, estimatedWaistCm); return [p.id, p.skus.find((s) => s.id === id)?.size]; }));
-
-  // 추정 허리둘레가 허리둘레표 범위 밖이면 추천이 없으니, 옷을 준비하는 직원이 사이즈를 직접 확인하도록 표시한다
-  const needsCheck = new Set(fitProducts.filter((p) => waistOutOfRange(p.pattern.waistSizeChart, estimatedWaistCm)).map((p) => p.id));
-  const checkBadge = (i: { sku: { productId: string } }) => needsCheck.has(i.sku.productId) && <Badge size="small" variant="warning">스태프 확인 필요</Badge>;
+    select: { id: true, skus: { select: { id: true, size: true } }, pattern: { select: { sizes: { orderBy: { sortOrder: "asc" } } } } } });
+  const recommendedSize = new Map(fitProducts.map((p) => { const id = recommendedSku(p.skus, p.pattern.sizes, order.student.heightCm, order.student.weightKg); return [p.id, p.skus.find((s) => s.id === id)?.size]; }));
 
   type Item = (typeof order.items)[number];
   const lock = (i: Item) => (i.receivedQty > 0 ? "수령 완료 · 교환·환불 불가" : altered(i) ? "수선 진행 · 교환·환불 불가" : null);
   const itemCell = (i: Item) => (
-    <span className="whitespace-nowrap">{i.sku.product.name} <b>{i.sku.size}</b> × {i.quantity} {checkBadge(i)}
+    <span className="whitespace-nowrap">{i.sku.product.name} <b>{i.sku.size}</b> × {i.quantity}
       {i.alterationNote && <small className="block text-11 text-gray-500 whitespace-normal">수선: {i.alterationNote}</small>}</span>
   );
   const stateBadge = (i: Item) => { const s = itemState(order.status, i); return s ? <Badge size="small" variant={itemStateVariant(s)}>{s}</Badge> : <span className="text-12 text-gray-400">-</span>; };
@@ -115,7 +109,7 @@ export default async function AdminOrderPage({ params, searchParams }: { params:
   };
   const fitSize = (i: Item) => {
     const rec = recommendedSize.get(i.sku.productId);
-    return <span className="whitespace-nowrap"><b>{i.sku.size}</b>{rec && rec !== i.sku.size && <small className="ml-2 text-12 text-yellow-700">추천 {rec}</small>} {checkBadge(i)}</span>;
+    return <span className="whitespace-nowrap"><b>{i.sku.size}</b>{rec && rec !== i.sku.size && <small className="ml-2 text-12 text-yellow-700">추천 {rec}</small>}</span>;
   };
   const columns: Record<string, Column<Item>[]> = {
     fitting: [{ key: "item", header: "품목", render: (i) => <span className="whitespace-nowrap">{i.sku.product.name} × {i.quantity}</span> }, { key: "size", header: "주문 사이즈", render: fitSize }, { key: "alteration", header: "수선", render: (i) => work(i, "alteration") }],
