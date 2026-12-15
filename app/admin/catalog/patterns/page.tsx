@@ -7,7 +7,6 @@ import { Input } from "@/components/ui/Input";
 import { Table, type Column } from "@/components/ui/Table";
 import { ApiForm, DeleteButton } from "@/components/api-form";
 import { formatSizeChart } from "@/lib/size-chart";
-import { LinkDropdown } from "@/components/link-dropdown";
 import { staffPage } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
@@ -67,7 +66,7 @@ export default async function PatternsPage({ searchParams }: { searchParams: Pro
       omit: { image: true },
       orderBy: [{ name: "asc" }, { part: "asc" }, { gender: "asc" }, { season: "asc" }],
       include: {
-        products: { select: { id: true, name: true, skus: { select: { size: true } } }, orderBy: { name: "asc" } },
+        products: { select: { skus: { select: { size: true } }, schools: { select: { schoolId: true } } } },
         alterations: { select: { alterationTypeId: true, required: true, alterationType: { select: { name: true } } }, orderBy: { alterationType: { name: "asc" } } },
         sizes: { orderBy: { sortOrder: "asc" } },
       },
@@ -120,9 +119,16 @@ export default async function PatternsPage({ searchParams }: { searchParams: Pro
       },
     },
     {
-      key: "products", header: "사용 품목", render: (p) => p.products.length === 0 ? <span className="text-gray-400">없음</span> : (
-        <LinkDropdown label={`${p.products.length}개`} items={p.products.map((product) => ({ href: `/admin/catalog/products/${product.id}`, label: product.name }))} />
-      ),
+      // 패턴 하나를 여러 품목(학교별 상품)이 공유한다. 여기서 바꾼 내용이 미치는 범위를 숫자로 보여 주고, 품목 목록을 이 패턴으로 걸러 연다.
+      key: "products", header: "사용 품목", render: (p) => {
+        if (p.products.length === 0) return <Badge size="small" variant="default">미사용</Badge>;
+        const schools = new Set(p.products.flatMap(({ schools }) => schools.map(({ schoolId }) => schoolId))).size;
+        return (
+          <Link href={`/admin/catalog/products?pattern=${p.id}`} className="whitespace-nowrap text-primary-600 hover:underline">
+            품목 {p.products.length}개<small className="block text-11 text-gray-500">학교 {schools}곳</small>
+          </Link>
+        );
+      },
     },
     {
       key: "action", header: "관리", render: (p) => (
@@ -138,7 +144,8 @@ export default async function PatternsPage({ searchParams }: { searchParams: Pro
     <>
       <header>
         <h1 className="text-20 sm:text-24 font-bold text-gray-900">패턴 관리</h1>
-        <p className="mt-1 text-13 text-gray-500">옷본(패턴)을 상의·하의, 성별, 계절별로 등록합니다. 품목을 만들 때 여기서 등록한 패턴을 고릅니다.</p>
+        <p className="mt-1 text-13 text-gray-500">옷본(패턴)을 상의·하의, 성별, 계절별로 등록합니다. 패턴 하나를 여러 학교의 품목이 함께 씁니다.</p>
+        <p className="mt-0.5 text-13 text-gray-500">여기서 바꾼 이미지·수선·추천 사이즈표는 이 패턴을 쓰는 품목 모두에 적용됩니다. 판매 사이즈·가격은 <Link href="/admin/catalog/products" className="text-primary-600 hover:underline">품목</Link>에서 관리합니다.</p>
       </header>
       <details id="waist-size-draft" open={!editing} className="rounded-lg border border-gray-200 p-4">
         <summary className="cursor-pointer font-semibold text-gray-900">허리둘레 기준 사이즈 추천 초안</summary>
