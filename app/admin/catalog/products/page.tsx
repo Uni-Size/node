@@ -14,7 +14,6 @@ export const dynamic = "force-dynamic";
 
 const PAGE_SIZE = 20;
 const BASE = "/admin/catalog/products";
-const won = (n: number) => `${n.toLocaleString("ko-KR")}원`;
 const field = `${selectClass} w-auto!`;
 const input = "h-9 px-3 text-13 border border-gray-200 rounded-lg";
 
@@ -28,7 +27,7 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
         id: true, name: true, category: true, itemType: true,
         pattern: { select: { id: true, name: true, season: true, part: true, gender: true, _count: { select: { products: true } } } },
         skus: { select: { size: true } },
-        schools: { select: { schoolId: true, price: true, supportedQty: true, gender: true, school: { select: { name: true, year: true } } } },
+        schools: { select: { school: { select: { name: true, year: true } } } },
       },
     }),
     prisma.school.findMany({ orderBy: [{ year: "desc" }, { name: "asc" }], select: { id: true, name: true, year: true } }),
@@ -58,17 +57,10 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
       const sizes = p.skus.map((s) => s.size).sort(bySize);
       return <span className="whitespace-nowrap">{sizes.length}개<small className="block text-11 text-gray-500">{sizes[0]}{sizes.length > 1 && ` ~ ${sizes.at(-1)}`}</small></span>;
     } },
-    { key: "schools", header: "판매 학교 · 가격 · 지원", render: (p) => p.schools.length === 0 ? <span className="text-12 text-gray-400">학교 미지정</span> : (
-      <ul className="space-y-0.5">
-        {p.schools.map((sp) => (
-          <li key={sp.schoolId} className="whitespace-nowrap text-13">
-            <Link href={`/admin/catalog/schools/${sp.schoolId}`} className="hover:underline">{sp.school.name}({sp.school.year})</Link>
-            {" "}<b>{won(sp.price)}</b>
-            <small className="ml-1 text-11 text-gray-500">{genderLabel[sp.gender]}{sp.supportedQty > 0 && ` · 지원 ${sp.supportedQty}개`}</small>
-          </li>
-        ))}
-      </ul>
-    ) },
+    // 학교별 가격·지원은 품목 상세·학교 상세에서 본다. 여기선 개수만(마우스를 올리면 학교 이름).
+    { key: "schools", header: "판매 학교", render: (p) => p.schools.length === 0
+      ? <span className="text-12 text-gray-400">미지정</span>
+      : <span className="whitespace-nowrap" title={p.schools.map((sp) => `${sp.school.name}(${sp.school.year})`).join(", ")}>{p.schools.length}곳</span> },
   ];
 
   const select = (name: keyof ProductSearch, label: string, options: [string, string][]) => (
