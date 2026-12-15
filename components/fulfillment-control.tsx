@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { postJson } from "@/lib/api";
 import { ErrorMessage } from "@/components/ui/ErrorMessage";
 
-// 어드민 품목별 수령 방법 토글. 택배 주소는 주문서의 택배비 아래에서 입력·변경한다.
+// 어드민 품목별 수령 방법 토글. 택배 주소는 주문서의 결제 금액 위에서 입력·변경한다.
 export function FulfillmentControl({ id, fulfillment, editable }: { id: string; fulfillment: "PICKUP" | "DELIVERY"; editable: boolean }) {
   const router = useRouter();
   const [error, setError] = useState("");

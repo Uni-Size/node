@@ -47,7 +47,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
   const [found, total, active, ...counts] = await Promise.all([
     prisma.order.findMany({ where, ...(!tab.awaitingPayment && { take: LIMIT }), orderBy: { createdAt: tab.statuses ? "asc" : "desc" }, include: { student: { include: { school: true } }, items: true, payments: { select: { amount: true } } } }),
     prisma.order.count({ where }),
-    prisma.order.findMany({ where: { ...scope, status: { in: [...RESERVED_STATUSES] } }, select: { status: true, shippingFee: true, nameTagBundleQty: true, nameTagBundlePrice: true, items: { select: { quantity: true, supportedQty: true, unitPrice: true, nameTagAttachmentQty: true } }, payments: { select: { amount: true } } } }),
+    prisma.order.findMany({ where: { ...scope, status: { in: [...RESERVED_STATUSES] } }, select: { status: true, nameTagBundleQty: true, nameTagBundlePrice: true, items: { select: { quantity: true, supportedQty: true, unitPrice: true, nameTagAttachmentQty: true } }, payments: { select: { amount: true } } } }),
     ...tabs.map((t) => t.awaitingPayment ? Promise.resolve(0) : prisma.order.count({ where: { ...scope, ...(t.statuses && { status: { in: t.statuses } }) } })),
   ]);
   const orders = tab.awaitingPayment ? found.filter(awaiting).slice(0, LIMIT) : found;
@@ -66,7 +66,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
     { key: "student", header: "학생", render: (o) => o.student.name },
     ...(school ? [] : [{ key: "school", header: "학교", render: (o: (typeof orders)[number]) => o.student.school.name }]),
     { key: "qty", header: "품목", render: (o) => `${o.items.reduce((sum, item) => sum + item.quantity, 0)}개` },
-    { key: "amount", header: "금액", render: (o) => `${o.items.reduce((sum, item) => sum + (item.quantity - item.supportedQty) * item.unitPrice, o.shippingFee).toLocaleString("ko-KR")}원` },
+    { key: "amount", header: "금액", render: (o) => `${o.items.reduce((sum, item) => sum + (item.quantity - item.supportedQty) * item.unitPrice, 0).toLocaleString("ko-KR")}원` },
     { key: "status", header: "상태", render: (o) => <Badge size="small" variant={statusVariant(o.status)}>{orderStatusLabel[o.status]}</Badge> },
     { key: "payment", header: "결제", render: (o) => { const p = paymentSummary(o).state; return (RESERVED_STATUSES as readonly string[]).includes(o.status) || p === "PAID" || p === "REFUND" ? <Badge size="small" variant={paymentVariant[p]}>{paymentStateLabel[p]}</Badge> : <span className="text-12 text-gray-400">-</span>; } },
     { key: "action", header: "처리", render: (o) => o.status === "PREPARING" && !awaiting(o)
