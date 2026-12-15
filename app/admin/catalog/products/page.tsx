@@ -2,6 +2,7 @@ import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 import { Table, type Column } from "@/components/ui/Table";
 import { Button, buttonClass } from "@/components/ui/Button";
+import { SeasonBadge } from "@/components/ui/Badge";
 import { staffPage } from "@/lib/auth";
 import { Scissors } from "lucide-react";
 import { byProduct, bySize, genderLabel, partLabel, patternLabel, seasonLabel, selectClass } from "@/lib/presentation";
@@ -48,12 +49,12 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
   type Row = (typeof rows)[number];
   const columns: Column<Row>[] = [
     { key: "name", header: "품목", render: (p) => <Link href={`${BASE}/${p.id}`} className="font-semibold text-primary-600 hover:underline">{p.name}</Link> },
-    { key: "kind", header: "분류", render: (p) => <span className="whitespace-nowrap">{p.category} · {p.itemType}</span> },
+    { key: "kind", header: "분류", render: (p) => <span className="inline-flex items-center gap-1.5 whitespace-nowrap"><SeasonBadge season={p.pattern.season} />{p.category} · {p.itemType}</span> },
     // 패턴은 여러 품목이 함께 쓰는 옷본: 이름은 패턴 화면으로, 공유 수는 같은 패턴 품목 목록으로 보낸다
     { key: "pattern", header: "패턴", render: (p) => (
       <span className="whitespace-nowrap">
         <Link href={`/admin/catalog/patterns?edit=${p.pattern.id}`} className="inline-flex items-center gap-1 hover:underline"><Scissors className="w-3.5 h-3.5 text-gray-400" />{p.pattern.name}</Link>
-        <small className="block text-11 text-gray-500">{seasonLabel[p.pattern.season]} · {partLabel[p.pattern.part]} · {genderLabel[p.pattern.gender]}</small>
+        <small className="block text-11 text-gray-500">{partLabel[p.pattern.part]} · {genderLabel[p.pattern.gender]}</small>
         {p.pattern._count.products > 1 && params.pattern !== p.pattern.id && (
           <Link href={`${BASE}?pattern=${p.pattern.id}`} className="block text-11 text-primary-600 hover:underline">품목 {p.pattern._count.products}개가 공유</Link>
         )}

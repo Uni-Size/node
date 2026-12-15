@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { bySize, patternLabel } from "@/lib/presentation";
 import { Scissors } from "lucide-react";
-import { Badge } from "@/components/ui/Badge";
+import { Badge, SeasonBadge } from "@/components/ui/Badge";
 import { Input } from "@/components/ui/Input";
 import { DeleteButton, ModalForm } from "@/components/api-form";
 import { ProductFields } from "@/components/product-fields";
@@ -48,7 +48,7 @@ export default async function ProductDetailPage({ params, searchParams }: {
         <div>
           <h1 className="flex flex-wrap items-center gap-x-2 text-20 sm:text-24 font-bold text-gray-900">
             <BackLink href={listHref} label={fromSchool ? "이 학교 품목 목록" : "품목 목록"} />
-            {product.name} <small className="text-14 font-medium text-gray-500">{product.category} · {product.itemType}</small></h1>
+            {product.name} <SeasonBadge season={product.pattern.season} /> <small className="text-14 font-medium text-gray-500">{product.category} · {product.itemType}</small></h1>
           <p className="mt-1 text-13 text-gray-500">
             판매 학교:{" "}
             {product.schools.length === 0 ? "없음" : product.schools.map((sp, i) => (
