@@ -3,16 +3,15 @@ import { BackLink } from "@/components/back-link";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import type { Season } from "@prisma/client";
-import { byProduct, genderLabel, partLabel, seasonLabel, selectClass } from "@/lib/presentation";
+import { byProduct, partLabel, seasonLabel, selectClass } from "@/lib/presentation";
 import { buttonClass } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { Table, type Column } from "@/components/ui/Table";
 import { ApiForm, DeleteButton, ModalForm } from "@/components/api-form";
 import { RouteDialog } from "@/components/route-dialog";
 import { ProductFields } from "@/components/product-fields";
-import { PatternCell } from "@/components/pattern-cell";
-import { LinkList } from "@/components/school-list";
-import { GenderBadge } from "@/components/ui/Badge";
+import { GenderCell, PatternCell, ProductCell } from "@/components/catalog-cells";
+import { ProductList } from "@/components/link-list";
 import { supportPolicy } from "@/lib/support-policy";
 import { staffPage } from "@/lib/auth";
 
@@ -46,9 +45,9 @@ export default async function SchoolDetailPage({ params, searchParams }: { param
   const policy = supportPolicy(school.products);
 
   const columns: Column<(typeof school.products)[number]>[] = [
-    { key: "name", header: "품목", render: (sp) => <><Link href={`/admin/catalog/products/${sp.productId}?school=${id}`} className="font-semibold text-primary-600 hover:underline">{sp.product.name}</Link><small className="block text-11 text-gray-500">{sp.product.category} · {sp.product.itemType}</small></> },
+    { key: "name", header: "품목", render: (sp) => <ProductCell product={sp.product} school={id} /> },
     // 이 학교 주문 화면에 보이는 학생 성별. 패턴 성별과 다를 때만(예: 공용 패턴 바지를 남학생에게만) 패턴 값을 덧붙인다
-    { key: "gender", header: "성별", render: (sp) => <span className="whitespace-nowrap"><GenderBadge gender={sp.gender} />{sp.gender !== sp.product.pattern.gender && <small className="block text-11 text-gray-500">패턴 {genderLabel[sp.product.pattern.gender]}</small>}</span> },
+    { key: "gender", header: "성별", render: (sp) => <GenderCell gender={sp.gender} pattern={sp.product.pattern.gender} /> },
     { key: "pattern", header: "패턴", render: (sp) => <PatternCell pattern={sp.product.pattern} productId={sp.productId} /> },
     { key: "price", header: "가격(원)", render: (sp) => sp.price.toLocaleString("ko-KR") },
     { key: "supported", header: "지원", render: (sp) => {
@@ -61,7 +60,7 @@ export default async function SchoolDetailPage({ params, searchParams }: { param
       if (school.nameTagsEnabled) return "필수";
       return <span className="whitespace-nowrap" title="품목은 부착 필수로 설정되어 있고 학교는 명찰을 사용하지 않습니다.">필수 · 미사용</span>;
     } },
-    { key: "exchange", header: "교체 수령", render: (sp) => <LinkList items={sp.exchangesTo.map((e) => ({ href: `/admin/catalog/products/${e.toProductId}?school=${id}`, label: nameOf.get(e.toProductId) ?? "" }))} /> },
+    { key: "exchange", header: "교체 수령", render: (sp) => <ProductList school={id} products={sp.exchangesTo.map((e) => ({ id: e.toProductId, name: nameOf.get(e.toProductId) ?? "" }))} /> },
     {
       key: "action", header: "관리", render: (sp) => (
         <div className="flex items-start gap-3">

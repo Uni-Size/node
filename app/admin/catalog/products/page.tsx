@@ -2,8 +2,8 @@ import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 import { Table, type Column } from "@/components/ui/Table";
 import { Button, buttonClass } from "@/components/ui/Button";
-import { PatternCell } from "@/components/pattern-cell";
-import { SchoolList } from "@/components/school-list";
+import { PatternCell, ProductCell } from "@/components/catalog-cells";
+import { SchoolList } from "@/components/link-list";
 import { GenderBadge, SeasonBadge } from "@/components/ui/Badge";
 import { staffPage } from "@/lib/auth";
 import { Scissors } from "lucide-react";
@@ -49,7 +49,7 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
 
   type Row = (typeof rows)[number];
   const columns: Column<Row>[] = [
-    { key: "name", header: "품목", render: (p) => <><Link href={`${BASE}/${p.id}`} className="font-semibold text-primary-600 hover:underline">{p.name}</Link><small className="block text-11 text-gray-500">{p.category} · {p.itemType}</small></> },
+    { key: "name", header: "품목", render: (p) => <ProductCell product={p} /> },
     { key: "season", header: "계절", render: (p) => <SeasonBadge season={p.pattern.season} /> },
     { key: "gender", header: "성별", render: (p) => <GenderBadge gender={p.pattern.gender} /> },
     { key: "pattern", header: "패턴", render: (p) => <PatternCell pattern={p.pattern} productId={p.id} showSiblings={params.pattern !== p.pattern.id} group={`product-${p.id}`} /> },

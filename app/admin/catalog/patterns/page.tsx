@@ -7,7 +7,7 @@ import { Input } from "@/components/ui/Input";
 import { Table, type Column } from "@/components/ui/Table";
 import { ApiForm, DeleteButton } from "@/components/api-form";
 import { formatSizeChart } from "@/lib/size-chart";
-import { LinkList, SchoolList } from "@/components/school-list";
+import { ProductList, SchoolList } from "@/components/link-list";
 import { staffPage } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
@@ -125,7 +125,7 @@ export default async function PatternsPage({ searchParams }: { searchParams: Pro
       // 패턴 하나를 여러 품목(학교별 상품)이 공유한다. 여기서 바꾼 내용이 미치는 품목을 상자로(2개 + '외 N').
       key: "products", header: "사용 품목", render: (p) => p.products.length === 0
         ? <Badge size="small" variant="default">미사용</Badge>
-        : <LinkList items={p.products.map(({ id, name }) => ({ href: `/admin/catalog/products/${id}`, label: name }))} group={`pattern-${p.id}`} />,
+        : <ProductList ordered products={p.products} group={`pattern-${p.id}`} />,
     },
     {
       // 사용 품목과 같은 순서: 정렬된 품목을 따라 그 품목의 학교를 처음 나온 순서로
