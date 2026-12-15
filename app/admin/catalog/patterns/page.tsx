@@ -2,12 +2,12 @@ import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 import { bySize, genderLabel, partLabel, seasonLabel, selectClass } from "@/lib/presentation";
 import { imageTypes } from "@/lib/schemas";
-import { Badge } from "@/components/ui/Badge";
+import { Badge, GenderBadge, SeasonBadge } from "@/components/ui/Badge";
 import { Input } from "@/components/ui/Input";
 import { Table, type Column } from "@/components/ui/Table";
 import { ApiForm, DeleteButton } from "@/components/api-form";
 import { formatSizeChart } from "@/lib/size-chart";
-import { LinkDropdown } from "@/components/link-dropdown";
+import { ProductList, SchoolList } from "@/components/link-list";
 import { staffPage } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
@@ -67,13 +67,15 @@ export default async function PatternsPage({ searchParams }: { searchParams: Pro
       omit: { image: true },
       orderBy: [{ name: "asc" }, { part: "asc" }, { gender: "asc" }, { season: "asc" }],
       include: {
-        products: { select: { id: true, name: true, skus: { select: { size: true } } }, orderBy: { name: "asc" } },
+        products: { select: { id: true, name: true, skus: { select: { size: true } }, schools: { select: { school: { select: { id: true, name: true, year: true } } } } } },
         alterations: { select: { alterationTypeId: true, required: true, alterationType: { select: { name: true } } }, orderBy: { alterationType: { name: "asc" } } },
         sizes: { orderBy: { sortOrder: "asc" } },
       },
     }),
     prisma.alterationType.findMany({ orderBy: { name: "asc" }, include: { _count: { select: { patterns: true } } } }),
   ]);
+  // 사용 품목·사용 학교 칸이 같은 순서를 쓰도록 품목을 한 번 정렬해 둔다
+  for (const p of rows) p.products.sort((a, b) => a.name.localeCompare(b.name, "ko"));
   // 이미지 바이트는 목록에서 빼고, 있는지만 본다.
   const withImage = new Set(rows.filter((p) => p.imageType).map((p) => p.id));
   const editing = rows.find((p) => p.id === edit);
@@ -88,8 +90,8 @@ export default async function PatternsPage({ searchParams }: { searchParams: Pro
     },
     { key: "name", header: "패턴", render: (p) => <b className="font-semibold">{p.name}</b> },
     { key: "part", header: "상하의", render: (p) => partLabel[p.part] },
-    { key: "gender", header: "성별", render: (p) => genderLabel[p.gender] },
-    { key: "season", header: "계절", render: (p) => <Badge size="small" variant={p.season === "WINTER" ? "info" : "warning"}>{seasonLabel[p.season]}</Badge> },
+    { key: "gender", header: "성별", render: (p) => <GenderBadge gender={p.gender} /> },
+    { key: "season", header: "계절", render: (p) => <SeasonBadge season={p.season} /> },
     {
       key: "alterations", header: "수선", render: (p) => p.alterations.length === 0 ? <span className="text-gray-400">불가</span> : (
         <div className="flex flex-wrap gap-1">
@@ -105,10 +107,10 @@ export default async function PatternsPage({ searchParams }: { searchParams: Pro
         return (
           <div className="whitespace-nowrap">
             <div title={sizes.join(", ")}>
-              판매 {first === undefined ? "사이즈 없음" : first === last ? first : `${first} ~ ${last} (${sizes.length}개)`}
+              {first === undefined ? "사이즈 없음" : first === last ? first : `${first} ~ ${last}`}
             </div>
             <small className="text-gray-500" title={formatSizeChart(p.sizes)}>
-              {p.waistSizeChart ? "허리둘레 추천표 등록" : p.sizes.length ? `추천표 ${p.sizes.length}개` : "추천표 미등록"}
+              {p.waistSizeChart ? "허리둘레 추천표 등록" : p.sizes.length ? `추천표 ${p.sizes.length}` : "추천표 미등록"}
             </small>
             {waistDraftItems.some(({ matches }) => matches(p.name)) && (
               <Link href={`/admin/catalog/patterns?edit=${p.id}#pattern-size-draft`} className="block text-12 text-primary-600 hover:underline">
@@ -120,9 +122,14 @@ export default async function PatternsPage({ searchParams }: { searchParams: Pro
       },
     },
     {
-      key: "products", header: "사용 품목", render: (p) => p.products.length === 0 ? <span className="text-gray-400">없음</span> : (
-        <LinkDropdown label={`${p.products.length}개`} items={p.products.map((product) => ({ href: `/admin/catalog/products/${product.id}`, label: product.name }))} />
-      ),
+      // 패턴 하나를 여러 품목(학교별 상품)이 공유한다. 여기서 바꾼 내용이 미치는 품목을 상자로(2개 + '외 N').
+      key: "products", header: "사용 품목", render: (p) => p.products.length === 0
+        ? <Badge size="small" variant="default">미사용</Badge>
+        : <ProductList ordered products={p.products} group={`pattern-${p.id}`} />,
+    },
+    {
+      // 사용 품목과 같은 순서: 정렬된 품목을 따라 그 품목의 학교를 처음 나온 순서로
+      key: "schools", header: "사용 학교", render: (p) => <SchoolList ordered group={`pattern-${p.id}`} schools={p.products.flatMap(({ schools }) => schools.map(({ school }) => school).sort((a, b) => a.name.localeCompare(b.name, "ko")))} />,
     },
     {
       key: "action", header: "관리", render: (p) => (
@@ -138,7 +145,8 @@ export default async function PatternsPage({ searchParams }: { searchParams: Pro
     <>
       <header>
         <h1 className="text-20 sm:text-24 font-bold text-gray-900">패턴 관리</h1>
-        <p className="mt-1 text-13 text-gray-500">옷본(패턴)을 상의·하의, 성별, 계절별로 등록합니다. 품목을 만들 때 여기서 등록한 패턴을 고릅니다.</p>
+        <p className="mt-1 text-13 text-gray-500">옷본(패턴)을 상의·하의, 성별, 계절별로 등록합니다. 패턴 하나를 여러 학교의 품목이 함께 씁니다.</p>
+        <p className="mt-0.5 text-13 text-gray-500">여기서 바꾼 이미지·수선·추천 사이즈표는 이 패턴을 쓰는 품목 모두에 적용됩니다. 판매 사이즈·가격은 <Link href="/admin/catalog/products" className="text-primary-600 hover:underline">품목</Link>에서 관리합니다.</p>
       </header>
       <details id="waist-size-draft" open={!editing} className="rounded-lg border border-gray-200 p-4">
         <summary className="cursor-pointer font-semibold text-gray-900">허리둘레 기준 사이즈 추천 초안</summary>

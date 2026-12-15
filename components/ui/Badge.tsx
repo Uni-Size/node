@@ -1,4 +1,6 @@
 import type { ReactNode } from 'react';
+import type { PatternGender, Season } from '@prisma/client';
+import { genderLabel, seasonLabel } from '@/lib/presentation';
 
 export interface BadgeProps {
   children: ReactNode;
@@ -30,3 +32,14 @@ export const Badge = ({
     </span>
   );
 };
+
+// 계절은 패턴 값이지만 품목·패턴 화면 모두에서 같은 색으로 보여 준다(동복 파랑, 하복 노랑)
+export const SeasonBadge = ({ season }: { season: Season }) => (
+  <Badge size="small" variant={season === "WINTER" ? "info" : "warning"}>{seasonLabel[season]}</Badge>
+);
+
+// 성별: 남 초록(동복 파랑과 구분), 여 빨강(연한 톤), 공용 회색
+const genderVariant: Record<PatternGender, BadgeProps['variant']> = { MALE: 'success', FEMALE: 'error', UNISEX: 'default' };
+export const GenderBadge = ({ gender }: { gender: PatternGender }) => (
+  <Badge size="small" variant={genderVariant[gender]}>{genderLabel[gender]}</Badge>
+);

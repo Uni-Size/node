@@ -3,13 +3,15 @@ import { BackLink } from "@/components/back-link";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import type { Season } from "@prisma/client";
-import { byProduct, genderLabel, partLabel, seasonLabel, selectClass } from "@/lib/presentation";
+import { byProduct, partLabel, seasonLabel, selectClass } from "@/lib/presentation";
 import { buttonClass } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { Table, type Column } from "@/components/ui/Table";
 import { ApiForm, DeleteButton, ModalForm } from "@/components/api-form";
 import { RouteDialog } from "@/components/route-dialog";
 import { ProductFields } from "@/components/product-fields";
+import { GenderCell, PatternCell, ProductCell } from "@/components/catalog-cells";
+import { ProductList } from "@/components/link-list";
 import { supportPolicy } from "@/lib/support-policy";
 import { staffPage } from "@/lib/auth";
 
@@ -22,7 +24,7 @@ export default async function SchoolDetailPage({ params, searchParams }: { param
   const [school, allProducts, patterns] = await Promise.all([
     prisma.school.findUnique({
       where: { id },
-      include: { products: { include: { product: { include: { _count: { select: { skus: true } }, pattern: { select: { part: true, season: true } } } }, exchangesTo: { select: { toProductId: true } } }, orderBy: { product: { name: "asc" } } } },
+      include: { products: { include: { product: { include: { pattern: { select: { id: true, name: true, part: true, season: true, gender: true, products: { select: { id: true, name: true } } } } } }, exchangesTo: { select: { toProductId: true } } }, orderBy: { product: { name: "asc" } } } },
     }),
     prisma.product.findMany({ select: { id: true, name: true, category: true, itemType: true, pattern: { select: { season: true } } } }).then((ps) => ps.sort(byProduct)),
     addingRequested ? prisma.pattern.findMany({
@@ -43,22 +45,22 @@ export default async function SchoolDetailPage({ params, searchParams }: { param
   const policy = supportPolicy(school.products);
 
   const columns: Column<(typeof school.products)[number]>[] = [
-    { key: "name", header: "품목", render: (sp) => <Link href={`/admin/catalog/products/${sp.productId}?school=${id}`} className="font-semibold text-primary-600 hover:underline">{sp.product.name}</Link> },
-    { key: "category", header: "분류", render: (sp) => `${sp.product.category} · ${sp.product.itemType}` },
-    { key: "skus", header: "사이즈", render: (sp) => `${sp.product._count.skus}개` },
-    { key: "price", header: "가격", render: (sp) => `${sp.price.toLocaleString("ko-KR")}원` },
-    { key: "gender", header: "대상", render: (sp) => genderLabel[sp.gender] },
+    { key: "name", header: "품목", render: (sp) => <ProductCell product={sp.product} school={id} /> },
+    // 이 학교 주문 화면에 보이는 학생 성별. 패턴 성별과 다를 때만(예: 공용 패턴 바지를 남학생에게만) 패턴 값을 덧붙인다
+    { key: "gender", header: "성별", render: (sp) => <GenderCell gender={sp.gender} pattern={sp.product.pattern.gender} /> },
+    { key: "pattern", header: "패턴", render: (sp) => <PatternCell pattern={sp.product.pattern} productId={sp.productId} group={`school-product-${sp.productId}`} /> },
+    { key: "price", header: "가격(원)", render: (sp) => sp.price.toLocaleString("ko-KR") },
     { key: "supported", header: "지원", render: (sp) => {
       const key = policy.keyFor(sp.productId);
-      if (policy.sharedKeys.has(key) && policy.limits.get(key)) return "공통 1개";
-      return sp.supportedQty > 0 ? `${sp.supportedQty}개` : <span className="text-gray-400">-</span>;
+      if (policy.sharedKeys.has(key) && policy.limits.get(key)) return "공통 1";
+      return sp.supportedQty > 0 ? sp.supportedQty : <span className="text-gray-400">-</span>;
     } },
     { key: "nameTag", header: "명찰 부착", render: (sp) => {
       if (!sp.nameTagRequired) return <span className="text-gray-400">-</span>;
       if (school.nameTagsEnabled) return "필수";
       return <span className="whitespace-nowrap" title="품목은 부착 필수로 설정되어 있고 학교는 명찰을 사용하지 않습니다.">필수 · 미사용</span>;
     } },
-    { key: "exchange", header: "교체 수령", render: (sp) => (sp.exchangesTo.length > 0 ? sp.exchangesTo.map((e) => nameOf.get(e.toProductId)).join(", ") : <span className="text-gray-400">-</span>) },
+    { key: "exchange", header: "교체 수령", render: (sp) => <ProductList school={id} group={`school-product-${sp.productId}`} products={sp.exchangesTo.map((e) => ({ id: e.toProductId, name: nameOf.get(e.toProductId) ?? "" }))} /> },
     {
       key: "action", header: "관리", render: (sp) => (
         <div className="flex items-start gap-3">
