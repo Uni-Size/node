@@ -104,7 +104,7 @@ export default async function PatternsPage({ searchParams }: { searchParams: Pro
         return (
           <div className="whitespace-nowrap">
             <div title={sizes.join(", ")}>
-              판매 {first === undefined ? "사이즈 없음" : first === last ? first : `${first} ~ ${last} (${sizes.length})`}
+              {first === undefined ? "사이즈 없음" : first === last ? first : `${first} ~ ${last}`}
             </div>
             <small className="text-gray-500" title={formatSizeChart(p.sizes)}>
               {p.waistSizeChart ? "허리둘레 추천표 등록" : p.sizes.length ? `추천표 ${p.sizes.length}` : "추천표 미등록"}
