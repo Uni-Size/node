@@ -55,7 +55,7 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
     { key: "skus", header: "사이즈", render: (p) => {
       if (!p.skus.length) return <span className="text-12 text-red-500">없음</span>;
       const sizes = p.skus.map((s) => s.size).sort(bySize);
-      return <span className="whitespace-nowrap">{sizes.length}<small className="block text-11 text-gray-500">{sizes[0]}{sizes.length > 1 && ` ~ ${sizes.at(-1)}`}</small></span>;
+      return <span className="whitespace-nowrap" title={sizes.join(", ")}>{sizes[0]}{sizes.length > 1 && ` ~ ${sizes.at(-1)}`}</span>;
     } },
     // 학교별 가격·지원은 품목 상세·학교 상세에서 본다. 여기선 개수만(마우스를 올리면 학교 이름).
     { key: "schools", header: "판매 학교", render: (p) => p.schools.length === 0
