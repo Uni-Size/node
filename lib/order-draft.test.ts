@@ -49,4 +49,13 @@ describe("주문 임시 입력", () => {
     expect(restoreOrderDraft([product], "{broken")).toEqual(restoreOrderDraft([product]));
     expect(restoreOrderDraft([product]).rows.pants.skuId).toBe("");
   });
+
+  it("지원 없는 품목의 수량을 0으로 변경하면 초안 복원 후에도 유지한다", () => {
+    const optional = { ...product, supported: 0 };
+    const saved = restoreOrderDraft([optional]);
+    saved.rows.pants.skuId = "size-68";
+    saved.rows.pants.extra = 0;
+
+    expect(restoreOrderDraft([optional], JSON.stringify(saved)).rows.pants.extra).toBe(0);
+  });
 });
