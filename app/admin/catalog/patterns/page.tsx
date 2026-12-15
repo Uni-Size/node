@@ -7,7 +7,7 @@ import { Input } from "@/components/ui/Input";
 import { Table, type Column } from "@/components/ui/Table";
 import { ApiForm, DeleteButton } from "@/components/api-form";
 import { formatSizeChart } from "@/lib/size-chart";
-import { SchoolList } from "@/components/school-list";
+import { LinkList, SchoolList } from "@/components/school-list";
 import { staffPage } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
@@ -67,7 +67,7 @@ export default async function PatternsPage({ searchParams }: { searchParams: Pro
       omit: { image: true },
       orderBy: [{ name: "asc" }, { part: "asc" }, { gender: "asc" }, { season: "asc" }],
       include: {
-        products: { select: { skus: { select: { size: true } }, schools: { select: { school: { select: { id: true, name: true, year: true } } } } } },
+        products: { select: { id: true, name: true, skus: { select: { size: true } }, schools: { select: { school: { select: { id: true, name: true, year: true } } } } } },
         alterations: { select: { alterationTypeId: true, required: true, alterationType: { select: { name: true } } }, orderBy: { alterationType: { name: "asc" } } },
         sizes: { orderBy: { sortOrder: "asc" } },
       },
@@ -120,10 +120,10 @@ export default async function PatternsPage({ searchParams }: { searchParams: Pro
       },
     },
     {
-      // 패턴 하나를 여러 품목(학교별 상품)이 공유한다. 여기서 바꾼 내용이 미치는 범위를 숫자로 보여 주고, 품목 목록을 이 패턴으로 걸러 연다.
+      // 패턴 하나를 여러 품목(학교별 상품)이 공유한다. 여기서 바꾼 내용이 미치는 품목을 상자로(2개 + '외 N').
       key: "products", header: "사용 품목", render: (p) => p.products.length === 0
         ? <Badge size="small" variant="default">미사용</Badge>
-        : <Link href={`/admin/catalog/products?pattern=${p.id}`} className="text-primary-600 hover:underline">{p.products.length}</Link>,
+        : <LinkList items={p.products.toSorted((a, b) => a.name.localeCompare(b.name, "ko")).map(({ id, name }) => ({ href: `/admin/catalog/products/${id}`, label: name }))} />,
     },
     {
       key: "schools", header: "사용 학교", render: (p) => <SchoolList schools={p.products.flatMap(({ schools }) => schools.map(({ school }) => school))} />,
