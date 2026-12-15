@@ -2,8 +2,12 @@ import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 import { Table, type Column } from "@/components/ui/Table";
 import { Button, buttonClass } from "@/components/ui/Button";
+import { PatternCell, ProductCell } from "@/components/catalog-cells";
+import { SchoolList } from "@/components/link-list";
+import { GenderBadge, SeasonBadge } from "@/components/ui/Badge";
 import { staffPage } from "@/lib/auth";
-import { byProduct, bySize, genderLabel, partLabel, seasonLabel, selectClass } from "@/lib/presentation";
+import { Scissors } from "lucide-react";
+import { byProduct, bySize, genderLabel, partLabel, patternLabel, seasonLabel, selectClass } from "@/lib/presentation";
 import { Pagination, pageHref, pageOf } from "@/components/pagination";
 import { activeFilters, PRODUCT_STATUSES, productSearchWhere, type ProductSearch } from "@/lib/product-search";
 
@@ -11,26 +15,27 @@ export const dynamic = "force-dynamic";
 
 const PAGE_SIZE = 20;
 const BASE = "/admin/catalog/products";
-const won = (n: number) => `${n.toLocaleString("ko-KR")}원`;
 const field = `${selectClass} w-auto!`;
 const input = "h-9 px-3 text-13 border border-gray-200 rounded-lg";
 
 export default async function ProductsPage({ searchParams }: { searchParams: Promise<ProductSearch & { page?: string }> }) {
   await staffPage();
   const params = await searchParams;
-  const [found, schools, kinds] = await Promise.all([
+  const [found, schools, kinds, patterns] = await Promise.all([
     prisma.product.findMany({
       where: productSearchWhere(params),
       select: {
         id: true, name: true, category: true, itemType: true,
-        pattern: { select: { name: true, season: true, part: true, gender: true } },
+        pattern: { select: { id: true, name: true, season: true, part: true, gender: true, products: { select: { id: true, name: true } } } },
         skus: { select: { size: true } },
-        schools: { select: { schoolId: true, price: true, supportedQty: true, gender: true, school: { select: { name: true, year: true } } } },
+        schools: { select: { school: { select: { id: true, name: true, year: true } } } },
       },
     }),
     prisma.school.findMany({ orderBy: [{ year: "desc" }, { name: "asc" }], select: { id: true, name: true, year: true } }),
     prisma.product.findMany({ distinct: ["category", "itemType"], select: { category: true, itemType: true } }),
+    prisma.pattern.findMany({ omit: { image: true }, orderBy: [{ name: "asc" }, { part: "asc" }, { gender: "asc" }, { season: "asc" }] }),
   ]);
+  const pattern = patterns.find((p) => p.id === params.pattern);
   // ponytail: 매장 품목 순서(byProduct)는 DB로 못 정렬해서 걸린 품목을 다 불러와 정렬한 뒤 자른다. 품목이 수천 개가 되면 정렬 키를 컬럼으로 저장한다.
   const products = found.sort(byProduct);
   const pages = Math.max(1, Math.ceil(products.length / PAGE_SIZE));
@@ -44,25 +49,19 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
 
   type Row = (typeof rows)[number];
   const columns: Column<Row>[] = [
-    { key: "name", header: "품목", render: (p) => <Link href={`${BASE}/${p.id}`} className="font-semibold text-primary-600 hover:underline">{p.name}</Link> },
-    { key: "kind", header: "분류", render: (p) => <span className="whitespace-nowrap">{p.category} · {p.itemType}</span> },
-    { key: "pattern", header: "패턴", render: (p) => <span className="whitespace-nowrap">{p.pattern.name}<small className="block text-11 text-gray-500">{seasonLabel[p.pattern.season]} · {partLabel[p.pattern.part]} · {genderLabel[p.pattern.gender]}</small></span> },
+    { key: "name", header: "품목", render: (p) => <ProductCell product={p} /> },
+    { key: "season", header: "계절", render: (p) => <SeasonBadge season={p.pattern.season} /> },
+    { key: "gender", header: "성별", render: (p) => <GenderBadge gender={p.pattern.gender} /> },
+    { key: "pattern", header: "패턴", render: (p) => <PatternCell pattern={p.pattern} productId={p.id} showSiblings={params.pattern !== p.pattern.id} group={`product-${p.id}`} /> },
     { key: "skus", header: "사이즈", render: (p) => {
       if (!p.skus.length) return <span className="text-12 text-red-500">없음</span>;
       const sizes = p.skus.map((s) => s.size).sort(bySize);
-      return <span className="whitespace-nowrap">{sizes.length}개<small className="block text-11 text-gray-500">{sizes[0]}{sizes.length > 1 && ` ~ ${sizes.at(-1)}`}</small></span>;
+      return <span className="whitespace-nowrap" title={sizes.join(", ")}>{sizes[0]}{sizes.length > 1 && ` ~ ${sizes.at(-1)}`}</span>;
     } },
-    { key: "schools", header: "판매 학교 · 가격 · 지원", render: (p) => p.schools.length === 0 ? <span className="text-12 text-gray-400">학교 미지정</span> : (
-      <ul className="space-y-0.5">
-        {p.schools.map((sp) => (
-          <li key={sp.schoolId} className="whitespace-nowrap text-13">
-            <Link href={`/admin/catalog/schools/${sp.schoolId}`} className="hover:underline">{sp.school.name}({sp.school.year})</Link>
-            {" "}<b>{won(sp.price)}</b>
-            <small className="ml-1 text-11 text-gray-500">{genderLabel[sp.gender]}{sp.supportedQty > 0 && ` · 지원 ${sp.supportedQty}개`}</small>
-          </li>
-        ))}
-      </ul>
-    ) },
+    // 학교별 가격·지원은 품목 상세·학교 상세에서 본다
+    { key: "schools", header: "판매 학교", render: (p) => p.schools.length === 0
+      ? <span className="text-12 text-gray-400">미지정</span>
+      : <SchoolList schools={p.schools.map(({ school }) => school)} group={`product-${p.id}`} /> },
   ];
 
   const select = (name: keyof ProductSearch, label: string, options: [string, string][]) => (
@@ -77,7 +76,8 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
     <>
       <header>
         <h1 className="text-20 sm:text-24 font-bold text-gray-900">품목 관리</h1>
-        <p className="mt-1 text-13 text-gray-500">전체 품목입니다. 학교별 가격·지원 수량은 판매 학교를 눌러 관리합니다.</p>
+        <p className="mt-1 text-13 text-gray-500">학교에 판매하는 상품입니다. 이름·분류·판매 사이즈는 품목마다, 학교별 가격·지원 수량은 판매 학교에서 관리합니다.</p>
+        <p className="mt-0.5 text-13 text-gray-500">옷본 이미지·수선·추천 사이즈표는 품목이 따르는 <Link href="/admin/catalog/patterns" className="text-primary-600 hover:underline">패턴</Link>에서 관리하며, 같은 패턴의 품목 모두에 적용됩니다.</p>
       </header>
 
       {/* GET 폼: 조건이 주소에 남아 새로고침·뒤로 가기·공유해도 유지된다. 검색하면 1페이지부터.
@@ -93,6 +93,7 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
           {select("year", "학년도", years.map((y) => [String(y), `${y}학년도`]))}
           {select("category", "분류", categories.map((c) => [c, c]))}
           {select("itemType", "종류", itemTypes.map((t) => [t, t]))}
+          {select("pattern", "패턴", patterns.map((p) => [p.id, patternLabel(p)]))}
           {select("season", "계절", entries(seasonLabel))}
           {select("part", "부위", entries(partLabel))}
           {select("gender", "성별", entries(genderLabel))}
@@ -105,6 +106,14 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
           </span>
         </div>
       </form>
+
+      {pattern && (
+        <p className="mt-4 flex flex-wrap items-center gap-x-2 gap-y-1 px-4 py-3 text-13 text-gray-700 bg-primary-050 border border-primary-100 rounded-xl">
+          <Scissors className="w-4 h-4 text-primary-600" />
+          <b>{patternLabel(pattern)}</b> 패턴을 쓰는 품목입니다. 이 패턴의 이미지·수선·추천 사이즈표를 바꾸면 아래 품목 모두에 적용됩니다.
+          <Link href={`/admin/catalog/patterns?edit=${pattern.id}`} className="ml-auto font-semibold text-primary-600 hover:underline">패턴 수정</Link>
+        </p>
+      )}
 
       <section className="mt-4">
         <p className="mb-2 text-13 text-gray-600">

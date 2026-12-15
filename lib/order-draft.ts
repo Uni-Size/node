@@ -14,6 +14,7 @@ const rowSchema = z.object({
 });
 const draftSchema = z.object({
   rows: z.record(z.string(), rowSchema),
+  manualSizeSelection: z.literal(true).optional(),
   nameTagBundleQty: z.number().int().min(0).max(MAX_NAME_TAG_BUNDLES).optional(),
   nameTagAttachments: z.record(z.string(), z.number().int().min(0).max(20)).optional(),
 });
@@ -25,7 +26,6 @@ export type DraftLine = z.infer<typeof lineSchema>;
 type DraftProduct = {
   id: string;
   supported: number;
-  recommended?: string;
   hidden: boolean;
   exchangeTo: string[];
   skus: { id: string }[];
@@ -46,15 +46,14 @@ export function restoreOrderDraft(products: DraftProduct[], saved: string | null
   const rows: Draft["rows"] = {};
   for (const product of products) {
     if (product.hidden) continue;
-    const minimum = product.supported > 0 ? 0 : 1;
     const row = draft?.rows[product.id];
     const target = row && product.supported > 0 && product.exchangeTo.includes(row.receive)
       ? byId.get(row.receive) : undefined;
     const receiving = target ?? product;
     if (!row || row.receive !== receiving.id) {
       rows[product.id] = {
-        receive: product.id, skuId: product.supported > 0 ? product.recommended ?? "" : "",
-        extra: minimum, more: [], alts: {},
+        receive: product.id, skuId: "",
+        extra: product.supported > 0 ? 0 : 1, more: [], alts: {},
       };
       continue;
     }
@@ -62,11 +61,11 @@ export function restoreOrderDraft(products: DraftProduct[], saved: string | null
     const alterations = new Set(receiving.alterations.map(({ id }) => id));
     rows[product.id] = {
       ...row,
-      skuId: skus.has(row.skuId) ? row.skuId : "",
-      extra: Math.max(row.extra, minimum),
+      // 이전 초안은 자동 선택과 직접 선택을 구분할 수 없으므로 사이즈를 다시 고른다.
+      skuId: draft?.manualSizeSelection && skus.has(row.skuId) ? row.skuId : "",
       more: row.more.filter(({ skuId }) => !skuId || skus.has(skuId)),
       alts: Object.fromEntries(Object.entries(row.alts).filter(([id]) => alterations.has(id))),
     };
   }
-  return { ...draft, rows };
+  return { ...draft, manualSizeSelection: true, rows };
 }

@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { postJson } from "@/lib/api";
 import { ErrorMessage } from "@/components/ui/ErrorMessage";
 
-// 주문서의 택배비 아래(학생·스태프 공용): 택배 품목이 있으면 받을 주소를 입력·변경한다.
+// 주문서의 결제 금액 위(학생·스태프 공용): 택배 품목이 있으면 받을 주소를 입력·변경한다.
 export function DeliveryAddressInput({ orderId, address }: { orderId: string; address: string | null }) {
   const router = useRouter();
   const [value, setValue] = useState(address ?? "");

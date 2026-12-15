@@ -34,6 +34,11 @@ describe("productSearchWhere", () => {
     expect(productSearchWhere({ season: "SPRING", min: "abc", year: "-1" })).toEqual({});
   });
 
+  it("패턴으로 거른다", () => {
+    expect(productSearchWhere({ pattern: "p1" })).toEqual({ AND: [{ patternId: "p1" }] });
+    expect(activeFilters({ pattern: "p1" })).toBe(1);
+  });
+
   it("상태 조건", () => {
     expect(productSearchWhere({ status: "unassigned" })).toEqual({ AND: [{ schools: { none: {} } }] });
     expect(productSearchWhere({ status: "noSku" })).toEqual({ AND: [{ skus: { none: {} } }] });

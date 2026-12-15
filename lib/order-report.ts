@@ -7,7 +7,7 @@ import { type Period, periodScope } from "./stock-report";
 // 작성 중(DRAFT)은 주문이 아니라서 빼고, 취소는 목록·상태별에는 남기되 합계·추이·제품별에서는 뺀다.
 type School = { id: string; name: string; year: number; fittingStartsAt: Date | null; fittingEndsAt: Date | null };
 export type ReportOrder = {
-  id: string; orderNumber: string; status: OrderStatus; createdAt: Date; shippingFee: number; nameTagBundleQty?: number; nameTagBundlePrice?: number;
+  id: string; orderNumber: string; status: OrderStatus; createdAt: Date; nameTagBundleQty?: number; nameTagBundlePrice?: number;
   student: { id: string; name: string; gender: string; heightCm: number | null; weightKg: number | null; school: { name: string } };
   items: { id: string; quantity: number; supportedQty: number; unitPrice: number; receivedQty: number; nameTagAttachmentQty?: number; sku: { size: string; product: { name: string; category: string } } }[];
 };
@@ -18,7 +18,7 @@ export const paidQty = (i: { quantity: number; supportedQty: number }) => i.quan
 
 export function summarizeOrders(orders: ReportOrder[]) {
   const counted = orders.filter((o) => o.status !== "CANCELLED");
-  const amountOf = (o: ReportOrder) => o.items.reduce((n, i) => n + paidQty(i) * i.unitPrice + nameTagAttachmentTotal(i), o.shippingFee + nameTagBundleTotal(o));
+  const amountOf = (o: ReportOrder) => o.items.reduce((n, i) => n + paidQty(i) * i.unitPrice + nameTagAttachmentTotal(i), nameTagBundleTotal(o));
   const qtyOf = (o: ReportOrder) => o.items.reduce((n, i) => n + i.quantity, 0);
 
   const total = {
@@ -66,7 +66,7 @@ export async function loadOrderReport(schools: School[], period: Period) {
   const orders = await prisma.order.findMany({
     where: { status: { not: "DRAFT" }, student: { schoolId: { in: schools.map((s) => s.id) } }, AND: [periodScope(period, schools)] },
     select: {
-      id: true, orderNumber: true, status: true, createdAt: true, shippingFee: true, nameTagBundleQty: true, nameTagBundlePrice: true,
+      id: true, orderNumber: true, status: true, createdAt: true, nameTagBundleQty: true, nameTagBundlePrice: true,
       student: { select: { id: true, name: true, gender: true, heightCm: true, weightKg: true, school: { select: { name: true } } } },
       items: { select: { id: true, quantity: true, supportedQty: true, unitPrice: true, receivedQty: true, nameTagAttachmentQty: true, sku: { select: { size: true, product: { select: { name: true, category: true } } } } } },
     },

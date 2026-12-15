@@ -6,6 +6,7 @@ import { genderLabel, partLabel, seasonLabel } from "./presentation";
 export type ProductSearch = {
   q?: string; school?: string; year?: string; category?: string; itemType?: string;
   season?: string; part?: string; gender?: string; status?: string; min?: string; max?: string;
+  pattern?: string; // 패턴 id — 패턴 관리의 '품목 N개'에서 넘어온다
 };
 export const PRODUCT_STATUSES = { unassigned: "학교 미지정", noSku: "사이즈 없음", supported: "지원 품목" } as const;
 
@@ -46,6 +47,7 @@ export function productSearchWhere(p: ProductSearch): Prisma.ProductWhereInput {
     ...(Object.keys(link).length ? [{ schools: { some: link } }] : []),
     ...(p.category ? [{ category: p.category }] : []),
     ...(p.itemType ? [{ itemType: p.itemType }] : []),
+    ...(p.pattern ? [{ patternId: p.pattern }] : []),
     ...(season || part || gender ? [{ pattern: { ...(season && { season }), ...(part && { part }), ...(gender && { gender }) } }] : []),
     ...(p.status === "unassigned" ? [{ schools: { none: {} } }] : []),
     ...(p.status === "noSku" ? [{ skus: { none: {} } }] : []),
@@ -56,4 +58,4 @@ export function productSearchWhere(p: ProductSearch): Prisma.ProductWhereInput {
 
 // 지금 걸린 조건 수(초기화 버튼·안내용). 페이지 번호는 조건이 아니다.
 export const activeFilters = (p: ProductSearch) =>
-  (["q", "school", "year", "category", "itemType", "season", "part", "gender", "status", "min", "max"] as const).filter((k) => p[k]?.trim()).length;
+  (["q", "school", "year", "category", "itemType", "season", "part", "gender", "status", "min", "max", "pattern"] as const).filter((k) => p[k]?.trim()).length;

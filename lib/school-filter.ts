@@ -19,12 +19,14 @@ export function fittingEnd(s: { fittingEndsAt: Date | null }) {
   return end;
 }
 
-// 측정 종료일까지 들어온 주문만. 학교마다 종료일이 달라 학교별 조건을 OR로 묶는다(종료일이 없는 학교는 전부).
-export function untilFittingEnd(schools: { id: string; fittingEndsAt: Date | null }[]): Prisma.OrderWhereInput {
+// 측정 기간(시작일 ~ 종료일 그날 끝) 안에 들어온 주문만. 학교마다 기간이 달라 학교별 조건을 OR로 묶는다.
+// 시작일·종료일 중 비어 있는 쪽은 열어 둔다(둘 다 비면 그 학교 주문 전부).
+export function inFittingPeriod(schools: { id: string; fittingStartsAt: Date | null; fittingEndsAt: Date | null }[]): Prisma.OrderWhereInput {
   return {
     OR: schools.map((s) => {
       const end = fittingEnd(s);
-      return { student: { schoolId: s.id }, ...(end && { createdAt: { lte: end } }) };
+      const createdAt = { ...(s.fittingStartsAt && { gte: s.fittingStartsAt }), ...(end && { lte: end }) };
+      return { student: { schoolId: s.id }, ...(Object.keys(createdAt).length > 0 && { createdAt }) };
     }),
   };
 }

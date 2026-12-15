@@ -3,21 +3,21 @@ import { kstDay, type ReportOrder, summarizeOrders } from "./order-report";
 
 const item = (name: string, size: string, quantity: number, supportedQty = 0, unitPrice = 10000, receivedQty = 0) =>
   ({ id: `${name}-${size}-${quantity}`, quantity, supportedQty, unitPrice, receivedQty, sku: { size, product: { name, category: "동복" } } });
-const order = (id: string, status: ReportOrder["status"], createdAt: string, studentId: string, items: ReportOrder["items"], shippingFee = 0): ReportOrder => ({
-  id, orderNumber: id, status, createdAt: new Date(createdAt), shippingFee,
+const order = (id: string, status: ReportOrder["status"], createdAt: string, studentId: string, items: ReportOrder["items"]): ReportOrder => ({
+  id, orderNumber: id, status, createdAt: new Date(createdAt),
   student: { id: studentId, name: studentId, gender: "MALE", heightCm: 160, weightKg: 50, school: { name: "서울중" } }, items,
 });
 
 describe("주문 리포트 집계", () => {
   const orders = [
     order("o1", "READY", "2026-12-14T01:00:00Z", "s1", [item("자켓", "95", 1, 1, 120000), item("셔츠", "95", 2, 1, 30000, 2)]),
-    order("o2", "RECEIVED", "2026-12-14T16:00:00Z", "s2", [item("자켓", "100", 1, 0, 120000, 1)], 4000),
+    order("o2", "RECEIVED", "2026-12-14T16:00:00Z", "s2", [item("자켓", "100", 1, 0, 120000, 1)]),
     order("o3", "CANCELLED", "2026-12-14T02:00:00Z", "s1", [item("자켓", "95", 3)]),
   ];
   const r = summarizeOrders(orders);
 
-  it("합계는 취소를 빼고, 결제액 = (수량 - 지원) × 단가 + 택배비", () => {
-    expect(r.total).toEqual({ orders: 2, students: 2, qty: 4, received: 3, amount: 30000 + 120000 + 4000 });
+  it("합계는 취소를 빼고, 결제액 = (수량 - 지원) × 단가(택배비 없음)", () => {
+    expect(r.total).toEqual({ orders: 2, students: 2, qty: 4, received: 3, amount: 30000 + 120000 });
   });
   it("상태별에는 취소도 센다", () => {
     expect(r.byStatus).toContainEqual({ status: "CANCELLED", count: 1 });

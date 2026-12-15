@@ -1,23 +1,23 @@
-import type { Prisma, Season } from "@prisma/client";
+import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
-import { itemState, seasonLabel } from "@/lib/presentation";
+import { itemState, seasonLabel, uniformSeasons } from "@/lib/presentation";
 import { nameTagAttachmentTotal, nameTagBundleTotal } from "@/lib/name-tags";
 import { EDITABLE_STATUSES } from "@/lib/orders";
 import { DeliveryAddressInput } from "@/components/delivery-address-input";
+import { GenderBadge } from "@/components/ui/Badge";
 
 // 매장에서 쓰던 종이 송장(학교·이름·연락처 + 동복/하복 품목표: 사이즈·수량·예약·비고)을 화면으로 옮긴 것.
 // 어드민과 학생 주문 화면이 같이 쓴다. 학생에게는 예약·출고 칸과 키·몸무게를 보이지 않는다.
 export const slipInclude = {
   student: { include: { school: { select: { id: true, name: true } } } },
   payments: { select: { amount: true } },
-  items: { include: { sku: { include: { product: { select: { name: true, category: true, itemType: true, pattern: { select: { season: true } } } } } } }, orderBy: { id: "asc" } },
+  items: { include: { sku: { include: { product: { select: { name: true, category: true, itemType: true, pattern: { select: { part: true, season: true } } } } } } }, orderBy: { id: "asc" } },
 } as const satisfies Prisma.OrderInclude;
 type SlipOrder = Prisma.OrderGetPayload<{ include: typeof slipInclude }>;
 
 const won = (n: number) => `${n.toLocaleString("ko-KR")}원`;
 // 저장된 숫자만 있는 번호(01012345678)를 송장처럼 끊어 보여 준다
 const tel = (p: string | null) => p?.replace(/^(\d{3})(\d{3,4})(\d{4})$/, "$1-$2-$3") ?? "-";
-const seasons: Season[] = ["WINTER", "SUMMER"];
 const cell = "px-2.5 py-2 border-gray-300";
 const itemCell = "px-1 py-2 border-gray-300 sm:px-2";
 const label = `${cell} bg-gray-050 text-12 font-semibold text-gray-600 whitespace-nowrap`;
@@ -26,9 +26,10 @@ export async function OrderSlip({ order, staff }: { order: SlipOrder; staff: boo
   const { student } = order;
   const fromIds = order.items.flatMap((i) => i.exchangedFromProductId ?? []);
   const fromName = new Map((await prisma.product.findMany({ where: { id: { in: fromIds } }, select: { id: true, name: true } })).map((p) => [p.id, p.name]));
-  // 상품 금액에서 나라 지원분을 빼고 명찰 비용과 택배비를 더한다.
-  // 택배 품목이 있고 수령 완료·취소 전이면 택배비 아래에서 주소를 입력·변경한다(학생·스태프 모두)
-  const addressEditable = order.items.some((i) => i.fulfillment === "DELIVERY") && EDITABLE_STATUSES.includes(order.status);
+  // 상품 금액에서 나라 지원분을 빼고 명찰 비용을 더한다(택배비는 받지 않는다).
+  // 택배 품목이 있으면 받을 주소만 기록한다: 수령 완료·취소 전이면 결제 금액 위에서 입력·변경(학생·스태프 모두), 그 뒤엔 배송지로 보여준다.
+  const hasDelivery = order.items.some((i) => i.fulfillment === "DELIVERY");
+  const addressEditable = hasDelivery && EDITABLE_STATUSES.includes(order.status);
   const total = order.items.reduce((sum, i) => sum + i.quantity * i.unitPrice, 0);
   const support = order.items.reduce((sum, i) => sum + i.supportedQty * i.unitPrice, 0);
 
@@ -38,10 +39,10 @@ export async function OrderSlip({ order, staff }: { order: SlipOrder; staff: boo
   const bringNameTags = !hasNameTagPurchase && attachmentAmount > 0;
 
   const note = (i: SlipOrder["items"][number]) => [
-    i.receivedQty >= i.quantity ? "수령 완료" : !staff && (i.stock === "RESERVED" ? "예약 · 입고 대기" : order.status === "PARTIALLY_RECEIVED" && "추후 수령"),
+    i.receivedQty >= i.quantity ? "수령 완료" : !staff && (i.stock === "RESERVED" ? "예약" : order.status === "PARTIALLY_RECEIVED" && "추후 수령"),
     i.exchangedFromProductId && `${fromName.get(i.exchangedFromProductId)} 대신`,
     i.fulfillment === "DELIVERY" && "택배",
-    i.alteration !== "NOT_REQUIRED" && `수선${i.alterationNote ? ` ${i.alterationNote}` : ""}`,
+    staff && i.alteration !== "NOT_REQUIRED" && `수선${i.alterationNote ? ` ${i.alterationNote}` : ""}`,
   ].filter(Boolean).join(" · ");
 
   return (
@@ -59,7 +60,9 @@ export async function OrderSlip({ order, staff }: { order: SlipOrder; staff: boo
             <td className={cell}><b>{student.name}</b></td>
             <th className={`${label} border-l`}>성별</th>
             <td className={cell}>
-              {["남", "여"].map((g) => <span key={g} className={`inline-grid place-items-center w-6 h-6 mr-1 rounded-full text-12 ${student.gender === g ? "ring-1 ring-gray-900 font-bold" : "text-gray-400"}`}>{g}</span>)}
+              {staff
+                ? ["남", "여"].map((g) => <span key={g} className={`inline-grid place-items-center w-6 h-6 mr-1 rounded-full text-12 ${student.gender === g ? "ring-1 ring-gray-900 font-bold" : "text-gray-400"}`}>{g}</span>)
+                : <GenderBadge gender={student.gender} />}
             </td>
           </tr>
           <tr><th className={label}>학생 연락처</th><td className={cell} colSpan={3}>{tel(student.phone)}</td></tr>
@@ -71,14 +74,14 @@ export async function OrderSlip({ order, staff }: { order: SlipOrder; staff: boo
       {order.items.length > 0 && (
         <table aria-label="교복 품목" className="w-full table-fixed border-collapse">
           <colgroup>
-            <col className={staff ? "w-[34%] sm:w-[46%]" : "w-[36%] sm:w-[48%]"} />
-            <col className={staff ? "w-[12%] sm:w-[9%]" : "w-[13%] sm:w-[10%]"} />
+            <col className="w-[34%] sm:w-[46%]" />
+            <col className={staff ? "w-[12%] sm:w-[9%]" : "w-[15%] sm:w-[12%]"} />
             <col className={staff ? "w-[10%] sm:w-[8%]" : "w-[12%] sm:w-[9%]"} />
             {staff && <col className="w-[11%] sm:w-[9%]" />}
             <col className={staff ? "w-[17%] sm:w-[13%]" : "w-[18%] sm:w-[15%]"} />
             <col />
           </colgroup>
-          {seasons.map((season) => {
+          {uniformSeasons.map((season) => {
             const items = order.items.filter((i) => i.sku.product.pattern.season === season);
             if (items.length === 0) return null;
             return (
@@ -98,6 +101,9 @@ export async function OrderSlip({ order, staff }: { order: SlipOrder; staff: boo
                     <tr key={i.id} className="border-b border-gray-200 last:border-gray-300">
                       <td className={`${itemCell} font-semibold [overflow-wrap:anywhere]`}>
                         {i.sku.product.name}
+                        {!staff && i.alteration !== "NOT_REQUIRED" && i.alterationNote?.trim() && (
+                          <small className="block whitespace-pre-line text-11 font-normal text-gray-600">{i.alterationNote}</small>
+                        )}
                         {i.nameTagAttachmentQty > 0 && (
                           <small className="block text-11 font-medium text-gray-600">명찰 부착 {i.nameTagAttachmentQty}벌</small>
                         )}
@@ -152,10 +158,9 @@ export async function OrderSlip({ order, staff }: { order: SlipOrder; staff: boo
 
       <footer className="px-3 py-2.5 space-y-1 text-13 text-gray-600">
         {bringNameTags && <p className="break-keep">부착에 사용할 명찰은 매장에 가져와 주세요.</p>}
-        {order.shippingFee > 0 && <p className="flex justify-between"><span>택배비</span><span>{won(order.shippingFee)}</span></p>}
         {addressEditable && <DeliveryAddressInput orderId={order.id} address={order.deliveryAddress} />}
-        <p className="flex justify-between pt-1.5 border-t border-gray-200 text-14 font-semibold text-gray-900"><span>결제 금액</span><span>{won(total - support + order.shippingFee + bundleAmount + attachmentAmount)}</span></p>
-        {!addressEditable && order.shippingFee > 0 && order.deliveryAddress && <p className="break-keep">배송지 {order.deliveryAddress}</p>}
+        <p className="flex justify-between pt-1.5 border-t border-gray-200 text-14 font-semibold text-gray-900"><span>결제 금액</span><span>{won(total - support + bundleAmount + attachmentAmount)}</span></p>
+        {!addressEditable && hasDelivery && order.deliveryAddress && <p className="break-keep">배송지 {order.deliveryAddress}</p>}
       </footer>
     </article>
   );
