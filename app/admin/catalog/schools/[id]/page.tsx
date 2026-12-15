@@ -47,10 +47,11 @@ export default async function SchoolDetailPage({ params, searchParams }: { param
   const columns: Column<(typeof school.products)[number]>[] = [
     { key: "name", header: "품목", render: (sp) => <><Link href={`/admin/catalog/products/${sp.productId}?school=${id}`} className="font-semibold text-primary-600 hover:underline">{sp.product.name}</Link><small className="block text-11 text-gray-500">{sp.product.category} · {sp.product.itemType}</small></> },
     { key: "season", header: "계절", render: (sp) => <SeasonBadge season={sp.product.pattern.season} /> },
+    // 이 학교 주문 화면에 보이는 학생 성별. 패턴 성별과 다를 때만(예: 공용 패턴 바지를 남학생에게만) 패턴 값을 덧붙인다
+    { key: "gender", header: "성별", render: (sp) => <span className="whitespace-nowrap">{genderLabel[sp.gender]}{sp.gender !== sp.product.pattern.gender && <small className="block text-11 text-gray-500">패턴 {genderLabel[sp.product.pattern.gender]}</small>}</span> },
     { key: "pattern", header: "패턴", render: (sp) => <PatternCell pattern={sp.product.pattern} shared={sp.product.pattern._count.products} /> },
     { key: "skus", header: "사이즈", render: (sp) => `${sp.product._count.skus}개` },
     { key: "price", header: "가격", render: (sp) => `${sp.price.toLocaleString("ko-KR")}원` },
-    { key: "gender", header: "대상", render: (sp) => genderLabel[sp.gender] },
     { key: "supported", header: "지원", render: (sp) => {
       const key = policy.keyFor(sp.productId);
       if (policy.sharedKeys.has(key) && policy.limits.get(key)) return "공통 1개";
