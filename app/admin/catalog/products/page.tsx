@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { Table, type Column } from "@/components/ui/Table";
 import { Button, buttonClass } from "@/components/ui/Button";
 import { PatternCell } from "@/components/pattern-cell";
+import { SchoolList } from "@/components/school-list";
 import { GenderBadge, SeasonBadge } from "@/components/ui/Badge";
 import { staffPage } from "@/lib/auth";
 import { Scissors } from "lucide-react";
@@ -27,7 +28,7 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
         id: true, name: true, category: true, itemType: true,
         pattern: { select: { id: true, name: true, season: true, part: true, gender: true, _count: { select: { products: true } } } },
         skus: { select: { size: true } },
-        schools: { select: { school: { select: { name: true, year: true } } } },
+        schools: { select: { school: { select: { id: true, name: true, year: true } } } },
       },
     }),
     prisma.school.findMany({ orderBy: [{ year: "desc" }, { name: "asc" }], select: { id: true, name: true, year: true } }),
@@ -57,10 +58,10 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
       const sizes = p.skus.map((s) => s.size).sort(bySize);
       return <span className="whitespace-nowrap" title={sizes.join(", ")}>{sizes[0]}{sizes.length > 1 && ` ~ ${sizes.at(-1)}`}</span>;
     } },
-    // 학교별 가격·지원은 품목 상세·학교 상세에서 본다. 여기선 개수만(마우스를 올리면 학교 이름).
+    // 학교별 가격·지원은 품목 상세·학교 상세에서 본다
     { key: "schools", header: "판매 학교", render: (p) => p.schools.length === 0
       ? <span className="text-12 text-gray-400">미지정</span>
-      : <span className="whitespace-nowrap" title={p.schools.map((sp) => `${sp.school.name}(${sp.school.year})`).join(", ")}>{p.schools.length}</span> },
+      : <SchoolList schools={p.schools.map(({ school }) => school)} /> },
   ];
 
   const select = (name: keyof ProductSearch, label: string, options: [string, string][]) => (

@@ -7,7 +7,7 @@ import { Input } from "@/components/ui/Input";
 import { Table, type Column } from "@/components/ui/Table";
 import { ApiForm, DeleteButton } from "@/components/api-form";
 import { formatSizeChart } from "@/lib/size-chart";
-import { LinkDropdown } from "@/components/link-dropdown";
+import { SchoolList } from "@/components/school-list";
 import { staffPage } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
@@ -126,19 +126,7 @@ export default async function PatternsPage({ searchParams }: { searchParams: Pro
         : <Link href={`/admin/catalog/products?pattern=${p.id}`} className="text-primary-600 hover:underline">{p.products.length}</Link>,
     },
     {
-      // 학교는 2곳까지 바로 보이고, 나머지는 드롭다운으로
-      key: "schools", header: "사용 학교", render: (p) => {
-        const schools = [...new Map(p.products.flatMap(({ schools }) => schools.map(({ school }) => [school.id, school]))).values()]
-          .sort((a, b) => a.name.localeCompare(b.name, "ko"));
-        if (schools.length === 0) return <span className="text-gray-400">-</span>;
-        const link = (s: (typeof schools)[number]) => ({ href: `/admin/catalog/schools/${s.id}`, label: `${s.name}(${s.year})` });
-        return (
-          <div className="flex flex-col items-start gap-0.5 whitespace-nowrap text-13">
-            {schools.slice(0, 2).map((s) => <Link key={s.id} href={link(s).href} className="hover:text-primary-600 hover:underline">{link(s).label}</Link>)}
-            {schools.length > 2 && <LinkDropdown label={`외 ${schools.length - 2}`} items={schools.slice(2).map(link)} />}
-          </div>
-        );
-      },
+      key: "schools", header: "사용 학교", render: (p) => <SchoolList schools={p.products.flatMap(({ schools }) => schools.map(({ school }) => school))} />,
     },
     {
       key: "action", header: "관리", render: (p) => (
