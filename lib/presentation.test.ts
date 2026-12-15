@@ -1,11 +1,26 @@
 import { expect, it } from "vitest";
 import { byProduct } from "./presentation";
 
-it("품목을 셔츠·블라우스·카라티 → 하의 → 조끼 → 자켓·후드 → 체육복 → 하복 상의 → 하복 하의 순으로 정렬한다", () => {
-  const p = (category: string, itemType: string, name = itemType) => ({ category, itemType, name, pattern: { season: name.startsWith("하복") ? "SUMMER" as const : "WINTER" as const } });
+it("품목을 상의 → 넥타이 → 리본 → 하의 → 체육복 순으로 정렬한다", () => {
+  const product = (itemType: string, part: "TOP" | "BOTTOM", { name = itemType, category = "학생복", season = "WINTER" }: { name?: string; category?: string; season?: "WINTER" | "SUMMER" } = {}) =>
+    ({ name, category, itemType, pattern: { part, season } });
+
   const sorted = [
-    p("체육복", "하의", "체육복 하의"), p("학생복", "바지"), p("학생복", "셔츠"), p("학생복", "새종류"), p("체육복", "상의", "체육복 상의"),
-    p("학생복", "블라우스"), p("학생복", "카라반팔티"), p("학생복", "반바지", "하복 반바지"), p("학생복", "셔츠", "하복 셔츠"), p("학생복", "조끼"), p("학생복", "후드"), p("학생복", "자켓", "자켓 여"), p("학생복", "자켓", "자켓 남"),
-  ].sort(byProduct).map((x) => x.name);
-  expect(sorted).toEqual(["셔츠", "블라우스", "카라반팔티", "바지", "조끼", "자켓 남", "자켓 여", "후드", "새종류", "체육복 상의", "체육복 하의", "하복 셔츠", "하복 반바지"]);
+    product("하의", "BOTTOM", { category: "체육복", name: "체육복 하의" }),
+    product("바지", "BOTTOM"),
+    product("리본", "TOP"),
+    product("조끼", "TOP"),
+    product("반고무줄바지", "BOTTOM"),
+    product("상의", "TOP", { category: "체육복", name: "체육복 상의" }),
+    product("셔츠", "TOP", { season: "SUMMER", name: "하복 셔츠" }),
+    product("넥타이", "TOP"),
+    product("셔츠", "TOP"),
+    product("자켓", "TOP", { name: "자켓 여" }),
+    product("자켓", "TOP", { name: "자켓 남" }),
+  ].sort(byProduct).map(({ name }) => name);
+
+  expect(sorted).toEqual([
+    "셔츠", "조끼", "자켓 남", "자켓 여", "하복 셔츠", "넥타이", "리본",
+    "바지", "반고무줄바지", "체육복 상의", "체육복 하의",
+  ]);
 });

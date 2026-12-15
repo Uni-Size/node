@@ -26,7 +26,7 @@ export default async function SchoolDetailPage({ params, searchParams }: { param
       where: { id },
       include: { products: { include: { product: { include: { pattern: { select: { id: true, name: true, part: true, season: true, gender: true, products: { select: { id: true, name: true } } } } } }, exchangesTo: { select: { toProductId: true } } }, orderBy: { product: { name: "asc" } } } },
     }),
-    prisma.product.findMany({ select: { id: true, name: true, category: true, itemType: true, pattern: { select: { season: true } } } }).then((ps) => ps.sort(byProduct)),
+    prisma.product.findMany({ select: { id: true, name: true, category: true, itemType: true, pattern: { select: { part: true, season: true } } } }).then((ps) => ps.sort(byProduct)),
     addingRequested ? prisma.pattern.findMany({
       select: { id: true, name: true, part: true, gender: true, season: true },
       orderBy: [{ season: "asc" }, { name: "asc" }],

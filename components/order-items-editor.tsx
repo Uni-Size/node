@@ -1,15 +1,16 @@
 "use client";
+import type { Season } from "@prisma/client";
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Lock, Minus, Plus, Trash2, Undo2, X } from "lucide-react";
 import { postJson } from "@/lib/api";
-import { selectClass } from "@/lib/presentation";
+import { seasonLabel, selectClass, uniformSeasons } from "@/lib/presentation";
 import { ErrorMessage } from "@/components/ui/ErrorMessage";
 import { useEditing } from "@/components/edit-lock";
 
 type Sku = { id: string; size: string };
-export type EditorLine = { id: string; name: string; skuId: string; quantity: number; unitPrice: number; skus: Sku[]; lock: string | null };
-export type EditorProduct = { id: string; name: string; price: number; skus: Sku[]; recommendedSkuId?: string | null; supportLeft?: number };
+export type EditorLine = { id: string; name: string; season: Season; skuId: string; quantity: number; unitPrice: number; skus: Sku[]; lock: string | null };
+export type EditorProduct = { id: string; name: string; season: Season; price: number; skus: Sku[]; recommendedSkuId?: string | null; supportLeft?: number };
 type Draft = { skuId: string; quantity: number; deleted: boolean };
 type Add = { key: number; productId: string; skuId: string; quantity: number };
 
@@ -80,6 +81,50 @@ export function OrderItemsEditor({ orderId, lines, products, editable }: { order
   }
 
   const row = "flex flex-wrap items-center gap-2 px-3 py-2.5 border-b border-gray-100 last:border-b-0";
+  const renderLine = (l: EditorLine) => {
+    const d = draftOf(l);
+    const changed = d.deleted || d.skuId !== l.skuId || d.quantity !== l.quantity;
+    if (!editing || l.lock) return (
+      <div key={l.id} className={row}>
+        <span className="text-14 text-gray-900">{l.name} <b>{sizeOf(l.skus, l.skuId)}</b> × {l.quantity}</span>
+        {l.lock && <span className="inline-flex items-center gap-1 text-11 text-gray-500"><Lock size={12} />{l.lock}</span>}
+        <span className="ml-auto text-13 text-gray-600">{won(l.quantity * l.unitPrice)}</span>
+      </div>
+    );
+    if (d.deleted) return (
+      <div key={l.id} className={`${row} bg-red-050`}>
+        <span className="text-14 text-gray-400 line-through">{l.name} {sizeOf(l.skus, l.skuId)} × {l.quantity}</span>
+        <button type="button" onClick={() => patch(l, { deleted: false })} className="ml-auto inline-flex items-center gap-1 text-13 text-gray-700 hover:underline"><Undo2 size={14} />되돌리기</button>
+      </div>
+    );
+    return (
+      <div key={l.id} className={`${row} ${changed ? "bg-primary-050" : ""}`}>
+        <span className="text-14 text-gray-900 min-w-24">{l.name}</span>
+        <select value={d.skuId} onChange={(e) => patch(l, { skuId: e.target.value })} aria-label={`${l.name} 사이즈`} className={selectClass.replace("w-full", "w-20")}>
+          {l.skus.map((s) => <option key={s.id} value={s.id}>{s.size}</option>)}
+        </select>
+        <Stepper value={d.quantity} onChange={(quantity) => patch(l, { quantity })} label={l.name} />
+        <span className="ml-auto text-13 text-gray-600">{won(d.quantity * l.unitPrice)}</span>
+        <button type="button" onClick={() => patch(l, { deleted: true })} aria-label={`${l.name} 빼기`} className="p-1.5 text-gray-400 hover:text-red-500"><Trash2 size={16} /></button>
+      </div>
+    );
+  };
+  const renderAdd = (a: Add) => {
+    const p = productOf(a.productId);
+    const set = (q: Partial<Add>) => setAdds((list) => list.map((x) => (x.key === a.key ? { ...x, ...q } : x)));
+    return (
+      <div key={a.key} className={`${row} bg-primary-050`}>
+        <span className="text-14 text-gray-900 min-w-24">＋ {p.name}</span>
+        <select value={a.skuId} onChange={(e) => set({ skuId: e.target.value })} aria-label={`추가할 ${p.name} 사이즈`} className={selectClass.replace("w-full", "w-28")}>
+          {p.skus.map((s) => <option key={s.id} value={s.id}>{s.size}{s.id === p.recommendedSkuId ? " (추천)" : ""}</option>)}
+        </select>
+        <Stepper value={a.quantity} onChange={(quantity) => set({ quantity })} label={p.name} />
+        <span className="ml-auto text-13 text-gray-600">{won(a.quantity * p.price)}</span>
+        <button type="button" onClick={() => setAdds((list) => list.filter((x) => x.key !== a.key))} aria-label={`추가할 ${p.name} 취소`} className="p-1.5 text-gray-400 hover:text-red-500"><X size={16} /></button>
+      </div>
+    );
+  };
+
   return (
     <section className="bg-white border border-gray-200 rounded-xl">
       <div className="flex items-center justify-between px-3 py-2.5 border-b border-gray-200">
@@ -88,48 +133,16 @@ export function OrderItemsEditor({ orderId, lines, products, editable }: { order
         {editing && <span className="text-12 text-primary-600 font-semibold">수정 중 · 저장 전에는 결제·준비를 할 수 없어요</span>}
       </div>
 
-      {lines.map((l) => {
-        const d = draftOf(l);
-        const changed = d.deleted || d.skuId !== l.skuId || d.quantity !== l.quantity;
-        if (!editing || l.lock) return (
-          <div key={l.id} className={row}>
-            <span className="text-14 text-gray-900">{l.name} <b>{sizeOf(l.skus, l.skuId)}</b> × {l.quantity}</span>
-            {l.lock && <span className="inline-flex items-center gap-1 text-11 text-gray-500"><Lock size={12} />{l.lock}</span>}
-            <span className="ml-auto text-13 text-gray-600">{won(l.quantity * l.unitPrice)}</span>
-          </div>
-        );
-        if (d.deleted) return (
-          <div key={l.id} className={`${row} bg-red-050`}>
-            <span className="text-14 text-gray-400 line-through">{l.name} {sizeOf(l.skus, l.skuId)} × {l.quantity}</span>
-            <button type="button" onClick={() => patch(l, { deleted: false })} className="ml-auto inline-flex items-center gap-1 text-13 text-gray-700 hover:underline"><Undo2 size={14} />되돌리기</button>
-          </div>
-        );
+      {uniformSeasons.map((season) => {
+        const seasonalLines = lines.filter((line) => line.season === season);
+        const seasonalAdds = adds.filter((add) => productOf(add.productId).season === season);
+        if (!seasonalLines.length && !seasonalAdds.length) return null;
         return (
-          <div key={l.id} className={`${row} ${changed ? "bg-primary-050" : ""}`}>
-            <span className="text-14 text-gray-900 min-w-24">{l.name}</span>
-            <select value={d.skuId} onChange={(e) => patch(l, { skuId: e.target.value })} aria-label={`${l.name} 사이즈`} className={selectClass.replace("w-full", "w-20")}>
-              {l.skus.map((s) => <option key={s.id} value={s.id}>{s.size}</option>)}
-            </select>
-            <Stepper value={d.quantity} onChange={(quantity) => patch(l, { quantity })} label={l.name} />
-            <span className="ml-auto text-13 text-gray-600">{won(d.quantity * l.unitPrice)}</span>
-            <button type="button" onClick={() => patch(l, { deleted: true })} aria-label={`${l.name} 빼기`} className="p-1.5 text-gray-400 hover:text-red-500"><Trash2 size={16} /></button>
-          </div>
-        );
-      })}
-
-      {editing && adds.map((a) => {
-        const p = productOf(a.productId);
-        const set = (q: Partial<Add>) => setAdds((list) => list.map((x) => (x.key === a.key ? { ...x, ...q } : x)));
-        return (
-          <div key={a.key} className={`${row} bg-primary-050`}>
-            <span className="text-14 text-gray-900 min-w-24">＋ {p.name}</span>
-            <select value={a.skuId} onChange={(e) => set({ skuId: e.target.value })} aria-label={`추가할 ${p.name} 사이즈`} className={selectClass.replace("w-full", "w-28")}>
-              {p.skus.map((s) => <option key={s.id} value={s.id}>{s.size}{s.id === p.recommendedSkuId ? " (추천)" : ""}</option>)}
-            </select>
-            <Stepper value={a.quantity} onChange={(quantity) => set({ quantity })} label={p.name} />
-            <span className="ml-auto text-13 text-gray-600">{won(a.quantity * p.price)}</span>
-            <button type="button" onClick={() => setAdds((list) => list.filter((x) => x.key !== a.key))} aria-label={`추가할 ${p.name} 취소`} className="p-1.5 text-gray-400 hover:text-red-500"><X size={16} /></button>
-          </div>
+          <section key={season}>
+            <h3 className="bg-gray-050 px-3 py-2 text-13 font-semibold text-gray-700">{seasonLabel[season]}</h3>
+            {seasonalLines.map(renderLine)}
+            {editing && seasonalAdds.map(renderAdd)}
+          </section>
         );
       })}
 
@@ -137,15 +150,24 @@ export function OrderItemsEditor({ orderId, lines, products, editable }: { order
         <div className="px-3 py-3 border-t border-gray-200 space-y-3">
           <div>
             <p className="mb-1.5 text-12 font-semibold text-gray-600">품목 추가</p>
-            <div className="flex flex-wrap gap-1.5">
-              {products.map((p) => (
-                <button key={p.id} type="button" onClick={() => addProduct(p)} disabled={p.skus.length === 0} className="px-2.5 py-1.5 rounded-full border border-gray-200 text-12 text-gray-800 hover:border-primary-500 disabled:opacity-40">
-                  ＋ {p.name} <span className="text-gray-500">{won(p.price)}</span>
-                  {p.recommendedSkuId && <span className="ml-1 text-gray-700">· 추천 {sizeOf(p.skus, p.recommendedSkuId)}</span>}
-                  {!!p.supportLeft && <span className="ml-1 text-primary-600">· 지원 {p.supportLeft}벌 남음</span>}
-                </button>
-              ))}
-            </div>
+            {uniformSeasons.map((season) => {
+              const options = products.filter((product) => product.season === season);
+              if (!options.length) return null;
+              return (
+                <div key={season} className="mt-2">
+                  <h3 className="mb-1 text-12 font-semibold text-gray-600">{seasonLabel[season]}</h3>
+                  <div className="flex flex-wrap gap-1.5">
+                    {options.map((p) => (
+                      <button key={p.id} type="button" onClick={() => addProduct(p)} disabled={p.skus.length === 0} className="px-2.5 py-1.5 rounded-full border border-gray-200 text-12 text-gray-800 hover:border-primary-500 disabled:opacity-40">
+                        ＋ {p.name} <span className="text-gray-500">{won(p.price)}</span>
+                        {p.recommendedSkuId && <span className="ml-1 text-gray-700">· 추천 {sizeOf(p.skus, p.recommendedSkuId)}</span>}
+                        {!!p.supportLeft && <span className="ml-1 text-primary-600">· 지원 {p.supportLeft}벌 남음</span>}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              );
+            })}
           </div>
           {summary.length > 0 && (
             <div className="p-2.5 rounded-lg bg-gray-050 text-13 text-gray-700">
