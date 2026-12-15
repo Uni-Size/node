@@ -38,8 +38,8 @@ export const SeasonBadge = ({ season }: { season: Season }) => (
   <Badge size="small" variant={season === "WINTER" ? "info" : "warning"}>{seasonLabel[season]}</Badge>
 );
 
-// 성별: 남 파랑, 여 빨강(연한 톤), 공용 회색
-const genderVariant: Record<PatternGender, BadgeProps['variant']> = { MALE: 'info', FEMALE: 'error', UNISEX: 'default' };
+// 성별: 남 초록(동복 파랑과 구분), 여 빨강(연한 톤), 공용 회색
+const genderVariant: Record<PatternGender, BadgeProps['variant']> = { MALE: 'success', FEMALE: 'error', UNISEX: 'default' };
 export const GenderBadge = ({ gender }: { gender: PatternGender }) => (
   <Badge size="small" variant={genderVariant[gender]}>{genderLabel[gender]}</Badge>
 );
