@@ -36,7 +36,15 @@ export const bySize = (a: string, b: string) => {
 
 // 패턴에 추천표가 없을 때 쓰는 기본표. 한국 10대 표준 체형(만 13세 남녀 평균) 기준이라 키는 공통, 몸무게로 사이즈를 가른다.
 // 근거: 2017 소아청소년 성장도표 BMI·신장 50백분위 + Kwak 외(2021) 허리둘레 추정식 → 기존 허리둘레 사이즈표 구간.
-const chart = (lines: string) => parseSizeChart(lines.trim().split(/\s*\n\s*/).map((l) => l.replace(/^(\S+) /, "$1 135-190 ")).join("\n"));
+const chart = (lines: string) => {
+  const rows = parseSizeChart(lines.trim().split(/\s*\n\s*/).map((line) => line.replace(/^(\S+) /, "$1 135-190 ")).join("\n"));
+  // 기존 몸무게 구간을 다음 호수에 적용하고, 최대 호수는 기존 상한까지 담당한다.
+  return rows.map((row, index) => ({
+    ...row,
+    weightMin: rows[index - 1]?.weightMin ?? 0,
+    weightMax: index === rows.length - 1 ? row.weightMax : rows[index - 1]?.weightMax ?? row.weightMin,
+  }));
+};
 const CHEST = { 80: "39-44", 85: "44-46", 90: "46-49", 95: "49-59", 100: "59-62", 105: "62-69", 110: "69-76", 115: "76-84", 120: "84-90", 125: "90-98", 130: "98-106", 135: "106-115" };
 export const FALLBACK_CHARTS: { name: string; rows: SizeRow[] }[] = [
   { name: "허리 사이즈(62~116)", rows: chart(`62 44-45

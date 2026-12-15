@@ -3,7 +3,8 @@ import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { postJson } from "@/lib/api";
 import { ErrorMessage } from "@/components/ui/ErrorMessage";
-import { ModalDialog } from "@/components/ui/ModalDialog";
+import { ModalActions, ModalDialog, openModal, requestModalClose } from "@/components/ui/ModalDialog";
+import { Button } from "@/components/ui/Button";
 import type { OrderStatus } from "@prisma/client";
 import type { PaymentState } from "@/lib/orders";
 import { LOCKED_TITLE, useEditLocked } from "@/components/edit-lock";
@@ -29,7 +30,7 @@ export function OrderActions({ id, status, handover = 0, payment = "NONE" }: { i
   function askReceiver() {
     if (payment === "BEFORE" || payment === "AWAITING") return setError("학부모가 결제 완료를 확인한 뒤 수령할 수 있습니다.");
     setError("");
-    dialog.current?.showModal();
+    openModal(dialog.current);
   }
 
   async function act(action: string, receiverName?: string) {
@@ -62,14 +63,13 @@ export function OrderActions({ id, status, handover = 0, payment = "NONE" }: { i
       </div>
       {error && <ErrorMessage compact>{error}</ErrorMessage>}
       <ModalDialog dialogRef={dialog} title="수령인 이름" onClose={() => dialog.current?.querySelector("form")?.reset()}>
-        <form method="dialog" className="p-6" onSubmit={(e) => { const name = String(new FormData(e.currentTarget).get("receiverName") ?? "").trim(); e.currentTarget.reset(); if (name) act("RECEIVED", name); }}>
-          <p className="text-18 font-bold text-gray-900">수령인 이름</p>
-          <p className="mt-1 text-13 text-gray-500">교복을 받아가는 분의 이름을 적어주세요.</p>
-          <input name="receiverName" required minLength={2} maxLength={30} autoFocus aria-label="수령인 이름" placeholder="예: 홍길동" className="mt-4 w-full h-11 px-3 text-15 border border-gray-200 rounded-lg" />
-          <div className="mt-5 flex gap-2">
-            <button type="button" onClick={() => dialog.current?.close()} className="flex-1 h-11 rounded-lg border border-gray-200 text-14 text-gray-700">취소</button>
-            <button type="submit" className="flex-1 h-11 rounded-lg bg-primary-900 text-14 font-semibold text-white">수령 처리</button>
-          </div>
+        <form method="dialog" className="flex flex-col gap-3" onSubmit={(e) => { const name = String(new FormData(e.currentTarget).get("receiverName") ?? "").trim(); e.currentTarget.reset(); if (name) act("RECEIVED", name); }}>
+          <p className="text-13 text-gray-500">교복을 받아가는 분의 이름을 적어주세요.</p>
+          <input name="receiverName" required minLength={2} maxLength={30} autoFocus aria-label="수령인 이름" placeholder="예: 홍길동" className="h-11 w-full rounded-lg border border-gray-200 px-3 text-15" />
+          <ModalActions>
+            <Button type="button" variant="outline" size="small" onClick={() => requestModalClose(dialog.current)}>취소</Button>
+            <Button type="submit" size="small">수령 처리</Button>
+          </ModalActions>
         </form>
       </ModalDialog>
     </div>

@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import type { PatternGender, Season } from '@prisma/client';
+import type { Season } from '@prisma/client';
 import { genderLabel, seasonLabel } from '@/lib/presentation';
 
 export interface BadgeProps {
@@ -39,7 +39,9 @@ export const SeasonBadge = ({ season }: { season: Season }) => (
 );
 
 // 성별: 남 초록(동복 파랑과 구분), 여 빨강(연한 톤), 공용 회색
-const genderVariant: Record<PatternGender, BadgeProps['variant']> = { MALE: 'success', FEMALE: 'error', UNISEX: 'default' };
-export const GenderBadge = ({ gender }: { gender: PatternGender }) => (
-  <Badge size="small" variant={genderVariant[gender]}>{genderLabel[gender]}</Badge>
-);
+export const GenderBadge = ({ gender }: { gender: string }) => {
+  const value = gender.trim();
+  const label = value === 'MALE' || value === 'FEMALE' || value === 'UNISEX' ? genderLabel[value] : value;
+  const variant = label === genderLabel.MALE ? 'success' : label === genderLabel.FEMALE ? 'error' : 'default';
+  return <Badge size="small" variant={variant}>{label || '—'}</Badge>;
+};

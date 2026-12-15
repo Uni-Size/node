@@ -50,11 +50,13 @@ describe("문자 사이즈·기본표", () => {
   });
   it("추천표가 없으면 판매 사이즈와 겹치는 기본표로 추천한다", () => {
     const skus = (sizes: string[]) => sizes.map((size) => ({ id: size, size }));
-    expect(recommendedSku(skus(["62", "65", "68", "71", "116"]), [], 156, 47.9)).toBe("65");
-    expect(recommendedSku(skus(["85", "90", "95", "100", "135"]), [], 158, 51)).toBe("95");
+    expect(recommendedSku(skus(["62", "65", "68", "71", "116"]), [], 156, 47.9)).toBe("68");
+    expect(recommendedSku(skus(["85", "90", "95", "100", "135"]), [], 158, 51)).toBe("100");
+    expect(recommendedSku(skus(["S", "M", "L", "XXL"]), [], 158, 51)).toBe("L");
     expect(recommendedSku(skus(["S", "M", "L", "XXL"]), [], 170, 72)).toBe("XXL");
     expect(recommendedSku(skus(["FREE"]), [], 150, 40)).toBe("FREE");
     expect(chartFor([], ["76"]).rows).toEqual([]);
     expect(chartFor([{ size: "95" }], ["95"]).fallback).toBeUndefined();
+    expect(chartFor([], ["95", "100"]).rows.find(({ size }) => size === "100")).toMatchObject({ weightMin: 49, weightMax: 59 });
   });
 });

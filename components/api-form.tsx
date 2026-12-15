@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { postJson } from "@/lib/api";
 import { Button, buttonClass } from "@/components/ui/Button";
 import { ErrorMessage } from "@/components/ui/ErrorMessage";
-import { ModalDialog } from "@/components/ui/ModalDialog";
+import { ModalActions, ModalDialog, openModal, useModalClose } from "@/components/ui/ModalDialog";
 import { LOCKED_TITLE, useEditLocked } from "@/components/edit-lock";
 
 // 어드민 카드형 폼. 필드는 children으로 받고, FormData를 그대로 JSON으로 보낸다.
@@ -15,6 +15,7 @@ export function ApiForm({ url, method = "POST", title, submitLabel, cancelHref, 
   url: string; method?: "POST" | "PATCH"; title: string; submitLabel: string; cancelHref?: string; redirectTo?: string; multipart?: boolean; onDone?: () => void; onCancel?: () => void; children: React.ReactNode;
 }) {
   const router = useRouter();
+  const closeModal = useModalClose();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
@@ -38,15 +39,15 @@ export function ApiForm({ url, method = "POST", title, submitLabel, cancelHref, 
   }
 
   return (
-    <form onSubmit={submit} className="flex flex-col gap-3 p-5 bg-white border border-gray-200 rounded-xl">
-      <h2 className="text-16 font-semibold text-gray-900">{title}</h2>
+    <form onSubmit={submit} className={`flex flex-col gap-3 ${closeModal ? "" : "rounded-xl border border-gray-200 bg-white p-5"}`}>
+      {!closeModal && <h2 className="text-16 font-semibold text-gray-900">{title}</h2>}
       {children}
       {error && <ErrorMessage>{error}</ErrorMessage>}
-      <div className="flex gap-2">
-        {onCancel && <Button type="button" variant="outline" size="small" onClick={onCancel} className="h-9! flex-1">취소</Button>}
-        {cancelHref && <Link href={cancelHref} className={buttonClass("outline", "small", "h-9! flex-1")}>취소</Link>}
-        <Button type="submit" size="small" disabled={loading} className="h-9! flex-1">{loading ? "저장 중..." : submitLabel}</Button>
-      </div>
+      <ModalActions>
+        {(closeModal || onCancel) && <Button type="button" variant="outline" size="small" onClick={closeModal ?? onCancel}>취소</Button>}
+        {cancelHref && !closeModal && <Link href={cancelHref} className={buttonClass("outline", "small")}>취소</Link>}
+        <Button type="submit" size="small" disabled={loading}>{loading ? "저장 중..." : submitLabel}</Button>
+      </ModalActions>
     </form>
   );
 }
@@ -60,9 +61,9 @@ export function ModalForm({ trigger, ...form }: Omit<Parameters<typeof ApiForm>[
   const closed = () => { if (!saved.current) dialog.current?.querySelector("form")?.reset(); saved.current = false; };
   return (
     <>
-      <button type="button" onClick={() => dialog.current?.showModal()} aria-haspopup="dialog" className={buttonClass("outline", "small")}>{trigger}</button>
+      <button type="button" onClick={() => openModal(dialog.current)} aria-haspopup="dialog" className={buttonClass("outline", "small")}>{trigger}</button>
       <ModalDialog dialogRef={dialog} title={form.title} onClose={closed}>
-        <ApiForm {...form} onDone={() => { saved.current = true; close(); }} onCancel={close} />
+        <ApiForm {...form} onDone={() => { saved.current = true; close(); }} />
       </ModalDialog>
     </>
   );

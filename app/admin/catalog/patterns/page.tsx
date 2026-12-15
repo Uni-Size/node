@@ -57,7 +57,7 @@ export default async function PatternsPage({ searchParams }: { searchParams: Pro
   // 검색: 패턴이 수십 개뿐이라 다 불러와 서버에서 거른다. 검색어는 띄어쓰기로 나눠 모두 포함(이름·품목·학교·사이즈·수선).
   // ponytail: 패턴이 수천 개가 되면 Prisma where로 옮긴다.
   const sizesOf = (p: (typeof rows)[number]) => [...new Set(p.products.flatMap(({ skus }) => skus.map(({ size }) => size)))].sort(bySize);
-  const chartOf = (p: (typeof rows)[number]) => chartFor(p.sizes, sizesOf(p));
+  const chartOf = (p: (typeof rows)[number]) => chartFor<SizeRow>(p.sizes, sizesOf(p));
   const chartState = (p: (typeof rows)[number]) => p.sizes.length ? "own" : chartOf(p).fallback ? "fallback" : "none";
   const words = (params.q ?? "").toLowerCase().split(/\s+/).filter(Boolean);
   const shown = rows.filter((p) => {
@@ -108,7 +108,7 @@ export default async function PatternsPage({ searchParams }: { searchParams: Pro
             <div title={sizes.join(", ")}>
               {first === undefined ? "사이즈 없음" : first === last ? first : `${first} ~ ${last}`}
             </div>
-            <small className={rows.length ? "text-gray-500" : "text-red-600"} title={formatSizeChart(rows as SizeRow[])}>
+            <small className={rows.length ? "text-gray-500" : "text-red-600"} title={formatSizeChart(rows)}>
               {p.sizes.length ? `추천표 ${p.sizes.length}개 사이즈` : fallback ? `기본표 적용 · ${fallback}` : "추천표 미등록"}
             </small>
           </div>
@@ -138,6 +138,7 @@ export default async function PatternsPage({ searchParams }: { searchParams: Pro
   // 패턴 추가(모달)·수정(?edit= 모달)이 같은 칸을 쓴다
   const fields = (p?: (typeof rows)[number]) => {
     const alt = new Map(p?.alterations.map((a) => [a.alterationTypeId, a.required ? "REQUIRED" : "OPTIONAL"]));
+    const chart = p ? chartOf(p) : undefined;
     return (
       <>
         <Input name="name" label="패턴 이름" placeholder="A형 재킷" size="sm" defaultValue={p?.name} required fullWidth />
@@ -172,7 +173,7 @@ export default async function PatternsPage({ searchParams }: { searchParams: Pro
           ))}
           <p className="text-12 text-gray-500">필수 수선은 주문 시 자동으로 수선 대기로 들어갑니다(예: 바지 기장).</p>
         </fieldset>
-        <SizeChartEditor initial={p?.sizes ?? []} />
+        <SizeChartEditor initial={chart?.rows ?? []} fallback={chart?.fallback} />
       </>
     );
   };

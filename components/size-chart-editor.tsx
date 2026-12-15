@@ -2,17 +2,16 @@
 
 import { useEffect, useRef, useState, type ClipboardEvent } from "react";
 import { Plus, X } from "lucide-react";
-import { bySize } from "../lib/size-chart";
+import { bySize, formatSizeChart, type SizeRow } from "../lib/size-chart";
 
 // 패턴의 키·몸무게 추천 사이즈표를 표로 고친다. 저장은 서버가 읽는 줄글(name="sizeChart")로 보낸다:
 // 한 줄에 "사이즈 키최소-키최대 [몸무게최소-몸무게최대]" (lib/size-chart.ts parseSizeChart).
 // id: 정렬로 줄이 움직여도 입력칸(커서)이 그 줄을 따라가게 하는 고정 키
 type Row = { id: number; size: string; hMin: string; hMax: string; wMin: string; wMax: string };
 let nextId = 0;
-type Initial = { size: string; heightMin: number; heightMax: number; weightMin: number | null; weightMax: number | null };
 
 const blank = (): Row => ({ id: nextId++, size: "", hMin: "", hMax: "", wMin: "", wMax: "" });
-const fromInitial = (rows: Initial[]): Row[] =>
+const fromInitial = (rows: SizeRow[]): Row[] =>
   rows.length ? rows.map((r) => ({ id: nextId++, size: r.size, hMin: String(r.heightMin), hMax: String(r.heightMax), wMin: r.weightMin?.toString() ?? "", wMax: r.weightMax?.toString() ?? "" })) : [blank()];
 // 작은 사이즈부터(추천이 같은 점수면 큰 사이즈를 고르므로 순서가 중요하다). 사이즈가 빈 줄은 맨 뒤.
 const sorted = <T extends Omit<Row, "id">>(rows: T[]) => rows.toSorted((a, b) => (!a.size ? 1 : !b.size ? -1 : bySize(a.size, b.size)));
@@ -25,8 +24,10 @@ export const parsePasted = (text: string): Row[] =>
     return { id: nextId++, size, hMin, hMax, wMin, wMax };
   });
 
-export function SizeChartEditor({ initial }: { initial: Initial[] }) {
+export function SizeChartEditor({ initial, fallback }: { initial: SizeRow[]; fallback?: string }) {
   const [rows, setRows] = useState(() => fromInitial(initial));
+  const chartText = toSizeChartText(rows);
+  const usesFallback = Boolean(fallback) && chartText === formatSizeChart(initial);
   const box = useRef<HTMLDivElement>(null);
   // 모달을 저장 없이 닫거나 추가 후 폼이 초기화되면 표도 처음 값으로
   useEffect(() => {
@@ -51,7 +52,10 @@ export function SizeChartEditor({ initial }: { initial: Initial[] }) {
   return (
     <div ref={box} className="flex flex-col gap-2 text-15 text-gray-700">
       <span>추천 사이즈표 · 키·몸무게 <span className="text-12 text-gray-500">학생 키·몸무게로 주문 화면에서 사이즈를 추천합니다.</span></span>
-      <input type="hidden" name="sizeChart" value={toSizeChartText(rows)} />
+      {fallback && (
+        <p className="text-12 text-gray-500">기본표 · {fallback}. 값을 수정해 저장하면 이 패턴의 추천표로 등록됩니다.</p>
+      )}
+      <input type="hidden" name="sizeChart" value={usesFallback ? "" : chartText} />
       <div className="overflow-x-auto border border-gray-200 rounded-lg">
         <table className="w-full text-13">
           <thead className="bg-gray-050 text-12 text-gray-600">

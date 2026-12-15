@@ -5,10 +5,10 @@ import { cookies } from "next/headers";
 import { notFound } from "next/navigation";
 import type { WorkStatus } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
-import { byProduct, bySize, itemState, itemStateVariant, ORDER_TAB_COOKIE, orderStatusLabel, paymentStateLabel, paymentVariant, RESERVED_STATUSES, statusVariant, workStatusLabel, workVariant } from "@/lib/presentation";
+import { byProduct, bySize, itemState, itemStateVariant, ORDER_TAB_COOKIE, orderStatusLabel, paymentStateLabel, paymentVariant, RESERVED_STATUSES, seasonLabel, statusVariant, uniformSeasons, workStatusLabel, workVariant } from "@/lib/presentation";
 import { OrderTabs } from "@/components/order-tabs";
 import { BackLink } from "@/components/back-link";
-import { Badge } from "@/components/ui/Badge";
+import { Badge, GenderBadge } from "@/components/ui/Badge";
 import { Table, type Column } from "@/components/ui/Table";
 import { ApiButton } from "@/components/api-form";
 import { OrderActions } from "@/components/order-actions";
@@ -39,7 +39,7 @@ export default async function AdminOrderPage({ params, searchParams }: { params:
   // 수령 완료·취소 전에는 품목을 더하고, 받아가지 않았고 수선이 들어가지 않은 줄은 고치거나 뺄 수 있다(각 API와 같은 기준)
   const editable = EDITABLE_STATUSES.includes(order.status);
   const skusByProduct = new Map<string, { id: string; size: string }[]>();
-  const sellable = editable ? (await prisma.schoolProduct.findMany({ where: { schoolId: order.student.schoolId }, select: { productId: true, price: true, gender: true, supportedQty: true, nameTagRequired: true, school: { select: { nameTagsEnabled: true } }, exchangesTo: { select: { toProductId: true } }, product: { select: { id: true, name: true, category: true, itemType: true, skus: { select: { id: true, size: true } }, pattern: { select: { season: true, sizes: { orderBy: { sortOrder: "asc" } } } } } } } })).sort((a, b) => byProduct(a.product, b.product)) : [];
+  const sellable = editable ? (await prisma.schoolProduct.findMany({ where: { schoolId: order.student.schoolId }, select: { productId: true, price: true, gender: true, supportedQty: true, nameTagRequired: true, school: { select: { nameTagsEnabled: true } }, exchangesTo: { select: { toProductId: true } }, product: { select: { id: true, name: true, category: true, itemType: true, skus: { select: { id: true, size: true } }, pattern: { select: { part: true, season: true, sizes: { orderBy: { sortOrder: "asc" } } } } } } } })).sort((a, b) => byProduct(a.product, b.product)) : [];
   for (const sp of sellable) skusByProduct.set(sp.product.id, sp.product.skus.toSorted((a, b) => bySize(a.size, b.size)));
   // 이미 들어간 줄(교체 수령 등 카드에 안 보이는 품목 포함)도 사이즈를 바꿀 수 있게 목록을 채운다
   const missing = editable ? order.items.map((i) => i.sku.productId).filter((pid) => !skusByProduct.has(pid)) : [];
@@ -50,7 +50,7 @@ export default async function AdminOrderPage({ params, searchParams }: { params:
   const supportLeft = editable ? await remainingSupport(prisma, order.studentId, policy) : new Map<string, number>();
   const visibleIds = new Set(sellable.filter((sp) => visibleTo(sp.gender, order.student.gender)).map((sp) => sp.productId));
   const purchaseTargets = sharedPurchaseTargets(sellable, visibleIds);
-  const addable = sellable.filter((sp) => visibleIds.has(sp.productId) || purchaseTargets.has(sp.productId)).map((sp) => ({ id: sp.product.id, name: sp.product.name, price: sp.price, skus: skusByProduct.get(sp.product.id) ?? [],
+  const addable = sellable.filter((sp) => visibleIds.has(sp.productId) || purchaseTargets.has(sp.productId)).map((sp) => ({ id: sp.product.id, name: sp.product.name, season: sp.product.pattern.season, price: sp.price, skus: skusByProduct.get(sp.product.id) ?? [],
     recommendedSkuId: recommendedSku(sp.product.skus, sp.product.pattern.sizes, order.student.heightCm, order.student.weightKg), supportLeft: supportLeft.get(policy.keyFor(sp.product.id)) ?? 0 }));
 
   // 담당별 탭: 시착 / 카운터(결제) / 재고 확인 / 수선·명찰 / 준비·수령(품목 수정 포함). 탭 이름 옆 숫자는 그 담당이 처리할 일.
@@ -120,7 +120,21 @@ export default async function AdminOrderPage({ params, searchParams }: { params:
       { key: "fulfillment", header: "수령 방법", render: (i) => <FulfillmentControl id={i.id} fulfillment={i.fulfillment} editable={editable && i.receivedQty === 0} /> }],
   };
 
-  const editorLines = order.items.map((i) => ({ id: i.id, name: i.sku.product.name, skuId: i.skuId, quantity: i.quantity, unitPrice: i.unitPrice,
+  const seasonalTables = (cols: Column<Item>[], items: Item[], emptyMessage?: string) => {
+    if (items.length === 0) return <Table columns={cols} data={items} emptyMessage={emptyMessage} />;
+    return uniformSeasons.map((season) => {
+      const seasonalItems = items.filter((item) => item.sku.product.pattern.season === season);
+      if (!seasonalItems.length) return null;
+      return (
+        <section key={season} aria-label={seasonLabel[season]} className="space-y-2">
+          <h2 className="text-14 font-semibold text-gray-900">{seasonLabel[season]}</h2>
+          <Table columns={cols} data={seasonalItems} getRowKey={(item) => item.id} />
+        </section>
+      );
+    });
+  };
+
+  const editorLines = order.items.map((i) => ({ id: i.id, name: i.sku.product.name, season: i.sku.product.pattern.season, skuId: i.skuId, quantity: i.quantity, unitPrice: i.unitPrice,
     skus: skusByProduct.get(i.sku.productId) ?? [{ id: i.skuId, size: i.sku.size }], lock: lock(i) }));
   const receipts = order.receipts.length > 0 && <p className="mt-3 text-12 text-gray-500">수령인: {order.receipts.map((r) => `${r.receiverName} (${day(r.createdAt)})`).join(", ")}</p>;
   const timeline = [["주문", day(order.createdAt)], ["승인", day(order.approvedAt)], ["수령 가능", day(order.readyAt)], ["수령", day(order.receivedAt)]].filter(([, v]) => v);
@@ -152,12 +166,12 @@ export default async function AdminOrderPage({ params, searchParams }: { params:
         <div className="space-y-4">
           {tab === "fitting" && <>
             <div className="flex flex-wrap gap-x-6 gap-y-1 p-3 bg-white border border-gray-200 rounded-xl text-14">
-              <span>성별 <b>{order.student.gender}</b></span>
+              <span>성별 <GenderBadge gender={order.student.gender} /></span>
               <span>키 <b>{order.student.heightCm ?? "-"}cm</b></span>
               <span>몸무게 <b>{order.student.weightKg ?? "-"}kg</b></span>
             </div>
             <p className="text-13 text-gray-600">입어 보고 기장이 맞지 않으면 <b>수선 요청</b>을 눌러 길이를 적어주세요. 사이즈를 바꿔야 하면 준비 담당에게 알려주세요(준비·수령 탭의 품목 수정).</p>
-            <Table columns={columns.fitting} data={order.items} getRowKey={(i) => i.id} />
+            {seasonalTables(columns.fitting, order.items)}
           </>}
           {tab === "counter" && <>
             <PaymentPanel orderId={order.id} {...pay} revertable={order.status !== "RECEIVED"}
@@ -165,9 +179,9 @@ export default async function AdminOrderPage({ params, searchParams }: { params:
           </>}
           {tab === "stock" && <>
             <p className="text-13 text-gray-600">매장에 있으면 <b>재고 있음</b>, 없으면 <b>없음 · 예약</b>(발주 필요). 예약 품목이 들어오면 <b>입고됨</b>.</p>
-            <Table columns={columns.stock} data={order.items} getRowKey={(i) => i.id} />
+            {seasonalTables(columns.stock, order.items)}
           </>}
-          {tab === "work" && <Table columns={columns.work} data={workItems} getRowKey={(i) => i.id} emptyMessage="수선 또는 명찰 작업이 등록된 품목이 없습니다." />}
+          {tab === "work" && seasonalTables(columns.work, workItems, "수선 또는 명찰 작업이 등록된 품목이 없습니다.")}
           {tab === "prep" && <>
             <OrderItemsEditor orderId={order.id} lines={editorLines} products={addable} editable={editable} />
             {order.status !== "PENDING_APPROVAL" && (
@@ -183,7 +197,7 @@ export default async function AdminOrderPage({ params, searchParams }: { params:
                 <ApiButton url={`/api/orders/${order.id}/fulfillment`} body={{ fulfillment: "DELIVERY" }} label="일괄 택배" lockable />
               </div>
             )}
-            <Table columns={columns.prep} data={order.items} getRowKey={(i) => i.id} />
+            {seasonalTables(columns.prep, order.items)}
             {receipts}
           </>}
         </div>

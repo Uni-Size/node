@@ -246,6 +246,7 @@ export function OrderCreateForm({ studentId, guardianId, products: catalog, name
                 // 교체하면 사이즈·추가 구입 가격은 바꾼 품목 기준, 지원 수량은 원래 품목(p) 기준
                 const r = byId.get(row.receive) ?? p;
                 const supported = p.supported > 0;
+                const recommendedSize = r.skus.find((sku) => sku.id === r.recommended)?.size;
                 const canExchange = supported && p.exchangeTo.some((id) => byId.has(id));
                 const open = expanded === p.id;
                 const detailId = `order-options-${p.id}`;
@@ -286,10 +287,10 @@ export function OrderCreateForm({ studentId, guardianId, products: catalog, name
                             }
                           }}
                           required={supported}
-                          className={sizeSelectClass}
+                          className={`${sizeSelectClass} ${hasSize ? "text-gray-900" : "text-gray-500"}`}
                         >
-                          <option value="">{supported ? "선택" : "미선택"}</option>
-                          {r.skus.map((s) => <option key={s.id} value={s.id}>{s.size}{s.id === r.recommended ? " (추천)" : ""}</option>)}
+                          <option value="">{recommendedSize ? `추천 ${recommendedSize}` : supported ? "선택" : "미선택"}</option>
+                          {r.skus.map((s) => <option key={s.id} value={s.id} className="text-gray-900">{s.size}{s.id === r.recommended ? " (추천)" : ""}</option>)}
                         </select>
                         <Stepper label={`${r.name} ${supported ? "지원 포함" : "구입"} 수량`}
                           value={hasSize ? p.supported + row.extra : 0} min={p.supported || 1} max={p.supported + MAX_EXTRA}
@@ -372,7 +373,7 @@ export function OrderCreateForm({ studentId, guardianId, products: catalog, name
                                 <Choice
                                   label={`${p.name} 받을 품목`}
                                   value={row.receive}
-                                  onChange={(v) => update(p.id, { receive: v, skuId: byId.get(v)?.recommended ?? "", more: [], alts: {} })}
+                                  onChange={(v) => update(p.id, { receive: v, skuId: "", more: [], alts: {} })}
                                   options={[
                                     { value: p.id, label: p.name },
                                     ...p.exchangeTo.filter((id) => byId.has(id)).map((id) => ({ value: id, label: <><ArrowLeftRight className="w-3.5 h-3.5 shrink-0" />{ro(byId.get(id)!.name)} 변경</> })),

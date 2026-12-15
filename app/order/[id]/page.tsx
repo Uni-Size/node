@@ -1,6 +1,7 @@
 import { notFound, redirect } from "next/navigation";
 import { Check, CreditCard, Package, Shirt } from "lucide-react";
 import { CustomerPaymentConfirmation } from "@/components/customer-payment-confirmation";
+import { CustomerPickupConfirmation } from "@/components/customer-pickup-confirmation";
 import { AutoRefresh } from "@/components/auto-refresh";
 import { OrderApprovalRefresh } from "@/components/order-approval-refresh";
 import { OrderSlip, slipInclude } from "@/components/order-slip";
@@ -46,13 +47,17 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
 
   const waitingApproval = awaitingOrderApproval(order.status);
   const isApproved = !waitingApproval && order.status !== "CANCELLED";
-  const isReady = order.status === "READY" || order.status === "PARTIALLY_RECEIVED" || order.status === "RECEIVED";
-  const partial = order.status === "PARTIALLY_RECEIVED";
+  const isReady = isApproved && order.items.length > 0
+    && order.items.every((item) => item.receivedQty >= item.quantity || readyToHand(item));
   const done = order.status === "RECEIVED";
   const { state: pay, balance: due, paid: recordedAmount } = paymentSummary(order);
   const paid = settled(pay);
   const awaitingPay = isApproved && !done && pay === "AWAITING";
-  const canPickUp = paid && order.items.some(readyToHand);
+  const openPickupItems = order.items.filter((item) => item.fulfillment === "PICKUP" && item.receivedQty < item.quantity);
+  const pickupItems = isApproved && !done && paid ? openPickupItems.filter(readyToHand) : [];
+  const canPickUp = pickupItems.length > 0;
+  const hasReservations = isApproved && !done && openPickupItems.some((item) => item.stock === "RESERVED");
+  const waitingForPickup = isApproved && !done && paid && openPickupItems.some((item) => item.stock !== "RESERVED" && !readyToHand(item));
   const confirmedDate = order.approvedAt ?? order.createdAt;
 
   const steps: { label: string; sub: string; state: StepState; Icon: typeof Check }[] = [
@@ -90,14 +95,34 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
             : <p className="mt-4 text-13 text-gray-600">결제 완료는 주문한 학부모 계정에서 확인할 수 있어요.</p>}
         </section>
       )}
+      {(canPickUp || hasReservations || waitingForPickup) && (
+        <section aria-label="매장 수령 안내" className="mt-2.5 space-y-4 border-l-4 border-primary-500 bg-white p-6">
+          {canPickUp && (
+            <div>
+              <h2 className="text-16 font-bold text-gray-900">지금 받을 수 있는 품목</h2>
+              <ul className="mt-2 divide-y divide-gray-100 text-14">
+                {pickupItems.map((item) => (
+                  <li key={item.id} className="flex items-baseline justify-between gap-3 py-2">
+                    <span>{item.sku.product.name}</span>
+                    <span className="shrink-0 font-semibold">{item.sku.size} × {item.quantity - item.receivedQty}</span>
+                  </li>
+                ))}
+              </ul>
+              <p className="mt-2 text-13 text-gray-600">직원에게 주문번호 <b>{order.orderNumber}</b>를 보여주고 위 품목을 먼저 받아가세요.</p>
+              {isOwner && <CustomerPickupConfirmation orderId={order.id} items={pickupItems.map(({ id, quantity }) => ({ id, quantity }))} />}
+            </div>
+          )}
+          {hasReservations && <p className="text-13 text-gray-700"><b>예약 품목</b>은 수령 안내 문자를 받으신 뒤 매장에 방문해주세요.</p>}
+          {waitingForPickup && <p className="text-13 text-gray-700">준비 중인 품목은 잠시 기다려주세요. 받을 수 있게 되면 이 화면에 표시됩니다.</p>}
+        </section>
+      )}
       <section className="mt-2.5 bg-white p-4">
         <OrderSlip order={order} staff={false} />
       </section>
       {editor}
 
-      {order.status !== "CANCELLED" && !done && <section className="mt-2.5 bg-white p-6">
-        <b className="text-14 font-semibold text-gray-900">{partial ? "남은 품목이 준비되면 이 화면에 표시돼요." : canPickUp ? "매장에서 주문번호를 보여주세요." : "모든 품목이 준비되면 이 화면에 표시돼요."}</b>
-        <p className="mt-2 text-13 leading-relaxed text-gray-500 break-keep">{waitingApproval ? "승인되면 이 화면에 바로 표시돼요." : isReady ? "수령 처리 시 수령인 확인과 서명이 기록됩니다." : "이 화면은 자동으로 새로고침돼요."}</p>
+      {waitingApproval && <section className="mt-2.5 bg-white p-6">
+        <p className="text-13 text-gray-500">주문이 승인되면 이 화면에 바로 표시돼요.</p>
       </section>}
     </MobileShell>
   );

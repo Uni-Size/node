@@ -3,7 +3,7 @@ import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 import { selectClass } from "@/lib/presentation";
 import { Table, type Column } from "@/components/ui/Table";
-import { Badge } from "@/components/ui/Badge";
+import { Badge, GenderBadge } from "@/components/ui/Badge";
 import { Button, buttonClass } from "@/components/ui/Button";
 import { Pagination, pageHref, pageOf } from "@/components/pagination";
 import { activeStudentFilters, STUDENT_GENDERS, STUDENT_STATUSES, studentSearchWhere, type StudentSearch } from "@/lib/student-search";
@@ -37,7 +37,7 @@ export default async function StudentsPage({ searchParams }: { searchParams: Pro
 
   type Row = (typeof students)[number];
   const columns: Column<Row>[] = [
-    { key: "name", header: "학생", render: (s) => <div className="whitespace-nowrap"><b className="font-semibold">{s.name}</b> <small className="text-gray-500">{s.gender}</small><small className="block text-11 text-gray-500">{s.school.name}</small></div> },
+    { key: "name", header: "학생", render: (s) => <div className="whitespace-nowrap"><b className="font-semibold">{s.name}</b> <GenderBadge gender={s.gender} /><small className="block text-11 text-gray-500">{s.school.name}</small></div> },
     { key: "admission", header: "입학", render: (s) => <div className="whitespace-nowrap">{s.admissionYear} · {s.admissionGrade}학년<small className="block text-11 text-gray-500">출신 {s.previousSchool || "-"}</small></div> },
     { key: "body", header: "키·몸무게", render: (s) => <span className="whitespace-nowrap">{s.heightCm ?? "-"}cm · {s.weightKg ?? "-"}kg</span> },
     { key: "phone", header: "연락처", render: (s) => <div className="whitespace-nowrap">보호자 {tel(s.guardianPhone)}{s.phone && <small className="block text-11 text-gray-500">학생 {tel(s.phone)}</small>}</div> },
