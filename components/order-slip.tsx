@@ -26,9 +26,10 @@ export async function OrderSlip({ order, staff }: { order: SlipOrder; staff: boo
   const { student } = order;
   const fromIds = order.items.flatMap((i) => i.exchangedFromProductId ?? []);
   const fromName = new Map((await prisma.product.findMany({ where: { id: { in: fromIds } }, select: { id: true, name: true } })).map((p) => [p.id, p.name]));
-  // 상품 금액에서 나라 지원분을 빼고 명찰 비용과 택배비를 더한다.
-  // 택배 품목이 있고 수령 완료·취소 전이면 택배비 아래에서 주소를 입력·변경한다(학생·스태프 모두)
-  const addressEditable = order.items.some((i) => i.fulfillment === "DELIVERY") && EDITABLE_STATUSES.includes(order.status);
+  // 상품 금액에서 나라 지원분을 빼고 명찰 비용을 더한다(택배비는 받지 않는다).
+  // 택배 품목이 있으면 받을 주소만 기록한다: 수령 완료·취소 전이면 결제 금액 위에서 입력·변경(학생·스태프 모두), 그 뒤엔 배송지로 보여준다.
+  const hasDelivery = order.items.some((i) => i.fulfillment === "DELIVERY");
+  const addressEditable = hasDelivery && EDITABLE_STATUSES.includes(order.status);
   const total = order.items.reduce((sum, i) => sum + i.quantity * i.unitPrice, 0);
   const support = order.items.reduce((sum, i) => sum + i.supportedQty * i.unitPrice, 0);
 
@@ -152,10 +153,9 @@ export async function OrderSlip({ order, staff }: { order: SlipOrder; staff: boo
 
       <footer className="px-3 py-2.5 space-y-1 text-13 text-gray-600">
         {bringNameTags && <p className="break-keep">부착에 사용할 명찰은 매장에 가져와 주세요.</p>}
-        {order.shippingFee > 0 && <p className="flex justify-between"><span>택배비</span><span>{won(order.shippingFee)}</span></p>}
         {addressEditable && <DeliveryAddressInput orderId={order.id} address={order.deliveryAddress} />}
-        <p className="flex justify-between pt-1.5 border-t border-gray-200 text-14 font-semibold text-gray-900"><span>결제 금액</span><span>{won(total - support + order.shippingFee + bundleAmount + attachmentAmount)}</span></p>
-        {!addressEditable && order.shippingFee > 0 && order.deliveryAddress && <p className="break-keep">배송지 {order.deliveryAddress}</p>}
+        <p className="flex justify-between pt-1.5 border-t border-gray-200 text-14 font-semibold text-gray-900"><span>결제 금액</span><span>{won(total - support + bundleAmount + attachmentAmount)}</span></p>
+        {!addressEditable && hasDelivery && order.deliveryAddress && <p className="break-keep">배송지 {order.deliveryAddress}</p>}
       </footer>
     </article>
   );

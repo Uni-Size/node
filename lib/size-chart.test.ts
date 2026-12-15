@@ -1,6 +1,5 @@
-import { estimateWaistCm } from "./estimated-waist";
 import { describe, expect, it } from "vitest";
-import { formatSizeChart, parseSizeChart, recommendSize, recommendedSku, validateWaistSizeChart, waistOutOfRange } from "./size-chart";
+import { bySize, chartFor, formatSizeChart, normSize, parseSizeChart, recommendSize, recommendedSku } from "./size-chart";
 
 describe("사이즈표 입력", () => {
   it("공백·탭·쉼표, - 와 ~, 몸무게 생략을 모두 읽는다", () => {
@@ -36,42 +35,26 @@ describe("사이즈 추천", () => {
   });
 });
 
-describe("허리둘레 기준 주문 추천", () => {
-  const chart = "62-66.5 85 90\n66.5-72.5 95";
-  const skus = [{ id: "small", size: "85" }, { id: "large", size: "95" }];
-
-  it("판매 후보만 추천하고, 구간 경계에서는 큰 쪽 행을 적용한다", () => {
-    expect(recommendedSku(skus, [], null, null, chart, 65)).toBe("small");
-    expect(recommendedSku(skus, [], null, null, chart, 66.5)).toBe("large");
-    expect(recommendedSku(skus, [], null, null, chart, 73)).toBeNull();
-  });
-
-  it("기존 학생은 키·몸무게 표를 사용하고, 겹치는 허리 구간은 저장할 수 없다", () => {
-    const legacy = parseSizeChart("95 150-160 40-50");
-    expect(recommendedSku(skus, legacy, 155, 45, chart, null)).toBe("large");
-    expect(() => validateWaistSizeChart("62-70 85\n66-72 90")).toThrow("2번째 줄");
+describe("품목 추천 SKU", () => {
+  const chart = parseSizeChart("95 150-160 40-50\n100 160-170 50-60\n105 170-180 60-70");
+  it("품목에 있는 사이즈 중에서만 고른다", () => {
+    expect(recommendedSku([{ id: "s95", size: "95" }, { id: "s105", size: "105" }], chart, 165, 55)).toBe("s105");
+    expect(recommendedSku([{ id: "s95", size: "95" }], chart, null, 55)).toBeNull();
   });
 });
 
-it("학생의 키·몸무게로 허리둘레를 추정해 기존 패턴 추천표를 조회한다", () => {
-  const student = { heightCm: 158.5, weightKg: 51.7, birthDate: new Date("2012-01-01"), gender: "여" };
-  const today = new Date("2025-06-01T00:00:00Z");
-  const waist = estimateWaistCm(student, today);
-  expect(waist).toBeCloseTo(68.14, 2);
-  expect(recommendedSku([{ id: "skirt-68", size: "68" }], [], student.heightCm, student.weightKg, "66.5-69.5 68", waist)).toBe("skirt-68");
-  expect(estimateWaistCm({ ...student, weightKg: null }, today)).toBeNull();
-  expect(estimateWaistCm(student, new Date("2032-06-01T00:00:00Z"))).toBeNull();
-});
-
-describe("허리둘레표 범위 밖", () => {
-  const chart = "62-66.5 85 90\n66.5-72.5 95";
-  it("범위 밖이면 스태프 확인 대상", () => {
-    expect(waistOutOfRange(chart, 44)).toBe(true);
-    expect(waistOutOfRange(chart, 107)).toBe(true);
+describe("문자 사이즈·기본표", () => {
+  it("S~6XL을 순서대로, 숫자 먼저 정렬하고 XXL은 2XL로 본다", () => {
+    expect(["2XL", "M", "100", "XS", "6XL", "L", "85", "S", "XL"].sort(bySize)).toEqual(["85", "100", "XS", "S", "M", "L", "XL", "2XL", "6XL"]);
+    expect(normSize("xxl")).toBe("2XL");
   });
-  it("범위 안·추정값 없음·표 없음이면 아니다", () => {
-    expect(waistOutOfRange(chart, 66.5)).toBe(false);
-    expect(waistOutOfRange(chart, null)).toBe(false);
-    expect(waistOutOfRange("", 44)).toBe(false);
+  it("추천표가 없으면 판매 사이즈와 겹치는 기본표로 추천한다", () => {
+    const skus = (sizes: string[]) => sizes.map((size) => ({ id: size, size }));
+    expect(recommendedSku(skus(["62", "65", "68", "71", "116"]), [], 156, 47.9)).toBe("65");
+    expect(recommendedSku(skus(["85", "90", "95", "100", "135"]), [], 158, 51)).toBe("95");
+    expect(recommendedSku(skus(["S", "M", "L", "XXL"]), [], 170, 72)).toBe("XXL");
+    expect(recommendedSku(skus(["FREE"]), [], 150, 40)).toBe("FREE");
+    expect(chartFor([], ["76"]).rows).toEqual([]);
+    expect(chartFor([{ size: "95" }], ["95"]).fallback).toBeUndefined();
   });
 });

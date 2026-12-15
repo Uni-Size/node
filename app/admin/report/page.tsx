@@ -35,7 +35,7 @@ export default async function ReportPage({ searchParams }: { searchParams: Promi
     { label: "주문", value: total.orders.toLocaleString("ko-KR"), unit: "건", note: "작성 중·취소 제외", Icon: ShoppingBag, tone: tone.primary },
     { label: "주문 학생", value: total.students.toLocaleString("ko-KR"), unit: "명", note: "주문한 학생 수", Icon: Users, tone: tone.blue },
     { label: "주문 수량", value: total.qty.toLocaleString("ko-KR"), unit: "개", note: `받아간 수량 ${total.received.toLocaleString("ko-KR")}개`, Icon: Package, tone: tone.yellow },
-    { label: "학생 결제액", value: total.amount.toLocaleString("ko-KR"), unit: "원", note: "나라 지원분 제외, 택배비 포함", Icon: CheckCircle2, tone: tone.green },
+    { label: "학생 결제액", value: total.amount.toLocaleString("ko-KR"), unit: "원", note: "나라 지원분 제외", Icon: CheckCircle2, tone: tone.green },
   ];
   const maxDay = Math.max(1, ...report.byDay.map((d) => d.orders));
 
@@ -78,10 +78,10 @@ export default async function ReportPage({ searchParams }: { searchParams: Promi
         </div>
       </header>
 
-      {/* 집계 기간: 예약 현황과 같은 기준(기본은 학교마다 측정 종료일까지) */}
+      {/* 집계 기간: 예약 현황과 같은 기준(기본은 학교마다 측정 기간) */}
       <section className="flex flex-wrap items-center gap-2 mt-6 p-3 bg-white border border-gray-200 rounded-xl" aria-label="집계 기간">
         <span className="text-13 font-semibold text-gray-700 mr-1">집계 기간</span>
-        <Link href={query({ per: { mode: "fitting" } })} aria-current={per.mode === "fitting" ? "page" : undefined} className={presetBtn(per.mode === "fitting")}>측정 종료일까지</Link>
+        <Link href={query({ per: { mode: "fitting" } })} aria-current={per.mode === "fitting" ? "page" : undefined} className={presetBtn(per.mode === "fitting")}>측정 기간</Link>
         <Link href={query({ per: { mode: "all" } })} aria-current={per.mode === "all" ? "page" : undefined} className={presetBtn(per.mode === "all")}>전체 기간</Link>
         <form className="flex flex-wrap items-center gap-1.5 text-13" action="/admin/report">
           {schoolId && <input type="hidden" name="school" value={schoolId} />}

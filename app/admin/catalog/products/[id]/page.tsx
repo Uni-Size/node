@@ -3,6 +3,7 @@ import { BackLink } from "@/components/back-link";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { bySize, patternLabel } from "@/lib/presentation";
+import { chartFor, normSize } from "@/lib/size-chart";
 import { Scissors } from "lucide-react";
 import { Badge, SeasonBadge } from "@/components/ui/Badge";
 import { Input } from "@/components/ui/Input";
@@ -37,10 +38,11 @@ export default async function ProductDetailPage({ params, searchParams }: {
 
   // DB 문자열 정렬은 "100"이 "85"보다 앞이라 숫자 우선으로 다시 정렬
   const skus = product.skus.toSorted((a, b) => bySize(a.size, b.size));
-  const recommendationSizes = new Set(product.pattern.sizes.map(({ size }) => size));
-  const recommendationCount = new Set(skus.filter(({ size }) => recommendationSizes.has(size)).map(({ size }) => size)).size;
+  const { rows: chart, fallback } = chartFor(product.pattern.sizes, skus.map(({ size }) => size));
+  const recommendationSizes = new Set(chart.map(({ size }) => normSize(size)));
+  const recommendationCount = new Set(skus.filter(({ size }) => recommendationSizes.has(normSize(size))).map(({ size }) => size)).size;
   const { pattern } = product;
-  const recommendation = pattern.waistSizeChart ? "허리둘레 기준 등록" : recommendationCount > 0 ? `키·몸무게 기준 · 판매 사이즈 ${recommendationCount}개에 적용` : undefined;
+  const recommendation = recommendationCount > 0 ? `키·몸무게 기준${fallback ? ` (기본표 · ${fallback})` : ""} · 판매 사이즈 ${recommendationCount}개에 적용` : undefined;
 
   return (
     <>

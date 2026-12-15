@@ -62,18 +62,18 @@ describe("주문 품목 준비 상태 표시", () => {
 describe("paymentSummary(결제 장부)", () => {
   type Stock = "UNCHECKED" | "IN_STOCK" | "RESERVED";
   const line = (o: Partial<{ quantity: number; supportedQty: number; unitPrice: number; stock: Stock }> = {}) => ({ quantity: 1, supportedQty: 0, unitPrice: 70000, stock: "IN_STOCK" as Stock, ...o });
-  const order = (items: ReturnType<typeof line>[], payments: number[] = [], o: Partial<{ status: "APPROVED" | "PENDING_APPROVAL" | "CANCELLED"; shippingFee: number }> = {}) =>
-    paymentSummary({ status: "APPROVED", shippingFee: 0, items, payments: payments.map((amount) => ({ amount })), ...o });
+  const order = (items: ReturnType<typeof line>[], payments: number[] = [], o: Partial<{ status: "APPROVED" | "PENDING_APPROVAL" | "CANCELLED" }> = {}) =>
+    paymentSummary({ status: "APPROVED", items, payments: payments.map((amount) => ({ amount })), ...o });
   it("전부 지원이면 결제 없음", () => expect(order([line({ supportedQty: 1, stock: "UNCHECKED" })]).state).toBe("NONE"));
   it("주문 확정 후에는 재고 확인 전에도 결제 대기", () => expect(order([line({ stock: "UNCHECKED" })]).state).toBe("AWAITING"));
   it("기존 승인 대기 주문은 결제 전", () => expect(order([line()], [], { status: "PENDING_APPROVAL" }).state).toBe("BEFORE"));
-  it("모두 확인(예약 포함)됐으면 결제 대기, 택배비도 받는다", () => {
-    expect(order([line(), line({ stock: "RESERVED" })], [], { shippingFee: 4000 })).toEqual({ total: 144000, paid: 0, balance: 144000, state: "AWAITING" });
+  it("모두 확인(예약 포함)됐으면 결제 대기, 택배비는 받지 않는다", () => {
+    expect(order([line(), line({ stock: "RESERVED" })])).toEqual({ total: 140000, paid: 0, balance: 140000, state: "AWAITING" });
   });
   it("다 냈으면 결제 완료", () => expect(order([line()], [70000]).state).toBe("PAID"));
   it("지원 품목도 명찰 묶음과 부착은 결제 금액에 더한다", () => {
     const item = { ...line({ supportedQty: 1 }), nameTagAttachmentQty: 1 };
-    const order = { status: "APPROVED" as const, shippingFee: 0, nameTagBundleQty: 2, nameTagBundlePrice: 3500, items: [item], payments: [] };
+    const order = { status: "APPROVED" as const, nameTagBundleQty: 2, nameTagBundlePrice: 3500, items: [item], payments: [] };
     expect(paymentSummary(order)).toMatchObject({ total: 9000, state: "AWAITING" });
     expect(paymentSummary({ ...order, status: "CANCELLED", payments: [{ amount: 9000 }] })).toMatchObject({ balance: -9000, state: "REFUND" });
   });

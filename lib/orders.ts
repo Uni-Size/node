@@ -3,7 +3,6 @@ import { ApiError } from "./admin-api";
 import { nameTagAttachmentTotal, nameTagBundleTotal } from "./name-tags";
 import { alterationNote, badAlterationNote } from "./alteration";
 import { prisma } from "./prisma";
-import { SHIPPING_FEE } from "./presentation";
 import { registrationOpen } from "./school-filter";
 import { notifyOrderApprovalChanged } from "./order-approval-events";
 import { sharedPurchaseTargets, supportPolicy, supportProductSelect, type SupportPolicy } from "./support-policy";
@@ -20,13 +19,13 @@ export const altered = (i: { alteration: WorkStatus; nameTag?: WorkStatus }) =>
   i.alteration === "IN_PROGRESS" || i.alteration === "DONE" || i.nameTag === "IN_PROGRESS" || i.nameTag === "DONE";
 
 // 주문 결제(품목 준비와 따로): 결제 장부(Payment, 결제 +·환불 −)와 주문 결제 금액의 차이로 계산한다. 부분 결제는 없다.
-// 결제 금액 = (수량 − 나라 지원) × 단가 + 택배비, 취소한 주문은 0(낸 돈은 전부 환불할 돈).
+// 결제 금액 = (수량 − 나라 지원) × 단가 + 명찰 비용(택배비는 받지 않는다), 취소한 주문은 0(낸 돈은 전부 환불할 돈).
 // NONE = 낼 돈 없음, PAID = 결제 완료, REFUND = 품목을 줄이거나 빼서 돌려줄 돈이 있음(어드민에서 환불 기록),
 // BEFORE = 주문 확정 전, AWAITING = 확정 후 낼 돈이 남아 있음. 재고 확인과 상품 준비는 결제와 별도로 진행한다.
 export type PaymentState = "NONE" | "BEFORE" | "AWAITING" | "PAID" | "REFUND";
-type PayOrder = { status: OrderStatus; shippingFee: number; nameTagBundleQty?: number; nameTagBundlePrice?: number; items: { quantity: number; supportedQty: number; unitPrice: number; nameTagAttachmentQty?: number }[]; payments: { amount: number }[] };
+type PayOrder = { status: OrderStatus; nameTagBundleQty?: number; nameTagBundlePrice?: number; items: { quantity: number; supportedQty: number; unitPrice: number; nameTagAttachmentQty?: number }[]; payments: { amount: number }[] };
 export function paymentSummary(order: PayOrder) {
-  const total = order.status === "CANCELLED" ? 0 : order.items.reduce((sum, i) => sum + (i.quantity - i.supportedQty) * i.unitPrice + nameTagAttachmentTotal(i), order.shippingFee + nameTagBundleTotal(order));
+  const total = order.status === "CANCELLED" ? 0 : order.items.reduce((sum, i) => sum + (i.quantity - i.supportedQty) * i.unitPrice + nameTagAttachmentTotal(i), nameTagBundleTotal(order));
   const paid = order.payments.reduce((sum, p) => sum + p.amount, 0);
   const balance = total - paid;
   const state: PaymentState = balance < 0 ? "REFUND" : balance === 0 ? (total === 0 ? "NONE" : "PAID") : (order.status === "DRAFT" || order.status === "PENDING_APPROVAL") ? "BEFORE" : "AWAITING";
@@ -189,10 +188,9 @@ export function visibleTo(productGender: "MALE" | "FEMALE" | "UNISEX", studentGe
   return productGender === "UNISEX" || studentGender === "기타" || productGender === (studentGender === "여" ? "FEMALE" : "MALE");
 }
 
-// 품목 수령 방법을 바꾸고 택배비를 다시 계산한다. 택배비는 택배 품목이 하나라도 있으면 주문당 한 번(없어지면 0).
+// 품목 수령 방법을 바꾼다(택배비는 받지 않는다). 택배로 바꿀 때 주소가 오면 같이 저장한다.
 // 같은 사이즈가 매장 수령·택배 두 줄로 나뉘어 있으면 unique(orderId, skuId, fulfillment) 위반(P2002)으로 막힌다.
 export async function setFulfillment(tx: Prisma.TransactionClient, orderId: string, itemIds: string[], fulfillment: "PICKUP" | "DELIVERY", deliveryAddress?: string) {
   await tx.orderItem.updateMany({ where: { id: { in: itemIds }, orderId }, data: { fulfillment } });
-  const delivery = await tx.orderItem.count({ where: { orderId, fulfillment: "DELIVERY" } });
-  await tx.order.update({ where: { id: orderId }, data: { shippingFee: delivery > 0 ? SHIPPING_FEE : 0, ...(deliveryAddress && { deliveryAddress }) } });
+  if (deliveryAddress) await tx.order.update({ where: { id: orderId }, data: { deliveryAddress } });
 }
