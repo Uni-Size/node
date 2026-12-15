@@ -26,7 +26,7 @@ export function GenderCell({ gender, pattern }: { gender: PatternGender; pattern
   );
 }
 
-// 패턴 칸: 패턴 이름(패턴 수정으로), 부위(성별은 따로 칸), 같은 패턴을 쓰는 다른 품목 상자(2개 + '외 N').
+// 패턴 칸: '부위 / 패턴 이름'(이름은 패턴 수정으로, 성별은 따로 칸), 같은 패턴을 쓰는 다른 품목 상자(2개 + '외 N').
 // productId: 지금 줄의 품목(상자에서 뺀다). showSiblings=false면 상자를 숨긴다(이미 이 패턴으로 거른 목록 등).
 // group: 같은 줄의 다른 목록(예: 판매 학교)과 드롭다운을 함께 열 때.
 export function PatternCell({ pattern: p, productId, showSiblings = true, group }: {
@@ -37,17 +37,13 @@ export function PatternCell({ pattern: p, productId, showSiblings = true, group 
 }) {
   const siblings = p.products.filter(({ id }) => id !== productId);
   return (
+    // 부위 / 패턴 이름 한 줄 + 같은 패턴 품목 상자(제목 없이)로 칸을 작게 쓴다
     <div className="flex flex-col items-center gap-1 whitespace-nowrap">
-      <span>
+      <span className="text-13">
+        <span className="text-gray-500">{partLabel[p.part]} / </span>
         <Link href={`/admin/catalog/patterns?edit=${p.id}`} title={`${p.name} 패턴 수정`} className="hover:text-primary-600 hover:underline">{p.name}</Link>
-        <small className="block text-11 text-gray-500">{partLabel[p.part]}</small>
       </span>
-      {showSiblings && siblings.length > 0 && (
-        <span className="flex flex-col items-center gap-0.5">
-          <small className="text-11 text-gray-500">같은 패턴 품목</small>
-          <ProductList products={siblings} group={group} />
-        </span>
-      )}
+      {showSiblings && siblings.length > 0 && <ProductList products={siblings} group={group} />}
     </div>
   );
 }
