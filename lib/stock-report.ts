@@ -1,7 +1,7 @@
 import type { GarmentPart, PatternGender, Prisma, Season } from "@prisma/client";
 import { prisma } from "./prisma";
 import { byProduct, bySize, RESERVED_STATUSES } from "./presentation";
-import { fittingEnd, untilFittingEnd } from "./school-filter";
+import { fittingEnd, inFittingPeriod } from "./school-filter";
 
 // 예약 현황(화면·엑셀 다운로드·학생 목록이 같이 쓴다): 학교 × 품목 × 사이즈별로 전체 학생이 주문한 수량.
 // 예약 = 승인됐지만 아직 받아가지 않은 수량, 출고 = 받아간 수량,
@@ -13,25 +13,27 @@ export const COUNTED_STATUSES = [...RESERVED_STATUSES, "RECEIVED"] as const;
 
 type School = { id: string; name: string; year: number; fittingStartsAt: Date | null; fittingEndsAt: Date | null };
 
-// 집계 기간: 기본은 학교마다 자기 측정 종료일까지 들어온 주문(발주 취합 기준).
+// 집계 기간: 기본은 학교마다 자기 측정 기간(시작일 ~ 종료일) 안에 들어온 주문(발주 취합 기준).
 // all = 전체 기간, custom = 관리자가 고른 주문일 범위(from·to는 YYYY-MM-DD, 둘 중 하나만 있어도 된다. to는 그날 끝까지).
+// 날짜가 있으면 period 값이 없어도 custom으로 본다(검색 폼에서 날짜만 넣고 검색해도 되게).
 export type PeriodParams = { period?: string; from?: string; to?: string };
 const isDate = (s?: string) => !!s && /^\d{4}-\d{2}-\d{2}$/.test(s);
 export function periodOf(p: PeriodParams) {
   if (p.period === "all") return { mode: "all" as const };
-  if (p.period === "custom" && (isDate(p.from) || isDate(p.to))) return { mode: "custom" as const, from: isDate(p.from) ? p.from : undefined, to: isDate(p.to) ? p.to : undefined };
+  if (isDate(p.from) || isDate(p.to)) return { mode: "custom" as const, from: isDate(p.from) ? p.from : undefined, to: isDate(p.to) ? p.to : undefined };
   return { mode: "fitting" as const };
 }
 export type Period = ReturnType<typeof periodOf>;
 export function periodScope(period: Period, schools: School[]): Prisma.OrderWhereInput {
   if (period.mode === "all") return {};
-  if (period.mode === "fitting") return untilFittingEnd(schools);
+  if (period.mode === "fitting") return inFittingPeriod(schools);
   return { createdAt: { ...(period.from && { gte: new Date(`${period.from}T00:00:00`) }), ...(period.to && { lte: new Date(`${period.to}T23:59:59.999`) }) } };
 }
 export const periodQuery = (period: Period) =>
   period.mode === "all" ? { period: "all" } : period.mode === "custom" ? { period: "custom", ...(period.from && { from: period.from }), ...(period.to && { to: period.to }) } : {};
 
-export type ReportRow = { id: string; name: string; gender: PatternGender; season: Season; part: GarmentPart; sizes: { skuId: string; size: string; count: Count }[] };
+// people = 그 칸을 주문한 학생 수(명단은 칸을 눌렀을 때 loadStockStudents로 따로 불러온다 — 한 칸에 100명까지 있을 수 있어서)
+export type ReportRow = { id: string; name: string; gender: PatternGender; season: Season; part: GarmentPart; sizes: { skuId: string; size: string; count: Count; people: number }[] };
 
 export async function loadStockReport(shown: School[], period: Period) {
   const scope = { student: { schoolId: { in: shown.map((s) => s.id) } }, ...periodScope(period, shown) };
@@ -43,7 +45,7 @@ export async function loadStockReport(shown: School[], period: Period) {
     // ponytail: 주문 줄을 모두 불러와 학교·SKU별로 더한다(groupBy는 학생의 학교로 묶지 못함). 주문이 수만 줄이 되면 SQL GROUP BY로.
     prisma.orderItem.findMany({
       where: { order: { status: { in: [...COUNTED_STATUSES] }, ...scope } },
-      select: { skuId: true, quantity: true, receivedQty: true, stock: true, order: { select: { status: true, student: { select: { schoolId: true } } } } },
+      select: { skuId: true, quantity: true, receivedQty: true, stock: true, order: { select: { status: true, studentId: true, student: { select: { schoolId: true } } } } },
     }),
     // 기간 밖이라 집계에서 빠진 주문 수
     period.mode === "all" ? 0 : prisma.order.count({ where: { status: { in: [...COUNTED_STATUSES] }, student: { schoolId: { in: shown.map((s) => s.id) } }, NOT: periodScope(period, shown) } }),
@@ -51,34 +53,44 @@ export async function loadStockReport(shown: School[], period: Period) {
 
   // 수령 완료 주문은 받은 수량 = 주문 수량이라 예약 0, 출고만 남는다
   const counts = new Map<string, Count>();
+  const people = new Map<string, Set<string>>();
   for (const i of items) {
     const key = `${i.order.student.schoolId}:${i.skuId}`;
     const c = counts.get(key) ?? zero;
     const left = i.quantity - i.receivedQty;
-    const waiting = i.stock === "RESERVED" && (RESERVED_STATUSES as readonly string[]).includes(i.order.status) ? left : 0;
+    const waiting = itemStatus({ ...i, orderStatus: i.order.status }) === "waiting" ? left : 0;
     counts.set(key, { reserved: c.reserved + left, shipped: c.shipped + i.receivedQty, order: c.order + waiting });
+    people.set(key, (people.get(key) ?? new Set()).add(i.order.studentId));
   }
 
   const sections = shown.map((school) => {
     const rows: ReportRow[] = sold.filter((sp) => sp.schoolId === school.id).sort((a, b) => byProduct(a.product, b.product)).map(({ product: p }) => ({
       id: p.id, name: p.name, gender: p.pattern.gender, season: p.pattern.season, part: p.pattern.part,
-      sizes: p.skus.toSorted((a, b) => bySize(a.size, b.size)).map((k) => ({ skuId: k.id, size: k.size, count: counts.get(`${school.id}:${k.id}`) ?? zero })),
+      sizes: p.skus.toSorted((a, b) => bySize(a.size, b.size)).map((k) => ({ skuId: k.id, size: k.size, count: counts.get(`${school.id}:${k.id}`) ?? zero, people: people.get(`${school.id}:${k.id}`)?.size ?? 0 })),
     }));
     return { school, rows, total: sumCounts(rows.flatMap((r) => r.sizes.map((s) => s.count))) };
   });
   return { sections, outside };
 }
 
-// 칸을 눌렀을 때: 이 학교에서 이 SKU를 예약 중인(아직 안 받은) 학생 또는 받아간 학생
-export async function loadStockStudents(school: School, skuId: string, kind: "reserved" | "shipped", period: Period) {
+// 주문 줄 하나의 상태: 다 받음 / 입고 대기(매장에 없어 발주할 것) / 받을 예정(매장에 있음)
+export type ItemStatus = "done" | "waiting" | "reserved";
+export function itemStatus(i: { quantity: number; receivedQty: number; stock: string; orderStatus: string }): ItemStatus {
+  if (i.receivedQty >= i.quantity) return "done";
+  return i.stock === "RESERVED" && (RESERVED_STATUSES as readonly string[]).includes(i.orderStatus) ? "waiting" : "reserved";
+}
+const STATUS_ORDER: Record<ItemStatus, number> = { waiting: 0, reserved: 1, done: 2 };
+
+// 칸을 눌렀을 때: 이 학교에서 이 SKU를 주문한 학생 전부(상태별로 거를 수 있게 상태를 붙인다). 입고 대기 → 받을 예정 → 다 받음, 그 안은 주문 순.
+export async function loadStockStudents(school: School, skuId: string, period: Period) {
   const items = await prisma.orderItem.findMany({
     where: { skuId, order: { status: { in: [...COUNTED_STATUSES] }, student: { schoolId: school.id }, ...periodScope(period, [school]) } },
-    select: { quantity: true, receivedQty: true, stock: true, order: { select: { id: true, orderNumber: true, createdAt: true, receivedAt: true, student: { select: { name: true, guardianPhone: true } }, receipts: { select: { createdAt: true }, orderBy: { createdAt: "desc" }, take: 1 } } } },
+    select: { quantity: true, receivedQty: true, stock: true, order: { select: { id: true, orderNumber: true, status: true, createdAt: true, receivedAt: true, student: { select: { name: true, guardianPhone: true } }, receipts: { select: { createdAt: true }, orderBy: { createdAt: "desc" }, take: 1 } } } },
     orderBy: { order: { createdAt: "asc" } },
   });
   return items
-    .map((i) => ({ ...i.order, qty: kind === "reserved" ? i.quantity - i.receivedQty : i.receivedQty, waiting: i.stock === "RESERVED", handedAt: i.order.receipts[0]?.createdAt ?? i.order.receivedAt }))
-    .filter((r) => r.qty > 0);
+    .map((i) => ({ ...i.order, qty: i.quantity, received: i.receivedQty, status: itemStatus({ ...i, orderStatus: i.order.status }), handedAt: i.order.receipts[0]?.createdAt ?? i.order.receivedAt }))
+    .sort((a, b) => STATUS_ORDER[a.status] - STATUS_ORDER[b.status]);
 }
 
-export const fittingNote = (s: School) => (fittingEnd(s) ? "종료일까지 집계" : "종료일 미정 · 전부 집계");
+export const fittingNote = (s: School) => (s.fittingStartsAt || fittingEnd(s) ? "기간 안 주문만 집계" : "기간 미정 · 전부 집계");
