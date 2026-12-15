@@ -10,6 +10,7 @@ import { Table, type Column } from "@/components/ui/Table";
 import { ApiForm, DeleteButton, ModalForm } from "@/components/api-form";
 import { RouteDialog } from "@/components/route-dialog";
 import { ProductFields } from "@/components/product-fields";
+import { ProductKind } from "@/components/product-kind";
 import { supportPolicy } from "@/lib/support-policy";
 import { staffPage } from "@/lib/auth";
 
@@ -22,7 +23,7 @@ export default async function SchoolDetailPage({ params, searchParams }: { param
   const [school, allProducts, patterns] = await Promise.all([
     prisma.school.findUnique({
       where: { id },
-      include: { products: { include: { product: { include: { _count: { select: { skus: true } }, pattern: { select: { part: true, season: true } } } }, exchangesTo: { select: { toProductId: true } } }, orderBy: { product: { name: "asc" } } } },
+      include: { products: { include: { product: { include: { _count: { select: { skus: true } }, pattern: { select: { id: true, name: true, part: true, season: true, gender: true, _count: { select: { products: true } } } } } }, exchangesTo: { select: { toProductId: true } } }, orderBy: { product: { name: "asc" } } } },
     }),
     prisma.product.findMany({ select: { id: true, name: true, category: true, itemType: true, pattern: { select: { season: true } } } }).then((ps) => ps.sort(byProduct)),
     addingRequested ? prisma.pattern.findMany({
@@ -44,7 +45,7 @@ export default async function SchoolDetailPage({ params, searchParams }: { param
 
   const columns: Column<(typeof school.products)[number]>[] = [
     { key: "name", header: "품목", render: (sp) => <Link href={`/admin/catalog/products/${sp.productId}?school=${id}`} className="font-semibold text-primary-600 hover:underline">{sp.product.name}</Link> },
-    { key: "category", header: "분류", render: (sp) => `${sp.product.category} · ${sp.product.itemType}` },
+    { key: "kind", header: "종류 · 패턴", render: (sp) => <ProductKind product={sp.product} shared={sp.product.pattern._count.products} /> },
     { key: "skus", header: "사이즈", render: (sp) => `${sp.product._count.skus}개` },
     { key: "price", header: "가격", render: (sp) => `${sp.price.toLocaleString("ko-KR")}원` },
     { key: "gender", header: "대상", render: (sp) => genderLabel[sp.gender] },

@@ -2,7 +2,7 @@ import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 import { Table, type Column } from "@/components/ui/Table";
 import { Button, buttonClass } from "@/components/ui/Button";
-import { SeasonBadge } from "@/components/ui/Badge";
+import { ProductKind } from "@/components/product-kind";
 import { staffPage } from "@/lib/auth";
 import { Scissors } from "lucide-react";
 import { byProduct, bySize, genderLabel, partLabel, patternLabel, seasonLabel, selectClass } from "@/lib/presentation";
@@ -49,26 +49,7 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
   type Row = (typeof rows)[number];
   const columns: Column<Row>[] = [
     { key: "name", header: "품목", render: (p) => <Link href={`${BASE}/${p.id}`} className="font-semibold text-primary-600 hover:underline">{p.name}</Link> },
-    // 종류(바지·셔츠)는 품목 값, 패턴(반고무줄바지)은 여러 품목이 함께 쓰는 옷본. 이름이 같으면 한 번만 쓰고 가위 아이콘으로 패턴에 간다.
-    { key: "kind", header: "종류 · 패턴", render: (p) => {
-      const same = p.pattern.name === p.itemType;
-      return (
-        <span className="whitespace-nowrap">
-          <span className="inline-flex items-center gap-1.5">
-            <SeasonBadge season={p.pattern.season} />
-            {p.itemType}
-            <Link href={`/admin/catalog/patterns?edit=${p.pattern.id}`} title={`${p.pattern.name} 패턴 수정`} aria-label={same ? `${p.pattern.name} 패턴 수정` : undefined}
-              className="inline-flex items-center gap-1 text-gray-500 hover:text-primary-600 hover:underline">
-              <Scissors className="w-3.5 h-3.5 text-gray-400" />{!same && p.pattern.name}
-            </Link>
-          </span>
-          <small className="block text-11 text-gray-500">{p.category} · {partLabel[p.pattern.part]} · {genderLabel[p.pattern.gender]}</small>
-          {p.pattern._count.products > 1 && params.pattern !== p.pattern.id && (
-            <Link href={`${BASE}?pattern=${p.pattern.id}`} className="block text-11 text-primary-600 hover:underline">같은 패턴 품목 {p.pattern._count.products}개</Link>
-          )}
-        </span>
-      );
-    } },
+    { key: "kind", header: "종류 · 패턴", render: (p) => <ProductKind product={p} shared={params.pattern === p.pattern.id ? undefined : p.pattern._count.products} /> },
     { key: "skus", header: "사이즈", render: (p) => {
       if (!p.skus.length) return <span className="text-12 text-red-500">없음</span>;
       const sizes = p.skus.map((s) => s.size).sort(bySize);
