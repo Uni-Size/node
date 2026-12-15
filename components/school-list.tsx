@@ -15,8 +15,9 @@ export function LinkList({ items }: { items: Item[] }) {
   );
 }
 
-// 학교 칸: 같은 학교는 한 번만, 가나다순
-export function SchoolList({ schools }: { schools: School[] }) {
-  const unique = [...new Map(schools.map((s) => [s.id, s])).values()].sort((a, b) => a.name.localeCompare(b.name, "ko"));
+// 학교 칸: 같은 학교는 한 번만(처음 나온 자리), 가나다순. ordered면 받은 순서를 그대로 둔다(옆 칸 순서에 맞출 때).
+export function SchoolList({ schools, ordered = false }: { schools: School[]; ordered?: boolean }) {
+  const unique = [...new Map(schools.map((s) => [s.id, s])).values()];
+  if (!ordered) unique.sort((a, b) => a.name.localeCompare(b.name, "ko"));
   return <LinkList items={unique.map((s) => ({ href: `/admin/catalog/schools/${s.id}`, label: `${s.name}(${s.year})` }))} />;
 }

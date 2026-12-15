@@ -74,6 +74,8 @@ export default async function PatternsPage({ searchParams }: { searchParams: Pro
     }),
     prisma.alterationType.findMany({ orderBy: { name: "asc" }, include: { _count: { select: { patterns: true } } } }),
   ]);
+  // 사용 품목·사용 학교 칸이 같은 순서를 쓰도록 품목을 한 번 정렬해 둔다
+  for (const p of rows) p.products.sort((a, b) => a.name.localeCompare(b.name, "ko"));
   // 이미지 바이트는 목록에서 빼고, 있는지만 본다.
   const withImage = new Set(rows.filter((p) => p.imageType).map((p) => p.id));
   const editing = rows.find((p) => p.id === edit);
@@ -123,10 +125,11 @@ export default async function PatternsPage({ searchParams }: { searchParams: Pro
       // 패턴 하나를 여러 품목(학교별 상품)이 공유한다. 여기서 바꾼 내용이 미치는 품목을 상자로(2개 + '외 N').
       key: "products", header: "사용 품목", render: (p) => p.products.length === 0
         ? <Badge size="small" variant="default">미사용</Badge>
-        : <LinkList items={p.products.toSorted((a, b) => a.name.localeCompare(b.name, "ko")).map(({ id, name }) => ({ href: `/admin/catalog/products/${id}`, label: name }))} />,
+        : <LinkList items={p.products.map(({ id, name }) => ({ href: `/admin/catalog/products/${id}`, label: name }))} />,
     },
     {
-      key: "schools", header: "사용 학교", render: (p) => <SchoolList schools={p.products.flatMap(({ schools }) => schools.map(({ school }) => school))} />,
+      // 사용 품목과 같은 순서: 정렬된 품목을 따라 그 품목의 학교를 처음 나온 순서로
+      key: "schools", header: "사용 학교", render: (p) => <SchoolList ordered schools={p.products.flatMap(({ schools }) => schools.map(({ school }) => school).sort((a, b) => a.name.localeCompare(b.name, "ko")))} />,
     },
     {
       key: "action", header: "관리", render: (p) => (
