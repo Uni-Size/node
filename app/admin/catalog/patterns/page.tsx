@@ -2,7 +2,7 @@ import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 import { bySize, genderLabel, partLabel, seasonLabel, selectClass } from "@/lib/presentation";
 import { imageTypes } from "@/lib/schemas";
-import { Badge, SeasonBadge } from "@/components/ui/Badge";
+import { Badge, GenderBadge, SeasonBadge } from "@/components/ui/Badge";
 import { Input } from "@/components/ui/Input";
 import { Table, type Column } from "@/components/ui/Table";
 import { ApiForm, DeleteButton } from "@/components/api-form";
@@ -87,7 +87,7 @@ export default async function PatternsPage({ searchParams }: { searchParams: Pro
     },
     { key: "name", header: "패턴", render: (p) => <b className="font-semibold">{p.name}</b> },
     { key: "part", header: "상하의", render: (p) => partLabel[p.part] },
-    { key: "gender", header: "성별", render: (p) => genderLabel[p.gender] },
+    { key: "gender", header: "성별", render: (p) => <GenderBadge gender={p.gender} /> },
     { key: "season", header: "계절", render: (p) => <SeasonBadge season={p.season} /> },
     {
       key: "alterations", header: "수선", render: (p) => p.alterations.length === 0 ? <span className="text-gray-400">불가</span> : (

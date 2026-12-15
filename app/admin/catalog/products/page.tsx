@@ -3,7 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { Table, type Column } from "@/components/ui/Table";
 import { Button, buttonClass } from "@/components/ui/Button";
 import { PatternCell } from "@/components/pattern-cell";
-import { SeasonBadge } from "@/components/ui/Badge";
+import { GenderBadge, SeasonBadge } from "@/components/ui/Badge";
 import { staffPage } from "@/lib/auth";
 import { Scissors } from "lucide-react";
 import { byProduct, bySize, genderLabel, partLabel, patternLabel, seasonLabel, selectClass } from "@/lib/presentation";
@@ -50,7 +50,7 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
   const columns: Column<Row>[] = [
     { key: "name", header: "품목", render: (p) => <><Link href={`${BASE}/${p.id}`} className="font-semibold text-primary-600 hover:underline">{p.name}</Link><small className="block text-11 text-gray-500">{p.category} · {p.itemType}</small></> },
     { key: "season", header: "계절", render: (p) => <SeasonBadge season={p.pattern.season} /> },
-    { key: "gender", header: "성별", render: (p) => genderLabel[p.pattern.gender] },
+    { key: "gender", header: "성별", render: (p) => <GenderBadge gender={p.pattern.gender} /> },
     { key: "pattern", header: "패턴", render: (p) => <PatternCell pattern={p.pattern} shared={params.pattern === p.pattern.id ? undefined : p.pattern._count.products} /> },
     { key: "skus", header: "사이즈", render: (p) => {
       if (!p.skus.length) return <span className="text-12 text-red-500">없음</span>;
