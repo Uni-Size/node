@@ -2,8 +2,8 @@ import { logStaffView } from "@/lib/admin-api";
 import Link from "next/link";
 import type { OrderStatus, Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
-import { paymentSummary, readyToHand } from "@/lib/orders";
-import { orderStatusLabel, paymentStateLabel, paymentVariant, RESERVED_STATUSES, statusVariant } from "@/lib/presentation";
+import { paymentSummary } from "@/lib/orders";
+import { orderStatusLabel, paymentStateLabel, paymentVariant, prepared, RESERVED_STATUSES, statusVariant } from "@/lib/presentation";
 import { loadSchoolFilter } from "@/lib/school-filter";
 import { buttonClass, Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
@@ -69,10 +69,11 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
     { key: "amount", header: "금액", render: (o) => `${o.items.reduce((sum, item) => sum + (item.quantity - item.supportedQty) * item.unitPrice, 0).toLocaleString("ko-KR")}원` },
     { key: "status", header: "상태", render: (o) => <Badge size="small" variant={statusVariant(o.status)}>{orderStatusLabel[o.status]}</Badge> },
     { key: "payment", header: "결제", render: (o) => { const p = paymentSummary(o).state; return (RESERVED_STATUSES as readonly string[]).includes(o.status) || p === "PAID" || p === "REFUND" ? <Badge size="small" variant={paymentVariant[p]}>{paymentStateLabel[p]}</Badge> : <span className="text-12 text-gray-400">-</span>; } },
-    { key: "action", header: "처리", render: (o) => o.status === "PREPARING" && !awaiting(o)
-      // 준비는 품목별로 한다: 진행도를 보여주고 상세 화면으로
-      ? <Link href={`/admin/orders/${o.id}`} className="text-12 font-semibold text-primary-600 hover:underline whitespace-nowrap">품목 준비 {o.items.filter((i) => i.preparedQty >= i.quantity).length}/{o.items.length}</Link>
-      : <OrderActions id={o.id} status={o.status} handover={o.items.filter(readyToHand).length} payment={paymentSummary(o).state} /> },
+    { key: "action", header: "처리", render: (o) => o.status === "PENDING_APPROVAL" ? <OrderActions id={o.id} status={o.status} />
+      // 준비·수령은 품목 단위로 상세 화면에서: 진행도(준비/수령)를 보여주고 상세로
+      : (RESERVED_STATUSES as readonly string[]).includes(o.status)
+        ? <Link href={`/admin/orders/${o.id}?tab=prep`} className="text-12 font-semibold text-primary-600 hover:underline whitespace-nowrap">준비 {o.items.filter(prepared).length} · 수령 {o.items.filter((i) => i.receivedQty >= i.quantity).length} / {o.items.length}</Link>
+        : null },
   ];
 
   return (

@@ -1,6 +1,6 @@
 import { GarmentPart, PatternGender, Season, WorkStatus } from "@prisma/client";
 import { z } from "zod";
-import { REFUND_METHODS } from "./presentation";
+import { PAYMENT_METHODS, REFUND_METHODS } from "./presentation";
 
 // 폼(FormData) 값 기준 스키마: 숫자는 문자열로, 체크박스는 "on" 또는 없음으로 들어온다.
 // 빈 날짜 칸은 null로 저장한다(수정 시 측정 기간 지우기 가능).
@@ -87,12 +87,12 @@ export const customerAddSchema = orderItemAddSchema.extend({ alterations: z.arra
 
 // 품목별 현장 결제 개수(0 ~ 지원분을 뺀 수량)
 // 환불 기록: 돌려준 방법과 내용(어드민만)
+export const staffPaymentSchema = z.object({ method: z.enum(PAYMENT_METHODS, { message: "결제 방법을 골라주세요." }), amount: z.number().int().positive() });
 export const refundSchema = z.object({ method: z.enum(REFUND_METHODS, { message: "환불 방법을 골라주세요." }), note: z.string().trim().min(1, "환불 내용을 적어주세요.").max(200, "환불 내용은 200자까지 입력할 수 있습니다.") });
 
 // 품목별 준비 완료(true) / 준비 취소(false)
 // 품목 재고 확인: 매장에 있음 / 예약(없음 → 입고 대기). 입고되면 다시 재고 있음으로.
 export const stockSchema = z.object({ stock: z.enum(["IN_STOCK", "RESERVED"], { message: "재고 상태를 확인해주세요." }) });
-export const prepareSchema = z.object({ prepared: z.boolean({ message: "준비 여부를 확인해주세요." }) });
 const deliveryAddress = z.string().trim().min(5, "택배 받을 주소를 도로명 주소와 동·호수까지 입력해주세요.").max(200, "주소는 200자까지 입력할 수 있습니다.");
 // 학부모가 주문 현황 화면에서 택배 받을 주소를 입력한다
 export const customerDeliveryAddressSchema = z.object({ deliveryAddress });

@@ -1,6 +1,6 @@
 import { ApiError, adminHandler, readJson } from "@/lib/admin-api";
 import { prisma } from "@/lib/prisma";
-import { OPEN_STATUSES } from "@/lib/orders";
+import { OPEN_STATUSES, syncOrderProgress } from "@/lib/orders";
 import { workSchema } from "@/lib/schemas";
 
 const nameTagTransitions = {
@@ -18,7 +18,7 @@ export const PATCH = adminHandler<{ id: string }>({ P2025: "주문 품목을 찾
       include: { order: { select: { status: true, student: { select: { schoolId: true } } } }, sku: { select: { productId: true } } },
     });
     if (!item) throw new ApiError(404, "주문 품목을 찾을 수 없습니다.");
-    if (!OPEN_STATUSES.includes(item.order.status) || item.receivedQty > 0) throw new ApiError(409, "준비 완료 또는 수령한 품목은 작업을 바꿀 수 없습니다.");
+    if (!OPEN_STATUSES.includes(item.order.status) || item.receivedQty > 0) throw new ApiError(409, "수령한 품목은 작업을 바꿀 수 없습니다.");
 
     let nameTagAttachmentQty = item.nameTagAttachmentQty;
     if (type === "nameTag") {
@@ -35,16 +35,16 @@ export const PATCH = adminHandler<{ id: string }>({ P2025: "주문 품목을 찾
       }
     }
 
-    const resetPreparation = status === "PENDING" || status === "IN_PROGRESS";
+    // 작업이 남으면 준비가 풀리고, 끝나면(재고 있음이면) 바로 준비 완료 — 아래에서 주문 상태만 맞춘다
     await tx.orderItem.update({
       where: { id },
       data: {
-        ...(resetPreparation && { preparedQty: 0 }),
         ...(type === "alteration"
           ? { alteration: status, ...(note !== undefined && { alterationNote: note || null }), ...(status === "NOT_REQUIRED" && { alterationNote: null }) }
           : { nameTag: status, nameTagAttachmentQty }),
       },
     });
+    await syncOrderProgress(tx, item.orderId);
     await tx.auditLog.create({
       data: { userId, action: "WORK_UPDATED", entityType: "OrderItem", entityId: id, metadata: { type, status, ...(note !== undefined && { note }), ...(type === "nameTag" && { nameTagAttachmentQty }) } },
     });
