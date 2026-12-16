@@ -1,6 +1,6 @@
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
-import { itemState, seasonLabel, uniformSeasons } from "@/lib/presentation";
+import { itemState, seasonLabel, stockLabel, uniformSeasons } from "@/lib/presentation";
 import { nameTagAttachmentTotal, nameTagBundleTotal } from "@/lib/name-tags";
 import { EDITABLE_STATUSES } from "@/lib/orders";
 import { DeliveryAddressInput } from "@/components/delivery-address-input";
@@ -119,7 +119,7 @@ export async function OrderSlip({ order, staff }: { order: SlipOrder; staff: boo
                         {i.quantity}
                         {i.supportedQty > 0 && <small className="block whitespace-nowrap text-11 text-primary-600">{i.supportedQty}개 지원</small>}
                       </td>
-                      {staff && <td className={`${itemCell} text-center text-12 break-keep`}>{itemState(order.status, i) === "예약(입고 대기)" && "입고 대기"}</td>}
+                      {staff && <td className={`${itemCell} text-center text-12 break-keep`}>{itemState(order.status, i) === stockLabel.RESERVED && "입고 대기"}</td>}
                       <td className={`${itemCell} whitespace-nowrap`}>
                         {won((i.quantity - i.supportedQty) * i.unitPrice + attachmentFee)}
                         {attachmentFee > 0 && <small className="block whitespace-normal text-11 text-gray-500">부착 {won(attachmentFee)} 포함</small>}

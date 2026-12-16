@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { altered, paymentSummary, readyToHand, splitSupported, subtractUsed, visibleTo } from "./orders";
-import { itemState } from "./presentation";
+import { altered, initialStock, paymentSummary, readyToHand, splitSupported, subtractUsed, visibleTo } from "./orders";
+import { itemState, prepared } from "./presentation";
 
 describe("나라 지원 수량 나누기", () => {
   const support = new Map([["jacket", 1]]);
@@ -34,27 +34,28 @@ describe("성별별 품목 카드", () => {
 });
 
 describe("당일 넘겨줄 품목", () => {
-  const item = { preparedQty: 2, receivedQty: 0, quantity: 2 };
-  it("재고 배정 + 준비 완료 + 미수령만", () => {
+  const item = { stock: "IN_STOCK" as const, alteration: "NOT_REQUIRED" as const, nameTag: "NOT_REQUIRED" as const, receivedQty: 0, quantity: 2 };
+  it("재고 있음 + 작업 끝남 + 미수령만", () => {
     expect(readyToHand(item)).toBe(true);
-    expect(readyToHand({ ...item, preparedQty: 1 })).toBe(false);
+    expect(readyToHand({ ...item, stock: "RESERVED" })).toBe(false);
     expect(readyToHand({ ...item, receivedQty: 2 })).toBe(false);
   });
 });
 
 describe("주문 품목 준비 상태 표시", () => {
-  const item = { quantity: 2, receivedQty: 0, preparedQty: 0, alteration: "NOT_REQUIRED" as const, stock: "UNCHECKED" as const };
+  const item = { quantity: 2, receivedQty: 0, alteration: "NOT_REQUIRED" as const, nameTag: "NOT_REQUIRED" as const, stock: "UNCHECKED" as const };
   it("승인 전·취소는 표시 없음", () => {
     expect(itemState("PENDING_APPROVAL", item)).toBeNull();
     expect(itemState("CANCELLED", item)).toBeNull();
   });
   it("승인 후에는 재고 확인 상태", () => {
     expect(itemState("APPROVED", item)).toBe("확인 전");
-    expect(itemState("PREPARING", { ...item, stock: "RESERVED" })).toBe("예약(입고 대기)");
+    expect(itemState("PREPARING", { ...item, stock: "RESERVED" })).toBe("예약");
   });
   it("수선이 재고보다, 준비 완료가 수선보다 먼저", () => {
     expect(itemState("PREPARING", { ...item, stock: "IN_STOCK", alteration: "IN_PROGRESS" })).toBe("수선 중");
-    expect(itemState("READY", { ...item, preparedQty: 2, alteration: "DONE" })).toBe("준비 완료");
+    expect(itemState("READY", { ...item, stock: "IN_STOCK", alteration: "DONE" })).toBe("준비 완료");
+    expect(itemState("PREPARING", { ...item, stock: "IN_STOCK", nameTag: "PENDING" })).toBe("재고 있음");
   });
   it("수령하면 출고", () => expect(itemState("RECEIVED", { ...item, receivedQty: 2 })).toBe("출고"));
 });
@@ -91,5 +92,26 @@ describe("altered", () => {
     expect(altered({ alteration: "DONE" })).toBe(true);
     expect(altered({ alteration: "PENDING" })).toBe(false);
     expect(altered({ alteration: "NOT_REQUIRED" })).toBe(false);
+  });
+});
+
+describe("initialStock", () => {
+  it("하복은 전부 예약, 동복은 재고 확인 전", () => {
+    expect(initialStock("SUMMER")).toBe("RESERVED");
+    expect(initialStock("WINTER")).toBe("UNCHECKED");
+  });
+});
+
+describe("prepared(준비 완료 계산)", () => {
+  const item = { stock: "IN_STOCK" as const, alteration: "NOT_REQUIRED" as const, nameTag: "NOT_REQUIRED" as const };
+  it("재고 있음 + 작업 없음/끝남이면 준비 완료", () => {
+    expect(prepared(item)).toBe(true);
+    expect(prepared({ ...item, alteration: "DONE", nameTag: "DONE" })).toBe(true);
+  });
+  it("확인 전·예약이거나 수선·명찰이 남으면 준비 안 됨", () => {
+    expect(prepared({ ...item, stock: "UNCHECKED" })).toBe(false);
+    expect(prepared({ ...item, stock: "RESERVED" })).toBe(false);
+    expect(prepared({ ...item, alteration: "PENDING" })).toBe(false);
+    expect(prepared({ ...item, nameTag: "IN_PROGRESS" })).toBe(false);
   });
 });

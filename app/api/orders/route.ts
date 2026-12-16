@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { remainingSupport, splitSupported, visibleTo } from "@/lib/orders";
+import { initialStock, remainingSupport, splitSupported, visibleTo } from "@/lib/orders";
 import { MAX_NAME_TAG_BUNDLES } from "@/lib/name-tags";
 import { alterationNote, badAlterationNote } from "@/lib/alteration";
 import { sharedPurchaseTargets, supportPolicy, type SupportPolicy } from "@/lib/support-policy";
@@ -26,7 +26,7 @@ export async function POST(request:Request){
   if(!student.admittedAt)return fail("스태프 입장 승인 후 주문할 수 있습니다.",409);
 
   const skuIds=parsed.data.items.map(i=>i.skuId);
-  const schoolProducts=await prisma.schoolProduct.findMany({where:{schoolId:student.schoolId},include:{product:{select:{itemType:true,skus:{where:{id:{in:skuIds}},select:{id:true}},pattern:{select:{alterations:{select:{alterationTypeId:true,required:true,alterationType:{select:{name:true}}},orderBy:{alterationType:{name:"asc"}}}}}}},exchangesTo:{select:{toProductId:true}}}});
+  const schoolProducts=await prisma.schoolProduct.findMany({where:{schoolId:student.schoolId},include:{product:{select:{itemType:true,skus:{where:{id:{in:skuIds}},select:{id:true}},pattern:{select:{season:true,alterations:{select:{alterationTypeId:true,required:true,alterationType:{select:{name:true}}},orderBy:{alterationType:{name:"asc"}}}}}}},exchangesTo:{select:{toProductId:true}}}});
   const spById=new Map(schoolProducts.map(sp=>[sp.productId,sp]));
   const spBySku=new Map(schoolProducts.flatMap(sp=>sp.product.skus.map(sku=>[sku.id,sp] as const)));
   if(skuIds.some(id=>!spBySku.has(id)))return fail("판매할 수 없는 품목이 포함되어 있습니다.");
@@ -88,7 +88,7 @@ export async function POST(request:Request){
     ...(nameTagBundleQty > 0 && { nameTagBundleSize, nameTagBundlePrice }),
     items:{create:[...merged.values()].map(({chosen,...m})=>{
       const nameTagAttachmentQty = attachmentBySku.get(m.skuId) ?? 0;
-      return {...m,...alterationOf(m.skuId,chosen),nameTagRequired:nameTagsEnabled && !!spBySku.get(m.skuId)?.nameTagRequired,...(nameTagAttachmentQty > 0 && {nameTagAttachmentQty,nameTag:"PENDING" as const})};
+      return {...m,...alterationOf(m.skuId,chosen),stock:initialStock(spBySku.get(m.skuId)!.product.pattern.season),nameTagRequired:nameTagsEnabled && !!spBySku.get(m.skuId)?.nameTagRequired,...(nameTagAttachmentQty > 0 && {nameTagAttachmentQty,nameTag:"PENDING" as const})};
     })}}});await tx.auditLog.create({data:{userId:user.id,action:"ORDER_SUBMITTED",entityType:"Order",entityId:created.id}});return created;},{isolationLevel:Prisma.TransactionIsolationLevel.Serializable});}
   catch(e){
     if(e instanceof Error&&e.message===ACTIVE)return fail("이미 진행 중인 주문이 있습니다. 주문 현황에서 확인해주세요. 사이즈 변경은 매장 스태프에게 요청해주세요.",409);

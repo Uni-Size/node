@@ -3,7 +3,7 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { postJson } from "@/lib/api";
 import type { PaymentState } from "@/lib/orders";
-import { paymentStateLabel, paymentVariant, REFUND_METHODS, selectClass } from "@/lib/presentation";
+import { PAYMENT_METHODS, paymentStateLabel, paymentVariant, REFUND_METHODS, selectClass } from "@/lib/presentation";
 import { Badge } from "@/components/ui/Badge";
 import { ErrorMessage } from "@/components/ui/ErrorMessage";
 import { LOCKED_TITLE, useEditLocked } from "@/components/edit-lock";
@@ -12,7 +12,7 @@ type Entry = { id: string; amount: number; method: string; note: string | null; 
 const won = (n: number) => `${n.toLocaleString("ko-KR")}원`;
 const primary = "px-3 py-2 rounded-md bg-primary-900 text-white text-13 font-semibold whitespace-nowrap disabled:opacity-50";
 
-// 카운터에서 학부모의 결제 확인 내역을 조회하고 환불을 기록한다.
+// 카운터에서 결제를 기록(또는 학부모의 결제 확인 내역을 조회)하고 환불을 기록한다.
 // 마지막 기록은 잘못 눌렀을 때 되돌릴 수 있다(화면 안에서 한 번 더 확인).
 export function PaymentPanel({ orderId, total, paid, balance, state, entries, revertable }: {
   orderId: string; total: number; paid: number; balance: number; state: PaymentState; entries: Entry[]; revertable: boolean;
@@ -20,6 +20,7 @@ export function PaymentPanel({ orderId, total, paid, balance, state, entries, re
   const router = useRouter();
   const locked = useEditLocked();
   const [method, setMethod] = useState<string>(REFUND_METHODS[0]);
+  const [payMethod, setPayMethod] = useState<string>(PAYMENT_METHODS[0]);
   const [note, setNote] = useState("");
   const [confirming, setConfirming] = useState(false);
   const [error, setError] = useState("");
@@ -57,7 +58,19 @@ export function PaymentPanel({ orderId, total, paid, balance, state, entries, re
       </dl>
 
       {state === "NONE" && <p className="mt-3 p-3 rounded-lg bg-gray-050 text-13 text-gray-700">0원 주문이에요(전부 나라 지원). <b>결제 단계 없이</b> 준비가 끝나면 바로 수령할 수 있어요.</p>}
-      {state === "AWAITING" && <p className="mt-3 text-13 text-gray-500">현장 결제 후 학부모가 주문 화면에서 결제 완료를 확인합니다.</p>}
+      {state === "AWAITING" && (
+        <div className="mt-3 flex flex-col gap-2">
+          <p className="text-13 text-gray-500">현장에서 결제를 받으면 <b>결제 완료 처리</b>를 눌러주세요. 학부모가 주문 화면에서 직접 확인해도 돼요.</p>
+          <div className="flex gap-2">
+            <select value={payMethod} onChange={(e) => setPayMethod(e.target.value)} aria-label="결제 방법" className={selectClass.replace("w-full", "w-32")}>
+              {PAYMENT_METHODS.map((m) => <option key={m}>{m}</option>)}
+            </select>
+            <button type="button" onClick={() => run(`/api/orders/${orderId}/payment`, { method: payMethod, amount: balance })} disabled={busy || locked} title={locked ? LOCKED_TITLE : undefined} className={`flex-1 ${primary}`}>
+              {busy ? "처리 중" : `결제 완료 처리 (${won(balance)})`}
+            </button>
+          </div>
+        </div>
+      )}
       {state === "REFUND" && (
         <div className="mt-3 flex flex-col gap-2">
           <div className="flex gap-2">
