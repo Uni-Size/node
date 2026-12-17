@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
-import { BarChart3, Box, ClipboardList, School, Scissors, Settings, Shirt, Tag, TrendingUp, UserCheck, Users } from "lucide-react";
+import { BarChart3, Box, ClipboardCheck, ClipboardList, CreditCard, School, Scissors, Settings, Shirt, Tag, TrendingUp, Truck, UserCheck, Users } from "lucide-react";
 import { Brand } from "@/components/brand";
 import { Badge } from "@/components/ui/Badge";
 
@@ -17,10 +17,15 @@ const groups: { title: string; keepSchool?: boolean; items: Item[] }[] = [
     { href: "/admin/orders/work", label: "수선·명찰", Icon: Shirt },
     { href: "/admin/students", label: "학생 관리", Icon: Users },
     { href: "/admin/report", label: "주문 리포트", Icon: TrendingUp },
-  ] },
-  { title: "예약", keepSchool: true, items: [
-    { href: "/admin/admission", label: "입장 승인", Icon: UserCheck },
     { href: "/admin/stock", label: "예약 현황", Icon: Box },
+  ] },
+  // 측정: 매장에서 오는 순서대로 처리하는 대기열이라 들어올 때는 늘 전체 학교(다른 화면에서 고른 학교를 이어 붙이지 않는다)
+  { title: "측정", items: [
+    { href: "/admin/admission", label: "입장 승인", Icon: UserCheck },
+    // 스태프 처리 대기열(lib/staff-queue): 라벨이 사이드바 배지 키다
+    { href: "/admin/queue/review", label: "주문 확인", Icon: ClipboardCheck },
+    { href: "/admin/queue/payment", label: "결제 확인", Icon: CreditCard },
+    { href: "/admin/queue/handover", label: "수령·택배", Icon: Truck },
   ] },
   { title: "기준 정보", items: [
     { href: "/admin/catalog/schools", label: "학교", Icon: School },
@@ -39,7 +44,7 @@ function activeHref(pathname: string) {
 const item = (active: boolean) =>
   `flex items-center gap-2.5 h-10 px-2.5 text-15 font-medium transition-colors duration-200 hover:text-gray-900 ${active ? "text-gray-900" : "text-gray-300"}`;
 
-// badges: 메뉴 이름 → 처리 대기 건수(승인 대기 주문, 입장 대기 학생)
+// badges: 메뉴 이름 → 처리 대기 건수(입장 대기 학생, 스태프 대기열)
 export function Sidebar({ user, badges }: { user: { name: string; role: "ADMIN" | "STAFF" | "CUSTOMER" }; badges: Record<string, number> }) {
   const active = activeHref(usePathname());
   const school = useSearchParams().get("school");

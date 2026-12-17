@@ -34,6 +34,19 @@ describe("studentSearchWhere", () => {
     expect(studentSearchWhere({ status: "ordered" })).toEqual({ AND: [{ orders: { some: { status: { not: "CANCELLED" } } } }] });
   });
 
+  it("수령 상태", () => {
+    expect(studentSearchWhere({ receive: "done" })).toEqual({ AND: [{ orders: { some: { status: { not: "CANCELLED" } }, none: { status: { notIn: ["RECEIVED", "CANCELLED"] } } } }] });
+    expect(studentSearchWhere({ receive: "none" })).toEqual({ AND: [{ orders: { some: { status: { not: "CANCELLED" } }, none: { status: { in: ["PARTIALLY_RECEIVED", "RECEIVED"] } } } }] });
+    expect(JSON.stringify(studentSearchWhere({ receive: "partial" }))).toContain("PARTIALLY_RECEIVED");
+    expect(studentSearchWhere({ receive: "x" })).toEqual({});
+  });
+
+  it("택배 신청", () => {
+    expect(JSON.stringify(studentSearchWhere({ delivery: "yes" }))).toContain('"some":{"status":{"not":"CANCELLED"},"items":{"some":{"fulfillment":"DELIVERY"}}}');
+    expect(JSON.stringify(studentSearchWhere({ delivery: "no" }))).toContain('"none":{"status":{"not":"CANCELLED"},"items"');
+    expect(activeStudentFilters({ receive: "done", delivery: "yes" })).toBe(2);
+  });
+
   it("등록일은 끝 날짜 하루 전체를 포함한다(한국 시간)", () => {
     expect(studentSearchWhere({ from: "2026-12-13", to: "2026-12-13" })).toEqual({
       AND: [{ createdAt: { gte: new Date("2026-12-12T15:00:00Z"), lt: new Date("2026-12-13T15:00:00Z") } }],
