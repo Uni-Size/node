@@ -7,7 +7,6 @@ import { badAlterationNote, isLengthAlteration } from "@/lib/alteration";
 import { ErrorMessage } from "@/components/ui/ErrorMessage";
 import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
-import { ModalActions, ModalDialog, openModal, requestModalClose } from "@/components/ui/ModalDialog";
 import { seasonLabel } from "@/lib/presentation";
 import { MAX_NAME_TAG_BUNDLES, NAME_TAG_ATTACHMENT_PRICE } from "@/lib/name-tags";
 import { MAX_EXTRA, groupExchangeCards, restoreOrderDraft, switchReceive, type Draft, type DraftLine, type DraftRow } from "@/lib/order-draft";
@@ -66,7 +65,6 @@ export function OrderCreateForm({ studentId, guardianId, products: catalog, name
     })),
   ], [catalog]);
   const router = useRouter();
-  const paymentDialog = useRef<HTMLDialogElement>(null);
   const [error, setError] = useState("");
   const [extraLimitProduct, setExtraLimitProduct] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -158,7 +156,6 @@ export function OrderCreateForm({ studentId, guardianId, products: catalog, name
 
   // 사이즈를 골랐어도 주문 수량이 0이면 주문에 넣지 않는다.
   const picked = products.filter((p) => rows[p.id].skuId && p.supported + paidQty(rows[p.id]) > 0);
-  const extraTotal = picked.reduce((sum, p) => sum + paidQty(rows[p.id]) * (byId.get(rows[p.id].receive) ?? p).price, 0);
 
   const items = picked.toSorted((a, b) => b.supported - a.supported).flatMap((product) => {
     const row = rows[product.id];
@@ -191,10 +188,8 @@ export function OrderCreateForm({ studentId, guardianId, products: catalog, name
   const attachmentQty = nameTagAttachments.reduce((sum, line) => sum + line.quantity, 0);
   const requiredBundles = requestedBundles > 0 ? Math.ceil(attachmentQty / nameTagBundle.size) : 0;
   const bundleQty = Math.min(MAX_NAME_TAG_BUNDLES, Math.max(requestedBundles, requiredBundles));
-  const bundleTotal = bundleQty * nameTagBundle.price;
   const showNameTags = nameTagsEnabled && (nameTagBundle.size > 0 || nameTagRequirements.length > 0 || nameTagAttachments.length > 0);
   const attachmentTotal = attachmentQty * NAME_TAG_ATTACHMENT_PRICE;
-  const estimatedTotal = extraTotal + bundleTotal + attachmentTotal;
   const bundleLimitMessage = requiredBundles > MAX_NAME_TAG_BUNDLES
     ? `공동구매는 최대 ${MAX_NAME_TAG_BUNDLES}묶음까지 가능해요. 명찰 부착 수량을 줄여주세요.`
     : "";
@@ -202,7 +197,7 @@ export function OrderCreateForm({ studentId, guardianId, products: catalog, name
 
   function reviewOrder(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (!ready || loading || paymentDialog.current?.open) return;
+    if (!ready || loading) return;
     setError("");
     // 다른 탭의 필수 품목은 브라우저 required 검사에 안 걸려서 직접 확인하고 그 탭으로 옮긴다
     const missing = products.find((p) => p.supported > 0 && !rows[p.id].skuId);
@@ -220,13 +215,15 @@ export function OrderCreateForm({ studentId, guardianId, products: catalog, name
       setTab(blank.season);
       changeExpanded(null);
       const row = rows[blank.id];
-      const alteration = missingAlteration(byId.get(row.receive) ?? blank, row);
+      // 교체 수령이면 받을 품목(예: 치마 대신 바지) 이름으로 안내한다
+      const receiving = byId.get(row.receive) ?? blank;
+      const alteration = missingAlteration(receiving, row);
       requestAnimationFrame(() => document.getElementById(`alteration-${blank.id}-${alteration?.id}`)?.focus());
-      return setError(alteration && isLengthAlteration(alteration.name) ? `${blank.name}의 ${alteration.name}은 총 길이를 인치(inch) 숫자로 적어주세요.` : `${blank.name}의 수선 내용을 적어주세요.`);
+      return setError(alteration && isLengthAlteration(alteration.name) ? `${receiving.name}의 ${alteration.name}은 총 길이를 인치(inch) 숫자로 적어주세요.` : `${receiving.name}의 수선 내용을 적어주세요.`);
     }
     if (!items.length) return setError("주문할 품목의 사이즈를 선택해주세요.");
     if (bundleLimitMessage) return setError(bundleLimitMessage);
-    openModal(paymentDialog.current);
+    submitOrder();
   }
 
   async function submitOrder() {
@@ -532,24 +529,7 @@ export function OrderCreateForm({ studentId, guardianId, products: catalog, name
       )}
 
       {error && <ErrorMessage>{error}</ErrorMessage>}
-      <Button type="submit" size="large" aria-haspopup="dialog" disabled={loading || products.length === 0}>사이즈 확정</Button>
-      <ModalDialog dialogRef={paymentDialog} title="결제 예정 금액" onClose={() => setError("")}>
-        <div className="flex flex-col gap-2 rounded-xl bg-gray-050 p-4 text-14 text-gray-600">
-          <p className="text-24 font-bold tabular-nums text-gray-900">{won(estimatedTotal)}</p>
-          {bundleQty > 0 && <p className="flex justify-between"><span>명찰 {bundleQty}묶음</span><span>{won(bundleTotal)}</span></p>}
-          {attachmentTotal > 0 && <p className="flex justify-between"><span>명찰 부착</span><span>{won(attachmentTotal)}</span></p>}
-        </div>
-        <p className="break-keep text-14 text-gray-700">
-          {estimatedTotal > 0 ? (
-            <>주문 승인 후 카운터에서 결제해주세요. 결제를 마치면 주문현황 화면에서 <strong>결제 완료</strong> 버튼을 눌러주세요.</>
-          ) : "결제할 금액이 없어요. 주문현황에서 품목별 준비 상태를 확인할 수 있어요."}
-        </p>
-        {error && <ErrorMessage>{error}</ErrorMessage>}
-        <ModalActions>
-          <Button type="button" size="small" variant="outline" disabled={loading} onClick={() => requestModalClose(paymentDialog.current)}>다시 확인</Button>
-          <Button type="button" size="small" disabled={loading} onClick={submitOrder}>{loading ? "주문 저장 중…" : "주문하기"}</Button>
-        </ModalActions>
-      </ModalDialog>
+      <Button type="submit" size="large" disabled={loading || products.length === 0}>{loading ? "주문 저장 중…" : "사이즈 확정"}</Button>
     </form>
   );
 }
