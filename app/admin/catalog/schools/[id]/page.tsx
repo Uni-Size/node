@@ -146,7 +146,7 @@ export default async function SchoolDetailPage({ params, searchParams }: { param
                 </label>
               ))
             )}
-            <p className="text-12 text-gray-500">바지와 치마는 어느 쪽에서 체크해도 양방향으로 적용됩니다. 지원이 있는 경우 두 품목을 합쳐 학생당 1벌까지 지원합니다.</p>
+            <p className="text-12 text-gray-500">어느 쪽에서 체크해도 양방향(맞교환)으로 적용됩니다. 맞교환한 두 품목은 지원을 합쳐서 세므로 지원 수량을 같게 맞춰주세요.</p>
           </fieldset>
         )}
       </ApiForm>
