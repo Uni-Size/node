@@ -26,18 +26,20 @@ export const POST = adminHandler<{ id: string }>({ P2003: "학교나 품목을 �
   await prisma.$transaction(async (tx) => {
     const [self, targets] = await Promise.all([
       tx.product.findUniqueOrThrow({
-        where: { id: productId }, select: { itemType: true, pattern: { select: { part: true } } },
+        where: { id: productId }, select: { pattern: { select: { part: true } } },
       }),
       tx.schoolProduct.findMany({
         where: { schoolId, productId: { in: exchangeTo } },
-        select: { productId: true, product: { select: { itemType: true, pattern: { select: { part: true } } } } },
+        select: { productId: true, product: { select: { pattern: { select: { part: true } } } } },
       }),
     ]);
     if (targets.length !== exchangeTo.length || targets.some((t) => t.productId === productId || t.product.pattern.part !== self.pattern.part)) {
       throw new ApiError(400, "교체 품목은 이 학교에서 판매하는 같은 착용 부위의 다른 품목만 고를 수 있습니다.");
     }
-    const reverseType = self.itemType === "바지" ? "치마" : self.itemType === "치마" ? "바지" : null;
-    const reciprocal = reverseType ? targets.filter(({ product }) => product.itemType === reverseType) : [];
+    // 교체는 항상 맞교환: 체크한 품목은 반대 방향도 걸고, 체크를 푼 품목은 반대 방향도 지운다(품목 종류와 무관).
+    // 이 품목 쪽 교체가 없던 반대쪽 한쪽 교체(예전 데이터)는 건드리지 않는다.
+    const before = (await tx.schoolProductExchange.findMany({ where: { schoolId, fromProductId: productId }, select: { toProductId: true } })).map((e) => e.toProductId);
+    const unchecked = before.filter((id) => !exchangeTo.includes(id));
 
     await tx.schoolProduct.upsert({
       where: { schoolId_productId: { schoolId, productId } },
@@ -49,13 +51,13 @@ export const POST = adminHandler<{ id: string }>({ P2003: "학교나 품목을 �
         schoolId,
         OR: [
           { fromProductId: productId },
-          ...(reverseType ? [{ toProductId: productId, from: { product: { itemType: reverseType } } }] : []),
+          { toProductId: productId, fromProductId: { in: [...exchangeTo, ...unchecked] } },
         ],
       },
     });
     await tx.schoolProductExchange.createMany({ data: [
       ...exchangeTo.map((toProductId) => ({ schoolId, fromProductId: productId, toProductId })),
-      ...reciprocal.map(({ productId: fromProductId }) => ({ schoolId, fromProductId, toProductId: productId })),
+      ...exchangeTo.map((fromProductId) => ({ schoolId, fromProductId, toProductId: productId })),
     ] });
   }, { isolationLevel: "Serializable" });
   await audit(userId, "SCHOOL_PRODUCT_SAVED", "School", schoolId);

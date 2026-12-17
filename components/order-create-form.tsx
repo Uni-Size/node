@@ -10,7 +10,7 @@ import { Badge } from "@/components/ui/Badge";
 import { ModalActions, ModalDialog, openModal, requestModalClose } from "@/components/ui/ModalDialog";
 import { seasonLabel } from "@/lib/presentation";
 import { MAX_NAME_TAG_BUNDLES, NAME_TAG_ATTACHMENT_PRICE } from "@/lib/name-tags";
-import { MAX_EXTRA, restoreOrderDraft, type Draft, type DraftLine, type DraftRow } from "@/lib/order-draft";
+import { MAX_EXTRA, groupExchangeCards, restoreOrderDraft, switchReceive, type Draft, type DraftLine, type DraftRow } from "@/lib/order-draft";
 
 // hidden: 학생 성별에 안 맞아 카드로는 안 보이고 교체 대상으로만 쓰는 품목
 type Season = "WINTER" | "SUMMER";
@@ -20,13 +20,11 @@ const won = (n: number) => `${n.toLocaleString("ko-KR")}원`;
 const sizeSelectClass = "min-h-11 w-full min-w-0 rounded-md border border-gray-200 bg-white px-3 text-16";
 const missingAlteration = (product: Product, row: DraftRow) =>
   product.alterations.find((a) => (a.required || a.id in row.alts) && badAlterationNote(a.name, row.alts[a.id]?.trim() ?? ""));
-// 받침에 맞는 '로/으로' (ㄹ 받침은 '로'): 바지로, 생활복으로, 교복바지로
-const ro = (word: string) => { const c = word.charCodeAt(word.length - 1) - 0xac00; const j = c >= 0 && c <= 11171 ? c % 28 : 0; return `${word}${j === 0 || j === 8 ? "로" : "으로"}`; };
 
 // 두 개 중 하나 고르는 버튼 묶음. 고른 쪽이 눈에 띄게 보여서 "다른 선택지가 있다"는 걸 바로 알 수 있다.
 function Choice<T extends string>({ value, options, onChange, label }: { value: T; options: { value: T; label: React.ReactNode }[]; onChange: (v: T) => void; label: string }) {
   return (
-    <div role="radiogroup" aria-label={label} className="grid grid-cols-2 gap-2">
+    <div role="radiogroup" aria-label={label} className="grid grid-cols-2 gap-1.5">
       {options.map((o) => {
         const on = o.value === value;
         return (
@@ -36,9 +34,9 @@ function Choice<T extends string>({ value, options, onChange, label }: { value: 
             role="radio"
             aria-checked={on}
             onClick={() => onChange(o.value)}
-            className={`flex items-center justify-center gap-1.5 min-h-11 px-3 rounded-lg border text-14 transition-colors ${on ? "border-primary-500 bg-primary-050 text-primary-700 font-semibold" : "border-gray-200 bg-white text-gray-600"}`}
+            className={`flex items-center justify-center gap-1 min-h-9 px-2 rounded-md border text-13 break-keep transition-colors ${on ? "border-primary-500 bg-primary-050 text-primary-700 font-semibold" : "border-gray-200 bg-white text-gray-600"}`}
           >
-            {on && <Check className="w-4 h-4 shrink-0" />}
+            {on && <Check className="size-3.5 shrink-0" />}
             {o.label}
           </button>
         );
@@ -112,7 +110,10 @@ export function OrderCreateForm({ studentId, guardianId, products: catalog, name
   const [tab, setTab] = useState<Season>(seasons[0] ?? "WINTER");
   const [expanded, setExpanded] = useState<string | null>(null);
   const focusExtraSize = useRef<string | null>(null);
+  // ponytail: 탭 안 메모리만 — 새로고침하면 지금 고른 품목만 임시 저장에서 복원된다. 필요하면 Draft에 품목별 입력을 저장
+  const receiveMemory = useRef(new Map<string, DraftRow>());
   const byId = new Map(all.map((p) => [p.id, p]));
+  const seasonGroups = groupExchangeCards(all, products.filter((p) => p.season === tab));
   const update = (id: string, patch: Partial<DraftRow>) => {
     const current = latestDraft.current;
     saveDraft({ ...current, rows: { ...current.rows, [id]: { ...current.rows[id], ...patch } } });
@@ -275,20 +276,20 @@ export function OrderCreateForm({ studentId, guardianId, products: catalog, name
       )}
       {products.length > 0 && (
         <section aria-label={`${seasonLabel[tab]} 품목과 사이즈`} className="flex flex-col gap-3">
-          {products.filter((p) => p.season === tab).map((p) => {
+          {seasonGroups.map((cards) => {
+            const body = cards.map((p) => {
             const row = rows[p.id];
             // 교체하면 사이즈·추가 구입 가격은 바꾼 품목 기준, 지원 수량은 원래 품목(p) 기준
             const r = byId.get(row.receive) ?? p;
             const supported = p.supported > 0;
             const recommendedSize = r.skus.find((sku) => sku.id === r.recommended)?.size;
-            const canExchange = supported && p.exchangeTo.some((id) => byId.has(id));
             const open = expanded === p.id;
             const detailId = `order-options-${p.id}`;
             const toggleId = `${detailId}-toggle`;
             const hasSize = Boolean(row.skuId);
-            const optionsEnabled = canExchange || hasSize;
+            const optionsEnabled = hasSize;
             const showAlterations = hasSize && p.supported + paidQty(row) > 0 && r.alterations.length > 0;
-            const detailLabel = canExchange ? "교체·다른 사이즈 추가" : "다른 사이즈 추가";
+            const detailLabel = "다른 사이즈 추가";
             const extraLines = supported && hasSize && row.extra > 0
               ? [{ skuId: row.skuId, qty: row.extra }, ...row.more]
               : row.more;
@@ -302,6 +303,7 @@ export function OrderCreateForm({ studentId, guardianId, products: catalog, name
                   <h3 className="flex min-w-0 flex-wrap items-center gap-1.5 break-keep text-15 font-semibold text-gray-900">
                     {supported && <Badge variant="info" size="small">지원 {p.supported}벌</Badge>}
                     {r.name}
+                    {r !== p && <span className="text-13 font-normal text-gray-500">{p.name} 대신</span>}
                   </h3>
                   <div className="flex items-center justify-between gap-3">
                     <div className="w-52 min-w-0">
@@ -393,24 +395,6 @@ export function OrderCreateForm({ studentId, guardianId, products: catalog, name
                 </div>
                 {open && optionsEnabled && (
                   <div id={detailId} role="region" aria-label={`${r.name} 상세 옵션`} className="flex flex-col gap-3 border-t border-gray-200 bg-gray-050 p-3 sm:p-4">
-                    {canExchange && (
-                      <div className="flex flex-col gap-2">
-                        <span className="text-13 font-semibold text-gray-700">받을 품목</span>
-                        <Choice
-                          label={`${p.name} 받을 품목`}
-                          value={row.receive}
-                          onChange={(v) => update(p.id, { receive: v, skuId: "", more: [], alts: {} })}
-                          options={[
-                            { value: p.id, label: p.name },
-                            ...p.exchangeTo.filter((id) => byId.has(id)).map((id) => ({ value: id, label: <><ArrowLeftRight className="w-3.5 h-3.5 shrink-0" />{ro(byId.get(id)!.name)} 변경</> })),
-                          ]}
-                        />
-                        <p className="text-12 text-gray-500">
-                          {row.receive === p.id ? `원하면 ${ro(p.exchangeTo.map((id) => byId.get(id)?.name).filter(Boolean).join(", "))} 바꿔 받을 수 있어요. 지원은 그대로 적용돼요.` : `${p.name} 대신 ${ro(r.name)} 받아요. 지원 ${p.supported}벌은 그대로 무료예요.`}
-                        </p>
-                      </div>
-                    )}
-
                     {hasSize && (
                       <>
                         {row.more.map((line, index) => (
@@ -462,6 +446,35 @@ export function OrderCreateForm({ studentId, guardianId, products: catalog, name
                   </div>
                 )}
               </article>
+            );
+            });
+            // 받을 품목 고르기는 묶음 맨 위 지원 품목 카드 몫이다(교체 상대가 숨겨진 품목이면 카드 하나여도 묶음으로 보여 준다)
+            const lead = cards[0];
+            const leadRow = rows[lead.id];
+            const choices = lead.supported > 0 ? [lead.id, ...lead.exchangeTo.filter((id) => byId.has(id))] : [];
+            if (cards.length === 1 && choices.length < 2) return body[0];
+            const root = byId.get(lead.purchaseOf ?? lead.id)!;
+            const names = [root, ...root.exchangeTo.flatMap((id) => byId.get(id) ?? [])].map((c) => c.name);
+            return (
+              <div key={`group-${cards[0].id}`} role="group" aria-label={`교체 가능: ${names.join(", ")}`} className="flex flex-col gap-2 rounded-2xl border border-primary-100 bg-primary-050 p-2">
+                <p className="flex items-center gap-1 px-1 text-12 font-semibold text-primary-700"><ArrowLeftRight className="size-3.5" />교체 가능 · {names.join("·")}</p>
+                {choices.length > 1 && (
+                  <Choice
+                    label={`${lead.name} 받을 품목`}
+                    value={leadRow.receive}
+                    onChange={(v) => {
+                      const cardFor = (productId: string) => {
+                        const card = byId.get(productId === lead.id ? `purchase:${lead.id}` : productId);
+                        return card && !card.hidden ? card.id : undefined;
+                      };
+                      const current = latestDraft.current;
+                      saveDraft({ ...current, rows: { ...current.rows, ...switchReceive({ ...rows, ...current.rows }, receiveMemory.current, lead.id, v, cardFor) } });
+                    }}
+                    options={choices.map((id) => ({ value: id, label: byId.get(id)!.name }))}
+                  />
+                )}
+                {body}
+              </div>
             );
           })}
         </section>
