@@ -63,7 +63,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
   ];
 
   const attention = [
-    { label: "승인 대기 주문", desc: "승인을 기다리는 주문입니다.", value: pendingApproval, Icon: WarningIcon, tone: tone.yellow, href: `/admin/orders?status=pending${schoolId ? `&school=${schoolId}` : ""}` },
+    { label: "승인 대기 주문", desc: "승인을 기다리는 주문입니다.", value: pendingApproval, Icon: WarningIcon, tone: tone.yellow, href: `/admin/queue/review?f=pending${schoolId ? `&school=${schoolId}` : ""}` }, // 승인은 측정 > 주문 확인에서
     { label: "진행 중인 작업", desc: "수선 또는 명찰 작업 중입니다.", value: activeWork, Icon: Clock3, tone: tone.primary, href: `/admin/orders/work${q}` },
   ];
 
@@ -90,9 +90,9 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
       </div>
     ) },
     { key: "students", header: "학생", render: (s) => s.students },
-    { key: "pending", header: "승인 대기", render: (s) => count(s.pending, `/admin/orders?status=pending&school=${s.id}`, true) },
+    { key: "pending", header: "승인 대기", render: (s) => count(s.pending, `/admin/queue/review?f=pending&school=${s.id}`, true) },
     { key: "preparing", header: "준비 중", render: (s) => count(s.preparing, `/admin/orders?status=preparing&school=${s.id}`) },
-    { key: "ready", header: "수령 가능", render: (s) => count(s.ready, `/admin/orders?status=ready&school=${s.id}`) },
+    { key: "ready", header: "수령 가능", render: (s) => count(s.ready, `/admin/queue/handover?school=${s.id}`) },
   ];
 
   return (

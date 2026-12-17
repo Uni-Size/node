@@ -147,7 +147,7 @@ export default async function AdminOrderPage({ params, searchParams }: { params:
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="flex flex-wrap items-center gap-2 text-20 sm:text-24 font-bold text-gray-900">
-            <BackLink href="/admin/orders" label="주문 목록" />
+            <BackLink href="/admin/orders" label="뒤로" back />
             {order.orderNumber} <Badge variant={statusVariant(order.status)}>{orderStatusLabel[order.status]}</Badge> <Badge variant={paymentVariant[payment]}>{paymentStateLabel[payment]}</Badge>
           </h1>
           <p className="mt-1 text-13 text-gray-500">
