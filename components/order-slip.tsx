@@ -39,7 +39,7 @@ export async function OrderSlip({ order, staff }: { order: SlipOrder; staff: boo
   const bringNameTags = !hasNameTagPurchase && attachmentAmount > 0;
 
   const note = (i: SlipOrder["items"][number]) => [
-    i.receivedQty >= i.quantity ? "수령 완료" : !staff && (i.stock === "RESERVED" ? "예약" : order.status === "PARTIALLY_RECEIVED" && "추후 수령"),
+    i.receivedQty >= i.quantity ? "수령 완료" : !staff && (i.stock === "RESERVED" ? (i.sku.product.pattern.season === "SUMMER" ? "5월 예정" : "예약") : order.status === "PARTIALLY_RECEIVED" && "추후 수령"),
     i.exchangedFromProductId && `${fromName.get(i.exchangedFromProductId)} 대신`,
     i.fulfillment === "DELIVERY" && "택배",
     staff && i.alteration !== "NOT_REQUIRED" && `수선${i.alterationNote ? ` ${i.alterationNote}` : ""}`,
