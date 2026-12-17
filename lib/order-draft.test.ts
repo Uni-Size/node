@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { restoreOrderDraft } from "./order-draft";
+import { groupExchangeCards, restoreOrderDraft, switchReceive } from "./order-draft";
 
 const product = {
   id: "pants",
@@ -57,5 +57,58 @@ describe("주문 임시 입력", () => {
     saved.rows.pants.extra = 0;
 
     expect(restoreOrderDraft([optional], JSON.stringify(saved)).rows.pants.extra).toBe(0);
+  });
+});
+
+describe("교체 품목 묶음", () => {
+  const card = (id: string, supported: number, exchangeTo: string[] = []) => ({ id, supported, exchangeTo });
+  const jacket = card("jacket", 1);
+  const skirt = card("skirt", 1, ["pants"]);
+  const pants = card("pants", 0, ["skirt"]);
+  const vest = card("vest", 1);
+  const extraSkirt = card("purchase:skirt", 0);
+  const all = [jacket, skirt, pants, vest, extraSkirt];
+  const ids = (groups: { id: string }[][]) => groups.map((g) => g.map((c) => c.id));
+
+  it("치마→바지로 바꾸면 치마 추가 구입 카드가 맨 아래가 아니라 치마 묶음 안에 온다", () => {
+    expect(ids(groupExchangeCards(all, [jacket, skirt, vest, extraSkirt])))
+      .toEqual([["jacket"], ["skirt", "purchase:skirt"], ["vest"]]);
+  });
+
+  it("교체 전에는 지원 품목과 바꿔 받을 품목이 한 묶음이다", () => {
+    expect(ids(groupExchangeCards(all, [jacket, skirt, pants, vest])))
+      .toEqual([["jacket"], ["skirt", "pants"], ["vest"]]);
+  });
+});
+
+describe("받을 품목 바꾸기", () => {
+  const blank = (receive: string, extra = 0) => ({ receive, skuId: "", extra, more: [], alts: {} });
+  const cardFor = (id: string) => (id === "skirt" ? "purchase:skirt" : id);
+
+  it("바지로 바꾸면 바지 추가 구입 카드 입력이 지원 카드로 합쳐지고 바지 카드는 비워진다", () => {
+    const rows = {
+      skirt: { receive: "skirt", skuId: "skirt-66", extra: 0, more: [], alts: {} },
+      pants: { receive: "pants", skuId: "pants-68", extra: 1, more: [], alts: { length: "34" } },
+      "purchase:skirt": blank("purchase:skirt", 1),
+    };
+    const patch = switchReceive(rows, new Map(), "skirt", "pants", cardFor);
+    expect(patch.skirt).toMatchObject({ receive: "pants", skuId: "pants-68", extra: 1, alts: { length: "34" } });
+    expect(patch.pants.skuId).toBe("");
+  });
+
+  it("다시 치마로 바꾸면 돈 내고 산 바지는 바지 카드로 가고, 돌아오면 무료분 기장이 되살아난다", () => {
+    const memory = new Map();
+    const rows = {
+      skirt: { receive: "pants", skuId: "pants-68", extra: 1, more: [], alts: { length: "34" } },
+      pants: blank("pants", 1),
+      "purchase:skirt": blank("purchase:skirt", 1),
+    };
+    const back = switchReceive(rows, memory, "skirt", "skirt", cardFor);
+    expect(back.skirt).toMatchObject({ receive: "skirt", skuId: "", extra: 0 });
+    expect(back.pants).toMatchObject({ skuId: "pants-68", extra: 1, alts: { length: "34" } });
+
+    const again = switchReceive({ ...rows, ...back }, memory, "skirt", "pants", cardFor);
+    expect(again.skirt).toMatchObject({ receive: "pants", skuId: "pants-68", extra: 1, alts: { length: "34" } }); // 무료 1 + 바지 카드에서 돌아온 1
+    expect(again.pants.skuId).toBe("");
   });
 });

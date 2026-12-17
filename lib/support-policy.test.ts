@@ -35,14 +35,21 @@ describe("바지·치마 공통 지원 한도", () => {
     expect(policy.keyFor("other-skirt")).toBe(policy.keyFor("other-pants"));
   });
 
-  it("성별상 숨겨진 품목 중 양방향 교체 짝만 추가 구입할 수 있다", () => {
+  it("성별상 숨겨진 품목 중 양방향 교체 짝만 추가 구입할 수 있다(품목 종류와 무관)", () => {
     const products = [
       item("pants", "바지", 1, "skirt", "other-skirt", "shorts"),
       item("skirt", "치마", 1, "pants"),
       item("other-skirt", "치마", 1),
       item("shorts", "반바지", 1, "pants"),
     ];
-    expect(sharedPurchaseTargets(products, new Set(["pants"]))).toEqual(new Set(["skirt"]));
+    expect(sharedPurchaseTargets(products, new Set(["pants"]))).toEqual(new Set(["skirt", "shorts"]));
     expect(sharedPurchaseTargets(products, new Set(["skirt"]))).toEqual(new Set(["pants"]));
+  });
+
+  it("셔츠·블라우스도 맞교환을 걸면 한 묶음으로 세고, 지원 수량이 같으면 그대로 지원한다", () => {
+    const policy = supportPolicy([item("shirt", "셔츠", 2, "blouse"), item("blouse", "블라우스", 2, "shirt")]);
+    expect(policy.keyFor("shirt")).toBe(policy.keyFor("blouse"));
+    expect(policy.limits.get(policy.keyFor("shirt"))).toBe(2);
+    expect(sharedPurchaseTargets([item("shirt", "셔츠", 2, "blouse"), item("blouse", "블라우스", 2, "shirt")], new Set(["blouse"]))).toEqual(new Set(["shirt"]));
   });
 });
