@@ -1,11 +1,9 @@
 import { logStaffView } from "@/lib/admin-api";
 import { prisma } from "@/lib/prisma";
-import { loadSchoolFilter } from "@/lib/school-filter";
 import { Table, type Column } from "@/components/ui/Table";
 import { GenderBadge } from "@/components/ui/Badge";
 import { ModalForm } from "@/components/api-form";
 import { AutoRefresh } from "@/components/auto-refresh";
-import { SchoolFilter } from "@/components/school-filter";
 import { visibleTo } from "@/lib/orders";
 import { byProduct, seasonLabel, uniformSeasons } from "@/lib/presentation";
 import { recommendedSku } from "@/lib/size-chart";
@@ -16,12 +14,12 @@ const time = (d: Date) => d.toLocaleString("ko-KR", { timeZone: "Asia/Seoul", mo
 const tel = (p: string) => p.replace(/^(\d{3})(\d{3,4})(\d{4})$/, "$1-$2-$3");
 
 // 입장 승인: 사이트에서 등록을 마친 학생(입장 대기). 스태프가 승인하면 학생 화면이 사이즈 선택으로 바뀐다. 먼저 온 순서.
+// 학교 필터 없이 전체를 본다(매장 입구에서 오는 순서대로 처리). 사이드바가 붙이는 ?school=은 무시한다.
 export default async function AdmissionPage({ searchParams }: { searchParams: Promise<{ school?: string }> }) {
   const params = await searchParams;
   await logStaffView("/admin/admission", params);
-  const { schools, school, schoolId } = await loadSchoolFilter(params.school);
   const waiting = await prisma.student.findMany({
-    where: { admittedAt: null, ...(schoolId && { schoolId }) }, orderBy: { createdAt: "asc" },
+    where: { admittedAt: null }, orderBy: { createdAt: "asc" },
     include: {
       school: {
         select: {
@@ -112,13 +110,10 @@ export default async function AdmissionPage({ searchParams }: { searchParams: Pr
     <>
       <AutoRefresh seconds={10} />
       <header>
-        <h1 className="text-20 sm:text-24 font-bold text-gray-900">입장 승인{school && <small className="ml-2 text-14 font-medium text-gray-500">{school.name}</small>}</h1>
+        <h1 className="text-20 sm:text-24 font-bold text-gray-900">입장 승인</h1>
         <p className="mt-1 text-13 text-gray-500">추천 사이즈를 보고 시착복을 준비한 뒤 입장을 승인하세요. 승인하면 학생 화면에서 사이즈를 고를 수 있습니다.</p>
       </header>
-      <div className="flex flex-wrap items-center justify-between gap-3 mt-7 mb-3">
-        <h2 className="text-16 font-semibold text-gray-900">입장 대기 <span className="text-primary-600">{waiting.length}</span></h2>
-        <SchoolFilter schools={schools} value={schoolId} />
-      </div>
+      <h2 className="mt-7 mb-3 text-16 font-semibold text-gray-900">입장 대기 <span className="text-primary-600">{waiting.length}</span></h2>
       <Table columns={columns} data={waiting} getRowKey={(s) => s.id} emptyMessage="입장을 기다리는 학생이 없습니다." />
     </>
   );

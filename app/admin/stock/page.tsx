@@ -13,12 +13,16 @@ type School = { id: string; name: string; year: number; fittingStartsAt: Date | 
 const field = `${selectClass} w-auto!`;
 const input = "h-9 px-3 text-13 border border-gray-200 rounded-lg";
 const day = (d: Date | null) => d?.toLocaleDateString("ko-KR", { month: "numeric", day: "numeric" }) ?? "";
-const period = (s: School) => (s.fittingStartsAt || s.fittingEndsAt ? `${day(s.fittingStartsAt) || "?"} ~ ${day(s.fittingEndsAt) || "?"}` : "측정 기간 미정");
+const shortDay = (d: Date | null) => day(d).replace(/\s/g, "").replace(/\.$/, ""); // "12. 14." → "12.14" (탭 카드용)
+const period = (s: School, fmt = day) => (s.fittingStartsAt || s.fittingEndsAt ? `${fmt(s.fittingStartsAt) || "?"} ~ ${fmt(s.fittingEndsAt) || "?"}` : "측정 기간 미정");
+// 탭 순서: 측정 시작일이 빠른 학교부터(같으면 종료일), 기간 미정은 맨 뒤.
+const time = (d: Date | null) => d?.getTime() ?? Infinity;
+const byFitting = (a: School, b: School) => time(a.fittingStartsAt) - time(b.fittingStartsAt) || time(a.fittingEndsAt) - time(b.fittingEndsAt) || a.name.localeCompare(b.name, "ko");
 function phase(s: School, now = new Date()) {
   if (!s.fittingStartsAt && !s.fittingEndsAt) return null;
-  if (s.fittingStartsAt && now < s.fittingStartsAt) return { label: "측정 전", tone: "bg-gray-100 text-gray-600" };
-  if (registrationOpen(s, now)) return { label: "측정 중", tone: "bg-primary-050 text-primary-700" };
-  return { label: "측정 종료", tone: "bg-gray-900 text-white" };
+  if (s.fittingStartsAt && now < s.fittingStartsAt) return { label: "측정 전", tone: "bg-gray-100 text-gray-600", dot: "bg-gray-300" };
+  if (registrationOpen(s, now)) return { label: "측정 중", tone: "bg-primary-050 text-primary-700", dot: "bg-green-500" };
+  return { label: "측정 종료", tone: "bg-gray-900 text-white", dot: "bg-gray-900" };
 }
 
 type Params = { school?: string; period?: string; from?: string; to?: string; cs?: string; sku?: string; f?: string; q?: string };
@@ -26,8 +30,12 @@ type Params = { school?: string; period?: string; from?: string; to?: string; cs
 export default async function ReservationPage({ searchParams }: { searchParams: Promise<Params> }) {
   const params = await searchParams;
   await logStaffView("/admin/stock", params);
-  const { schools, school, schoolId } = await loadSchoolFilter(params.school);
-  const shown = school ? [school] : schools;
+  // 학교는 탭으로 하나씩 본다. 고른 학교가 없으면 첫 탭(측정이 가장 빠른 학교).
+  const filter = await loadSchoolFilter(params.school);
+  const schools = [...filter.schools].sort(byFitting);
+  const school = filter.school ?? schools[0];
+  const schoolId = school?.id;
+  const shown = school ? [school] : [];
   const per = periodOf(params);
   const { sections, outside } = await loadStockReport(shown, per);
 
@@ -80,7 +88,7 @@ export default async function ReservationPage({ searchParams }: { searchParams: 
     );
   };
 
-  const filtered = !!schoolId || per.mode !== "fitting";
+  const filtered = per.mode !== "fitting";
   return (
     <>
       <header className="flex flex-wrap items-start justify-between gap-3">
@@ -97,10 +105,7 @@ export default async function ReservationPage({ searchParams }: { searchParams: 
           key: 초기화·뒤로 가기에도 입력칸이 이전 값을 들고 있지 않게 조건이 바뀌면 폼을 새로 그린다. */}
       <form key={JSON.stringify({ schoolId, per })} action="/admin/stock" role="search" className="mt-7 p-4 bg-white border border-gray-200 rounded-xl flex flex-col gap-3">
         <div className="flex flex-wrap items-center gap-2">
-          <select name="school" defaultValue={schoolId ?? ""} aria-label="학교" className={field}>
-            <option value="">학교 전체 ({schools.length}곳)</option>
-            {schools.map((s) => <option key={s.id} value={s.id}>{s.name} ({s.year})</option>)}
-          </select>
+          {schoolId && <input type="hidden" name="school" value={schoolId} />}
           <select name="period" defaultValue={per.mode === "fitting" ? "" : per.mode} aria-label="집계 기간" className={field}>
             <option value="">측정 기간</option>
             <option value="all">전체 기간</option>
@@ -112,7 +117,7 @@ export default async function ReservationPage({ searchParams }: { searchParams: 
             <input type="date" name="to" defaultValue={per.mode === "custom" ? per.to : ""} aria-label="주문일 끝" className={input} />
           </span>
           <Button type="submit" size="small" className="h-9! px-5!">검색</Button>
-          <Link href="/admin/stock" aria-disabled={!filtered} className={`${buttonClass("outline", "small")} h-9! inline-flex items-center ${filtered ? "" : "pointer-events-none opacity-40"}`}>초기화</Link>
+          <Link href={`/admin/stock${query({ school: schoolId, per: { mode: "fitting" } })}`} aria-disabled={!filtered} className={`${buttonClass("outline", "small")} h-9! inline-flex items-center ${filtered ? "" : "pointer-events-none opacity-40"}`}>초기화</Link>
         </div>
         <p className="text-12 text-gray-500">
           {per.mode === "fitting" ? "학교마다 자기 측정 기간(시작일 ~ 종료일) 안에 들어온 주문만 셉니다." : per.mode === "all" ? "기간 상관없이 모든 주문을 셉니다." : `주문일 ${per.from ?? "처음"} ~ ${per.to ?? "오늘"} 주문만 셉니다.`}
@@ -121,10 +126,29 @@ export default async function ReservationPage({ searchParams }: { searchParams: 
         </p>
       </form>
 
+      {/* 학교 탭: 학교가 많아 가로 스크롤 대신 줄바꿈되는 카드로. 기간 조건은 유지한 채 학교만 바꾼다. */}
+      <nav className="grid grid-cols-[repeat(auto-fill,minmax(9rem,1fr))] gap-2 mt-6" aria-label="학교">
+        {schools.map((s) => {
+          const active = s.id === schoolId;
+          const p = phase(s);
+          return (
+            <Link key={s.id} href={query({ school: s.id })} aria-current={active ? "page" : undefined}
+              className={`flex flex-col gap-1 px-3.5 py-2.5 rounded-xl border bg-white transition-colors ${active ? "border-primary-900 ring-1 ring-primary-900" : "border-gray-200 hover:border-gray-400"} ${!active && p?.label === "측정 종료" ? "opacity-60" : ""}`}>
+              <span className={`truncate text-14 ${active ? "font-bold text-gray-900" : "font-semibold text-gray-800"}`}>{s.name}</span>
+              <span className="flex items-center gap-1.5 text-12 text-gray-500 whitespace-nowrap">
+                <span className={`size-1.5 shrink-0 rounded-full ${p?.dot ?? "bg-gray-200"}`} aria-hidden />
+                {p ? `${p.label} · ` : ""}{period(s, shortDay)}
+              </span>
+            </Link>
+          );
+        })}
+      </nav>
+      {schools.length === 0 && <p className="mt-6 p-6 text-center text-14 text-gray-500 bg-white border border-gray-200 rounded-xl">등록된 학교가 없습니다.</p>}
+
       {sections.map(({ school: s, rows, total }) => {
         const p = phase(s);
         return (
-          <section key={s.id} className="mt-8">
+          <section key={s.id} className="mt-6">
             <header className="flex flex-wrap items-center gap-x-3 gap-y-1 pb-2 border-b-2 border-gray-900">
               <h2 className="text-18 font-bold text-gray-900">{s.name} <small className="text-13 font-normal text-gray-500">{s.year}</small></h2>
               <span className="text-13 text-gray-600">측정 기간 {period(s)}{per.mode === "fitting" ? ` (${fittingNote(s)})` : ""}</span>

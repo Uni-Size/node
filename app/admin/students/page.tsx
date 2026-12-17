@@ -6,7 +6,7 @@ import { Table, type Column } from "@/components/ui/Table";
 import { Badge, GenderBadge } from "@/components/ui/Badge";
 import { Button, buttonClass } from "@/components/ui/Button";
 import { Pagination, pageHref, pageOf } from "@/components/pagination";
-import { activeStudentFilters, STUDENT_GENDERS, STUDENT_STATUSES, studentSearchWhere, type StudentSearch } from "@/lib/student-search";
+import { activeStudentFilters, DELIVERY_FILTERS, RECEIVE_STATUSES, STUDENT_GENDERS, STUDENT_STATUSES, studentSearchWhere, type StudentSearch } from "@/lib/student-search";
 
 export const dynamic = "force-dynamic";
 
@@ -22,26 +22,52 @@ export default async function StudentsPage({ searchParams }: { searchParams: Pro
   const params = await searchParams;
   await logStaffView(BASE, params);
   const where = studentSearchWhere(params);
-  const [total, schools, years] = await Promise.all([
+  // 요약 카드: 지금 조건(학교 등)에서 수령·택배 상태별 학생 수. 각 카드는 자기 조건만 바꿔 센다.
+  const countOf = (over: Partial<StudentSearch>) => prisma.student.count({ where: studentSearchWhere({ ...params, ...over }) });
+  const summaryKeys = [...Object.keys(RECEIVE_STATUSES).map((v) => ["receive", v] as const), ["delivery", "yes"] as const];
+  const [total, schools, years, ...summaryCounts] = await Promise.all([
     prisma.student.count({ where }),
     prisma.school.findMany({ orderBy: [{ year: "desc" }, { name: "asc" }], select: { id: true, name: true, year: true } }),
     prisma.student.findMany({ distinct: ["admissionYear"], select: { admissionYear: true }, orderBy: { admissionYear: "desc" } }),
+    ...summaryKeys.map(([k, v]) => countOf({ [k]: v })),
   ]);
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const page = pageOf(params.page, pages);
   const students = await prisma.student.findMany({
     where, orderBy: { createdAt: "desc" }, skip: (page - 1) * PAGE_SIZE, take: PAGE_SIZE,
-    include: { school: { select: { name: true } }, orders: { where: { status: { not: "CANCELLED" } }, select: { id: true, orderNumber: true }, orderBy: { createdAt: "desc" }, take: 1 } },
+    include: { school: { select: { name: true } }, orders: { where: { status: { not: "CANCELLED" } }, orderBy: { createdAt: "desc" },
+      select: { id: true, orderNumber: true, deliveryAddress: true, items: { select: { quantity: true, receivedQty: true, fulfillment: true } } } } },
   });
   const filtered = activeStudentFilters(params);
 
   type Row = (typeof students)[number];
+  // 학생의 주문(취소 제외) 품목을 합쳐 수령·택배 수량을 센다
+  const qty = (s: Row) => {
+    const items = s.orders.flatMap((o) => o.items);
+    const sum = (list: typeof items, f: (i: (typeof items)[number]) => number) => list.reduce((n, i) => n + f(i), 0);
+    const parcel = items.filter((i) => i.fulfillment === "DELIVERY");
+    return {
+      total: sum(items, (i) => i.quantity), received: sum(items, (i) => Math.min(i.receivedQty, i.quantity)),
+      parcel: sum(parcel, (i) => i.quantity), shipped: sum(parcel, (i) => Math.min(i.receivedQty, i.quantity)),
+      address: s.orders.find((o) => o.deliveryAddress)?.deliveryAddress,
+    };
+  };
   const columns: Column<Row>[] = [
     { key: "name", header: "학생", render: (s) => <div className="whitespace-nowrap"><b className="font-semibold">{s.name}</b> <GenderBadge gender={s.gender} /><small className="block text-11 text-gray-500">{s.school.name}</small></div> },
-    { key: "admission", header: "입학", render: (s) => <div className="whitespace-nowrap">{s.admissionYear} · {s.admissionGrade}학년<small className="block text-11 text-gray-500">출신 {s.previousSchool || "-"}</small></div> },
-    { key: "body", header: "키·몸무게", render: (s) => <span className="whitespace-nowrap">{s.heightCm ?? "-"}cm · {s.weightKg ?? "-"}kg</span> },
+    { key: "admission", header: "입학 · 체격", render: (s) => <div className="whitespace-nowrap">{s.admissionYear} · {s.admissionGrade}학년<small className="block text-11 text-gray-500">{s.heightCm ?? "-"}cm · {s.weightKg ?? "-"}kg · 출신 {s.previousSchool || "-"}</small></div> },
     { key: "phone", header: "연락처", render: (s) => <div className="whitespace-nowrap">보호자 {tel(s.guardianPhone)}{s.phone && <small className="block text-11 text-gray-500">학생 {tel(s.phone)}</small>}</div> },
     { key: "at", header: "등록 · 입장", render: (s) => <div className="whitespace-nowrap text-12 text-gray-500">{time(s.createdAt)}{s.admittedAt && <small className="block text-11">입장 {time(s.admittedAt)}</small>}</div> },
+    { key: "receive", header: "수령 · 택배", render: (s) => {
+      const q = qty(s);
+      if (q.total === 0) return <span className="text-gray-300">-</span>;
+      const [label, variant] = q.received >= q.total ? ["수령 완료", "success"] as const : q.received > 0 ? ["일부 수령", "warning"] as const : ["수령 전", "default"] as const;
+      return (
+        <div className="whitespace-nowrap" title={q.address ?? undefined}>
+          <Badge size="small" variant={variant}>{label}</Badge> <span className="text-12 text-gray-600">{q.received}/{q.total}벌</span>
+          {q.parcel > 0 && <small className="block mt-0.5 text-11 text-gray-500">택배 {q.parcel}벌{q.shipped > 0 && <span className="text-green-700"> · 발송 {q.shipped}</span>}</small>}
+        </div>
+      );
+    } },
     { key: "state", header: "상태", render: (s) => s.orders[0]
       ? <Link href={`/admin/orders/${s.orders[0].id}`} className="font-semibold text-primary-600 hover:underline whitespace-nowrap">{s.orders[0].orderNumber}</Link>
       : s.admittedAt ? <Badge size="small">입장 · 주문 전</Badge>
@@ -74,7 +100,10 @@ export default async function StudentsPage({ searchParams }: { searchParams: Pro
           {select("year", "입학 연도", years.map(({ admissionYear: y }) => [String(y), `${y}년`]))}
           {select("grade", "학년", [1, 2, 3].map((g) => [String(g), `${g}학년`]))}
           {select("gender", "성별", STUDENT_GENDERS.map((g) => [g, g]))}
-          {select("status", "상태", Object.entries(STUDENT_STATUSES))}
+          {/* 입장 대기 학생은 측정 > 입장 승인에서 본다 */}
+          {select("status", "상태", Object.entries(STUDENT_STATUSES).filter(([k]) => k !== "waiting"))}
+          {select("receive", "수령", Object.entries(RECEIVE_STATUSES))}
+          {select("delivery", "택배", Object.entries(DELIVERY_FILTERS))}
           <span className="flex items-center gap-1 text-13 text-gray-600">
             등록일
             <input name="from" type="date" defaultValue={params.from ?? ""} aria-label="등록일 시작" className={input} />
@@ -83,6 +112,22 @@ export default async function StudentsPage({ searchParams }: { searchParams: Pro
           </span>
         </div>
       </form>
+
+      {/* 요약 카드: 누르면 그 조건으로 거르고, 다시 누르면 푼다. 학교를 먼저 고르면 학교별 현황이 된다. */}
+      <nav className="grid grid-cols-2 sm:grid-cols-4 gap-2 mt-4" aria-label="수령·택배 현황">
+        {summaryKeys.map(([k, v], i) => {
+          const active = params[k] === v;
+          const next = new URLSearchParams(Object.entries({ ...params, page: undefined, [k]: active ? undefined : v }).filter((e): e is [string, string] => !!e[1]));
+          const label = k === "receive" ? RECEIVE_STATUSES[v as keyof typeof RECEIVE_STATUSES] : DELIVERY_FILTERS.yes;
+          return (
+            <Link key={`${k}-${v}`} href={`${BASE}?${next}`} aria-current={active ? "page" : undefined}
+              className={`flex flex-col px-4 py-3 rounded-xl border bg-white ${active ? "border-primary-900 ring-1 ring-primary-900" : "border-gray-200 hover:border-gray-400"}`}>
+              <span className="text-12 text-gray-500">{label}</span>
+              <span className="text-20 font-bold text-gray-900">{summaryCounts[i]}<small className="ml-0.5 text-13 font-normal text-gray-500">명</small></span>
+            </Link>
+          );
+        })}
+      </nav>
 
       <section className="mt-4">
         <p className="mb-2 text-13 text-gray-600">

@@ -39,7 +39,7 @@ export async function OrderSlip({ order, staff }: { order: SlipOrder; staff: boo
   const bringNameTags = !hasNameTagPurchase && attachmentAmount > 0;
 
   const note = (i: SlipOrder["items"][number]) => [
-    i.receivedQty >= i.quantity ? "수령 완료" : !staff && (i.stock === "RESERVED" ? "예약" : order.status === "PARTIALLY_RECEIVED" && "추후 수령"),
+    i.receivedQty >= i.quantity ? "수령 완료" : !staff && (i.stock === "RESERVED" ? (i.sku.product.pattern.season === "SUMMER" ? "5월 예정" : "예약") : order.status === "PARTIALLY_RECEIVED" && "추후 수령"),
     i.exchangedFromProductId && `${fromName.get(i.exchangedFromProductId)} 대신`,
     i.fulfillment === "DELIVERY" && "택배",
     staff && i.alteration !== "NOT_REQUIRED" && `수선${i.alterationNote ? ` ${i.alterationNote}` : ""}`,
@@ -73,12 +73,22 @@ export async function OrderSlip({ order, staff }: { order: SlipOrder; staff: boo
 
       {order.items.length > 0 && (
         <table aria-label="교복 품목" className="w-full table-fixed border-collapse">
+          {/* 칸 폭은 고정(table-fixed): 넘치는 글자는 옆 칸으로 삐져나간다. 학부모 화면은 PC에서도 폭 480px 틀 안이라
+              화면 폭 기준(sm:)으로 칸을 줄이면 수량 칸이 "지원 N"보다 좁아져 글자가 틀어진다 → 학부모는 늘 좁은 화면 비율. */}
           <colgroup>
-            <col className="w-[34%] sm:w-[46%]" />
-            <col className={staff ? "w-[12%] sm:w-[9%]" : "w-[15%] sm:w-[12%]"} />
-            <col className={staff ? "w-[10%] sm:w-[8%]" : "w-[12%] sm:w-[9%]"} />
-            {staff && <col className="w-[11%] sm:w-[9%]" />}
-            <col className={staff ? "w-[17%] sm:w-[13%]" : "w-[18%] sm:w-[15%]"} />
+            {staff ? <>
+              <col className="w-[34%] sm:w-[46%]" />
+              <col className="w-[12%] sm:w-[9%]" />
+              <col className="w-[10%] sm:w-[8%]" />
+              <col className="w-[11%] sm:w-[9%]" />
+              <col className="w-[17%] sm:w-[13%]" />
+            </> : <>
+              {/* 폭 360px 휴대폰(표 약 326px)에서도 수량 "지원 N"·금액 "164,000원"이 칸 안에 들어가는 비율 */}
+              <col className="w-[28%]" />
+              <col className="w-[12%]" />
+              <col className="w-[14%]" />
+              <col className="w-[25%]" />
+            </>}
             <col />
           </colgroup>
           {uniformSeasons.map((season) => {
@@ -98,7 +108,7 @@ export async function OrderSlip({ order, staff }: { order: SlipOrder; staff: boo
                   const attachmentFee = nameTagAttachmentTotal(i);
                   const unattachedQty = i.nameTagRequired ? i.quantity - i.nameTagAttachmentQty : 0;
                   return (
-                    <tr key={i.id} className="border-b border-gray-200 last:border-gray-300">
+                    <tr key={i.id} className="align-middle border-b border-gray-200 last:border-gray-300">
                       <td className={`${itemCell} font-semibold [overflow-wrap:anywhere]`}>
                         {i.sku.product.name}
                         {!staff && i.alteration !== "NOT_REQUIRED" && i.alterationNote?.trim() && (
@@ -116,8 +126,9 @@ export async function OrderSlip({ order, staff }: { order: SlipOrder; staff: boo
                       </td>
                       <td className={`${itemCell} text-center`}>{i.sku.size}</td>
                       <td className={`${itemCell} text-center`}>
-                        {i.quantity}
-                        {i.supportedQty > 0 && <small className="block whitespace-nowrap text-11 text-primary-600">{i.supportedQty}개 지원</small>}
+                        {/* 지원분이 있으면 위는 총 수량, 아래는 그중 지원 수량 */}
+                        {i.supportedQty > 0 && <span className="mr-0.5 text-11 text-gray-500">총</span>}{i.quantity}
+                        {i.supportedQty > 0 && <small className="block whitespace-nowrap text-11 text-primary-600">지원 {i.supportedQty}</small>}
                       </td>
                       {staff && <td className={`${itemCell} text-center text-12 break-keep`}>{itemState(order.status, i) === stockLabel.RESERVED && "입고 대기"}</td>}
                       <td className={`${itemCell} whitespace-nowrap`}>
