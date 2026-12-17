@@ -5,13 +5,14 @@ import { cookies } from "next/headers";
 import { notFound } from "next/navigation";
 import type { WorkStatus } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
-import { byProduct, bySize, itemState, itemStateVariant, ORDER_TAB_COOKIE, orderStatusLabel, paymentStateLabel, paymentVariant, RESERVED_STATUSES, seasonLabel, statusVariant, uniformSeasons, workStatusLabel, workVariant } from "@/lib/presentation";
+import { byProduct, bySize, itemState, itemStateVariant, ORDER_TAB_COOKIE, prepared, orderStatusLabel, paymentStateLabel, paymentVariant, RESERVED_STATUSES, seasonLabel, statusVariant, uniformSeasons, workStatusLabel, workVariant } from "@/lib/presentation";
 import { OrderTabs } from "@/components/order-tabs";
 import { BackLink } from "@/components/back-link";
-import { Badge, GenderBadge } from "@/components/ui/Badge";
+import { Badge, GenderBadge, SeasonBadge } from "@/components/ui/Badge";
 import { Table, type Column } from "@/components/ui/Table";
 import { ApiButton } from "@/components/api-form";
 import { OrderActions } from "@/components/order-actions";
+import { ReceiveItemButton } from "@/components/receive-item-button";
 import { WorkControl } from "@/components/work-control";
 import { OrderItemsEditor } from "@/components/order-items-editor";
 import { EditLockProvider } from "@/components/edit-lock";
@@ -21,6 +22,7 @@ import { AutoRefresh } from "@/components/auto-refresh";
 import { PaymentPanel } from "@/components/payment-panel";
 import { OrderSlip, slipInclude } from "@/components/order-slip";
 import { FulfillmentControl } from "@/components/fulfillment-control";
+import { ReceiveStockButton, StockControl } from "@/components/stock-control";
 
 export const dynamic = "force-dynamic";
 
@@ -32,7 +34,7 @@ export default async function AdminOrderPage({ params, searchParams }: { params:
   await logStaffView(`/admin/orders/${id}`, await searchParams);
   const order = await prisma.order.findUnique({
     where: { id },
-    include: { ...slipInclude, receipts: true, payments: { orderBy: { paidAt: "asc" }, include: { user: { select: { name: true } } } } },
+    include: { ...slipInclude, payments: { orderBy: { paidAt: "asc" }, include: { user: { select: { name: true } } } } },
   });
   if (!order) notFound();
   order.items.sort((a, b) => byProduct(a.sku.product, b.sku.product));
@@ -59,20 +61,19 @@ export default async function AdminOrderPage({ params, searchParams }: { params:
   const pay = paymentSummary(order);
   const payment = pay.state;
   const open = order.items.filter((i) => i.receivedQty < i.quantity);
-  const workItems = order.items.filter((i) => i.alteration !== "NOT_REQUIRED" || i.nameTag !== "NOT_REQUIRED");
+  // 수선·명찰 탭: 옷본에 수선 항목이 있거나 명찰을 달 수 있거나 이미 작업이 걸린 품목. 요청은 이 탭에서 한다.
+  const alterable = new Set((await prisma.product.findMany({ where: { id: { in: order.items.map((i) => i.sku.productId) }, pattern: { alterations: { some: {} } } }, select: { id: true } })).map((p) => p.id));
+  const attachableProducts = new Set(sellable.filter((product) => product.school.nameTagsEnabled && product.nameTagRequired).map((product) => product.productId));
+  const workItems = order.items.filter((i) => alterable.has(i.sku.productId) || attachableProducts.has(i.sku.productId) || i.alteration !== "NOT_REQUIRED" || i.nameTag !== "NOT_REQUIRED");
   const tabs = [
     { key: "fitting", label: "시착", count: null },
     { key: "counter", label: "결제", count: payment === "AWAITING" || payment === "REFUND" ? paymentStateLabel[payment] : null },
-    { key: "stock", label: "재고 확인", count: stockEditable ? open.filter((i) => i.stock !== "IN_STOCK").length : null },
+    { key: "stock", label: "재고 확인", count: stockEditable ? open.filter((i) => i.stock === "UNCHECKED").length : null }, // 꼭 골라야 하는(확인 전) 품목 수
     { key: "work", label: "수선·명찰", count: workEditable ? open.filter((i) => busy(i.alteration) || busy(i.nameTag)).length : null },
-    { key: "prep", label: "준비·수령", count: workEditable ? `${order.items.filter((i) => i.preparedQty >= i.quantity).length}/${order.items.length}` : null },
+    { key: "prep", label: "준비·수령", count: workEditable ? `${order.items.filter(prepared).length}/${order.items.length}` : null },
   ];
   const wanted = (await searchParams).tab ?? (await cookies()).get(ORDER_TAB_COOKIE)?.value;
   const tab = tabs.find((t) => t.key === wanted)?.key ?? "counter";
-  // 시착: 학생 키·몸무게로 고른 추천 사이즈와 주문 사이즈를 나란히 보여 준다(사이즈 변경은 준비 담당이 품목 수정으로)
-  const fitProducts = await prisma.product.findMany({ where: { id: { in: order.items.map((i) => i.sku.productId) } },
-    select: { id: true, skus: { select: { id: true, size: true } }, pattern: { select: { sizes: { orderBy: { sortOrder: "asc" } } } } } });
-  const recommendedSize = new Map(fitProducts.map((p) => { const id = recommendedSku(p.skus, p.pattern.sizes, order.student.heightCm, order.student.weightKg); return [p.id, p.skus.find((s) => s.id === id)?.size]; }));
 
   type Item = (typeof order.items)[number];
   const lock = (i: Item) => (i.receivedQty > 0 ? "수령 완료 · 교환·환불 불가" : altered(i) ? "수선 진행 · 교환·환불 불가" : null);
@@ -82,42 +83,45 @@ export default async function AdminOrderPage({ params, searchParams }: { params:
   );
   const stateBadge = (i: Item) => { const s = itemState(order.status, i); return s ? <Badge size="small" variant={itemStateVariant(s)}>{s}</Badge> : <span className="text-12 text-gray-400">-</span>; };
 
-  // 재고 확인: 매장에 있으면 재고 있음, 없으면 예약(입고 대기 — 예약 현황의 발주 수량). 입고되면 '입고'로 다시 재고 있음.
-  const stockCell = (i: Item) => {
-    if (!stockEditable || i.receivedQty > 0 || i.preparedQty >= i.quantity) return null;
-    const url = `/api/order-items/${i.id}/stock`;
-    return (
-      <div className="flex items-center gap-2 whitespace-nowrap">
-        {i.stock !== "IN_STOCK" && <ApiButton url={url} body={{ stock: "IN_STOCK" }} label={i.stock === "RESERVED" ? "입고됨" : "재고 있음"} />}
-        {i.stock !== "RESERVED" && <ApiButton url={url} body={{ stock: "RESERVED" }} label="없음 · 예약" variant="muted" />}
-      </div>
-    );
-  };
-  const attachableProducts = new Set(sellable.filter((product) => product.school.nameTagsEnabled && product.nameTagRequired).map((product) => product.productId));
+  // 재고 확인: 있음 / 예약 토글, 예약이면 입고(들어오면 재고 있음). 하복은 주문할 때 예약으로 걸린다.
+  // 준비 완료된 품목도 받아가기 전에는 예약으로 되돌릴 수 있게 계속 보인다
+  const stockOpen = (i: Item) => stockEditable && i.receivedQty === 0;
+  const stockCell = (i: Item) => (stockOpen(i) ? <StockControl id={i.id} stock={i.stock} /> : null);
+  const arrivalCell = (i: Item) => (stockOpen(i) ? <ReceiveStockButton id={i.id} stock={i.stock} /> : null);
   const work = (i: Item, type: "alteration" | "nameTag") => {
     const status = type === "alteration" ? i.alteration : i.nameTag;
+    if (type === "alteration" && status === "NOT_REQUIRED" && !alterable.has(i.sku.productId)) return <span className="text-12 text-gray-400">-</span>;
     if (workEditable && i.receivedQty === 0) return <WorkControl id={i.id} type={type} status={status} note={type === "alteration" ? i.alterationNote : undefined} nameTagAttachmentQty={i.nameTagAttachmentQty} nameTagRequestQty={attachableProducts.has(i.sku.productId) ? i.quantity : 0} label={`${order.student.name} ${i.sku.product.name}`} />;
     return status === "NOT_REQUIRED" ? <span className="text-12 text-gray-400">없음</span> : <Badge size="small" variant={workVariant[status]}>{workStatusLabel[status]}{type === "nameTag" && i.nameTagAttachmentQty > 0 && ` · ${i.nameTagAttachmentQty}벌`}</Badge>;
   };
-  // 준비: 수선·명찰이 끝나고 매장에 있는(예약 아님) 품목만. 준비된 품목은 결제가 끝났으면 먼저 넘겨줄 수 있다.
-  const prep = (i: Item) => {
-    if (i.receivedQty >= i.quantity || !workEditable) return null;
-    if (i.preparedQty >= i.quantity) return <ApiButton url={`/api/order-items/${i.id}/prepare`} body={{ prepared: false }} label="준비 취소" variant="muted" />;
-    if (busy(i.alteration) || busy(i.nameTag)) return <span className="text-12 text-gray-500">수선·명찰 끝나면 준비</span>;
-    if (i.stock === "RESERVED") return <span className="text-12 text-gray-500">입고되면 준비</span>;
-    return <ApiButton url={`/api/order-items/${i.id}/prepare`} body={{ prepared: true }} label="준비 완료" lockable />;
-  };
-  const fitSize = (i: Item) => {
-    const rec = recommendedSize.get(i.sku.productId);
-    return <span className="whitespace-nowrap"><b>{i.sku.size}</b>{rec && rec !== i.sku.size && <small className="ml-2 text-12 text-yellow-700">추천 {rec}</small>}</span>;
+  // 수령은 품목 단위. 누가 언제 받았는지는 수령 감사 로그(품목 id·수령인)에서 찾는다. 품목이 없는 예전 기록은 '수령 완료'만.
+  const receiptLogs = await prisma.auditLog.findMany({ where: { entityType: "Order", entityId: order.id, action: { in: ["ORDER_RECEIVED", "ORDER_PARTIALLY_RECEIVED"] } }, orderBy: { createdAt: "asc" }, select: { metadata: true, createdAt: true } });
+  const receivedBy = new Map<string, string>();
+  for (const log of receiptLogs) {
+    const m = (log.metadata ?? {}) as { itemIds?: string[]; receiverName?: string; customerConfirmed?: boolean };
+    for (const itemId of m.itemIds ?? []) receivedBy.set(itemId, `${m.receiverName ?? (m.customerConfirmed ? "고객 확인" : "-")} · ${day(log.createdAt)}`);
+  }
+  // 수령이 막힌 이유: 재고(확인 전·예약) → 수선 → 명찰 순으로 모두 보여 준다. 다 풀렸는데 결제 전이면 버튼을 끄고 '결제 필요'.
+  const holdReasons = (i: Item) => [
+    i.stock === "UNCHECKED" && "재고 확인 필요", i.stock === "RESERVED" && "입고 대기",
+    i.alteration === "PENDING" && "수선 대기", i.alteration === "IN_PROGRESS" && "수선 중",
+    i.nameTag === "PENDING" && "명찰 대기", i.nameTag === "IN_PROGRESS" && "명찰 작업 중",
+  ].filter(Boolean).join(" · ");
+  const receiveCell = (i: Item) => {
+    if (i.receivedQty >= i.quantity) return <span className="text-12 text-gray-600 whitespace-nowrap">{receivedBy.get(i.id) ?? "수령 완료"}</span>;
+    if (!workEditable) return <span className="text-12 text-gray-400">-</span>;
+    if (!readyToHand(i)) return <span className="text-12 text-gray-500 whitespace-nowrap">{holdReasons(i)}</span>;
+    return <ReceiveItemButton orderId={order.id} itemId={i.id} blocked={settled(payment) ? undefined : "결제 필요"} />;
   };
   const columns: Record<string, Column<Item>[]> = {
-    fitting: [{ key: "item", header: "품목", render: (i) => <span className="whitespace-nowrap">{i.sku.product.name} × {i.quantity}</span> }, { key: "size", header: "주문 사이즈", render: fitSize }, { key: "alteration", header: "수선", render: (i) => work(i, "alteration") }],
-    stock: [{ key: "item", header: "품목", render: itemCell }, { key: "state", header: "상태", render: stateBadge }, { key: "stock", header: "재고 확인", render: stockCell }],
+    // 상태 배지 글자 길이가 바뀌어도 칸이 흔들리지 않게 너비를 고정한다(품목 칸이 나머지를 쓴다)
+    stock: [{ key: "item", header: "품목", render: itemCell }, { key: "season", header: "계절", width: "72px", render: (i) => <SeasonBadge season={i.sku.product.pattern.season} /> },
+      { key: "state", header: "상태", width: "152px", render: stateBadge }, { key: "stock", header: "재고 확인", width: "132px", render: stockCell }, { key: "arrival", header: "입고", width: "88px", render: arrivalCell }],
     work: [{ key: "item", header: "품목", render: itemCell }, { key: "alteration", header: "수선", render: (i) => work(i, "alteration") }, { key: "nameTag", header: "명찰", render: (i) => work(i, "nameTag") }],
-    prep: [{ key: "item", header: "품목", render: itemCell }, { key: "state", header: "상태", render: stateBadge }, { key: "prepare", header: "준비", render: prep },
+    // 동복·하복 표가 따로 그려져도 수령 버튼이 같은 줄에 서도록 너비를 고정한다(품목 칸이 나머지를 쓴다)
+    prep: [{ key: "item", header: "품목", render: itemCell }, { key: "state", header: "상태", width: "152px", render: stateBadge }, { key: "receive", header: "수령", width: "220px", render: receiveCell },
       // 수령 방법은 어드민이 정한다(학생은 고르지 않음). 택배로 바꿀 때 주소를 받는다.
-      { key: "fulfillment", header: "수령 방법", render: (i) => <FulfillmentControl id={i.id} fulfillment={i.fulfillment} editable={editable && i.receivedQty === 0} /> }],
+      { key: "fulfillment", header: "수령 방법", width: "176px", render: (i) => <FulfillmentControl id={i.id} fulfillment={i.fulfillment} editable={editable && i.receivedQty === 0} /> }],
   };
 
   const seasonalTables = (cols: Column<Item>[], items: Item[], emptyMessage?: string) => {
@@ -136,7 +140,6 @@ export default async function AdminOrderPage({ params, searchParams }: { params:
 
   const editorLines = order.items.map((i) => ({ id: i.id, name: i.sku.product.name, season: i.sku.product.pattern.season, skuId: i.skuId, quantity: i.quantity, unitPrice: i.unitPrice,
     skus: skusByProduct.get(i.sku.productId) ?? [{ id: i.skuId, size: i.sku.size }], lock: lock(i) }));
-  const receipts = order.receipts.length > 0 && <p className="mt-3 text-12 text-gray-500">수령인: {order.receipts.map((r) => `${r.receiverName} (${day(r.createdAt)})`).join(", ")}</p>;
   const timeline = [["주문", day(order.createdAt)], ["승인", day(order.approvedAt)], ["수령 가능", day(order.readyAt)], ["수령", day(order.receivedAt)]].filter(([, v]) => v);
 
   return (
@@ -170,24 +173,24 @@ export default async function AdminOrderPage({ params, searchParams }: { params:
               <span>키 <b>{order.student.heightCm ?? "-"}cm</b></span>
               <span>몸무게 <b>{order.student.weightKg ?? "-"}kg</b></span>
             </div>
-            <p className="text-13 text-gray-600">입어 보고 기장이 맞지 않으면 <b>수선 요청</b>을 눌러 길이를 적어주세요. 사이즈를 바꿔야 하면 준비 담당에게 알려주세요(준비·수령 탭의 품목 수정).</p>
-            {seasonalTables(columns.fitting, order.items)}
+            <p className="text-13 text-gray-600">입어 보고 사이즈를 바꾸거나 품목을 더하려면 <b>품목 수정</b>을 눌러주세요. 기장이 맞지 않으면 <b>수선·명찰</b> 탭에서 수선을 요청해주세요.</p>
+            <OrderItemsEditor orderId={order.id} lines={editorLines} products={addable} editable={editable} />
           </>}
           {tab === "counter" && <>
             <PaymentPanel orderId={order.id} {...pay} revertable={order.status !== "RECEIVED"}
               entries={order.payments.map((p) => ({ id: p.id, amount: p.amount, method: p.method, note: p.note, paidAt: p.paidAt.toISOString(), by: p.user?.name ?? null }))} />
           </>}
           {tab === "stock" && <>
-            <p className="text-13 text-gray-600">매장에 있으면 <b>재고 있음</b>, 없으면 <b>없음 · 예약</b>(발주 필요). 예약 품목이 들어오면 <b>입고됨</b>.</p>
+            <p className="text-13 text-gray-600">하복은 주문할 때 모두 <b>예약</b>으로 걸려요. 동복은 매장에 있으면 <b>있음</b>, 없으면 <b>예약</b>(발주 필요)을 꼭 골라주세요. <b>있음</b>·<b>입고</b>면 바로 준비 완료예요(수선·명찰이 남았으면 끝나는 대로).</p>
             {seasonalTables(columns.stock, order.items)}
           </>}
-          {tab === "work" && seasonalTables(columns.work, workItems, "수선 또는 명찰 작업이 등록된 품목이 없습니다.")}
+          {tab === "work" && seasonalTables(columns.work, workItems, "수선하거나 명찰을 달 수 있는 품목이 없습니다.")}
           {tab === "prep" && <>
+            {/* 넘겨줄 때 사이즈를 바꾸거나 품목을 더할 수 있게 시착 탭과 같은 품목 수정을 둔다 */}
             <OrderItemsEditor orderId={order.id} lines={editorLines} products={addable} editable={editable} />
             {order.status !== "PENDING_APPROVAL" && (
               <div className="flex flex-wrap items-center justify-between gap-3 p-3 bg-white border border-gray-200 rounded-xl">
-                <span className="text-13 text-gray-600">{payment === "REFUND" ? `넘겨줄 수 있어요. 카운터에서 ${(-pay.balance).toLocaleString("ko-KR")}원 환불을 기록해야 해요.` : payment === "NONE" ? "0원 주문이라 결제 단계가 없어요. 준비된 품목부터 넘겨줄 수 있어요." : settled(payment) ? "결제가 끝났어요. 준비된 품목부터 넘겨줄 수 있어요." : "학부모가 결제 완료를 확인하면 품목을 넘겨줄 수 있어요."}</span>
-                <OrderActions id={order.id} status={order.status} handover={order.items.filter(readyToHand).length} payment={payment} />
+                <span className="text-13 text-gray-600">{payment === "REFUND" ? `넘겨줄 수 있어요. 카운터에서 ${(-pay.balance).toLocaleString("ko-KR")}원 환불을 기록해야 해요.` : payment === "NONE" ? "0원 주문이라 결제 단계가 없어요. 준비된 품목마다 수령을 눌러 넘겨주세요." : settled(payment) ? "결제가 끝났어요. 준비된 품목마다 수령을 눌러 넘겨주세요." : "결제 탭에서 결제 완료 처리를 하면(또는 학부모가 확인하면) 품목을 넘겨줄 수 있어요."}</span>
               </div>
             )}
             {editable && order.items.some((i) => i.receivedQty === 0) && (
@@ -198,7 +201,6 @@ export default async function AdminOrderPage({ params, searchParams }: { params:
               </div>
             )}
             {seasonalTables(columns.prep, order.items)}
-            {receipts}
           </>}
         </div>
       </section>
