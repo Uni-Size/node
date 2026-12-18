@@ -20,7 +20,7 @@ const input = "h-9 px-3 text-13 border border-gray-200 rounded-lg";
 // 학생 관리: 등록한 학생 전체(최근 등록 순). 입장 승인은 '입장 승인' 화면에서 한다.
 export default async function StudentsPage({ searchParams }: { searchParams: Promise<StudentSearch & { page?: string }> }) {
   const params = await searchParams;
-  await logStaffView(BASE, params);
+  const staff = await logStaffView(BASE, params);
   const where = studentSearchWhere(params);
   // 요약 카드: 지금 조건(학교 등)에서 수령·택배 상태별 학생 수. 각 카드는 자기 조건만 바꿔 센다.
   const countOf = (over: Partial<StudentSearch>) => prisma.student.count({ where: studentSearchWhere({ ...params, ...over }) });
@@ -130,9 +130,13 @@ export default async function StudentsPage({ searchParams }: { searchParams: Pro
       </nav>
 
       <section className="mt-4">
-        <p className="mb-2 text-13 text-gray-600">
-          {filtered ? `조건 ${filtered}개로 ` : ""}<b>{total}</b>명{total > PAGE_SIZE && ` · ${page}/${pages} 페이지`}
-        </p>
+        <div className="mb-2 flex items-center justify-between gap-2">
+          <p className="text-13 text-gray-600">
+            {filtered ? `조건 ${filtered}개로 ` : ""}<b>{total}</b>명{total > PAGE_SIZE && ` · ${page}/${pages} 페이지`}
+          </p>
+          {/* 지금 검색 조건 그대로, 학교마다 시트 하나. 개인정보 전체라 최고 관리자만 */}
+          {staff.role === "ADMIN" && total > 0 && <a href={`${BASE}/export?${new URLSearchParams(Object.entries({ ...params, page: undefined }).filter((e): e is [string, string] => typeof e[1] === "string" && e[1] !== ""))}`} className={buttonClass("outline", "small")} download>엑셀 다운로드</a>}
+        </div>
         <Table columns={columns} data={students} getRowKey={(s) => s.id}
           emptyMessage={filtered ? <>조건에 맞는 학생이 없습니다. <Link href={BASE} className="font-semibold text-primary-600">초기화</Link></> : "등록된 학생이 없습니다."} />
         <Pagination page={page} pages={pages} href={pageHref(BASE, params)} />
