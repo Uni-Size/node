@@ -62,5 +62,13 @@ describe("addSchoolSheet", () => {
     // 주문 없는 학생도 명단에 남는다
     expect(ws.getRow(5).getCell(3).value).toBe("오연서");
     expect(ws.getRow(5).getCell(col("결제 금액")).value).toBeNull();
+
+    // 합계 줄: 품목별 수량·결제 합계, 진행 칸은 상태 색
+    const total = ws.getRow(6);
+    expect(total.getCell(3).value).toBe("합계 2명");
+    expect(total.getCell(19).value).toBe(3); // 셔츠 1 + 2
+    expect(total.getCell(24).value).toBe(1); // 바지
+    expect(total.getCell(col("결제 금액")).value).toBe(30000);
+    expect((kim.getCell(27).fill as ExcelJS.FillPattern).fgColor?.argb).toBe("FFFFF2CC"); // 수선 대기
   });
 });

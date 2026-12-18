@@ -36,8 +36,24 @@ const INFO = ["번호", "학생 ID", "성명", "성별", "생년월일", "입학
 const PAY = ["결제 금액", "낸 금액", "차액", "결제 상태", "결제 수단"];
 const SUB = ["SIZE", "수량", "수선", "수령 방법", "진행"];
 const W = SUB.length;
+const text = (c: ExcelJS.Cell) => String(c.value ?? "");
 const thin = { style: "thin" as const, color: { argb: "FFBFBFBF" } };
+const thick = { style: "medium" as const, color: { argb: "FF595959" } };
 const border = { top: thin, left: thin, bottom: thin, right: thin };
+const solid = (argb: string) => ({ type: "pattern" as const, pattern: "solid" as const, fgColor: { argb } });
+// 머리글 색(1줄·2줄·3줄): 학생 정보 회색, 동복 파랑, 하복 주황, 결제 초록
+const HEAD = {
+  info: ["FF44546A", "FFD6DCE4", "FFD6DCE4"], extra: ["FF7F7F7F", "FFEDEDED", "FFEDEDED"], pay: ["FF548235", "FFE2EFDA", "FFE2EFDA"],
+  WINTER: ["FF2F5597", "FFB4C7E7", "FFDDEBF7"], SUMMER: ["FFC55A11", "FFF8CBAD", "FFFCE4D6"],
+};
+// 진행 칸 색: 칸 안에 여러 줄이면 가장 덜 진행된 것 기준(확인 전 → … → 수령 완료)
+const PROGRESS: [string, string, string][] = [
+  ["확인 전", "FFEDEDED", "FF595959"], ["예약", "FFFCE4D6", "FF843C0C"], ["수선 대기", "FFFFF2CC", "FF7F6000"], ["수선 중", "FFFFE699", "FF7F6000"],
+  ["일부 수령", "FFDDEBF7", "FF1F3864"], ["준비 완료", "FFE2EFDA", "FF375623"], ["수령 완료", "FFC6EFCE", "FF006100"],
+];
+const PAY_STATE: Record<string, [string, string]> = {
+  "결제 대기": ["FFFFC7CE", "FF9C0006"], "환불 필요": ["FFE4DFEC", "FF5B2C6F"], "결제 완료": ["FFC6EFCE", "FF006100"], "결제 전": ["FFEDEDED", "FF595959"],
+};
 
 export function addSchoolSheet(wb: ExcelJS.Workbook, school: ExportSchool, students: ExportStudent[]) {
   // 학교 품목 = 열. 동복 묶음 → 하복 묶음(각각 매장 품목 순서), 같은 계절에 이름이 겹치면 성별을 붙인다.
@@ -74,10 +90,25 @@ export function addSchoolSheet(wb: ExcelJS.Workbook, school: ExportSchool, stude
   extra.forEach((_, k) => merge(1, extraCol + k, 3, extraCol + k));
   const payCol = extraCol + extra.length;
   merge(1, payCol, 2, payCol + PAY.length - 1);
-  for (let r = 1; r <= 3; r++) ws.getRow(r).eachCell({ includeEmpty: true }, (c) => {
-    c.font = { bold: true }; c.alignment = { horizontal: "center", vertical: "middle", wrapText: true }; c.border = border;
-    c.fill = { type: "pattern", pattern: "solid", fgColor: { argb: r === 1 ? "FFD9E1F2" : "FFF2F2F2" } };
-  });
+  const last = payCol + PAY.length - 1;
+  const group = (c: number) => c < first ? HEAD.info : c < extraCol ? HEAD[products[Math.floor((c - first) / W)].pattern.season] : c < payCol ? HEAD.extra : HEAD.pay;
+  // 품목 묶음·기타·결제가 시작하는 열 왼쪽에 굵은 선
+  const starts = new Set([first, ...products.map((_, k) => first + k * W), extraCol, payCol]);
+  const edge = (c: number) => (starts.has(c) ? { ...border, left: thick } : border);
+  // 병합 칸은 서식을 공유하니 아래 줄부터 칠해 위 줄(대표 칸) 서식이 남게 한다
+  for (let r = 3; r >= 1; r--) {
+    for (let c = 1; c <= last; c++) {
+      const cell = ws.getCell(r, c);
+      cell.font = { bold: true, size: r === 1 ? 12 : 10, color: { argb: r === 1 ? "FFFFFFFF" : "FF262626" } };
+      cell.alignment = { horizontal: "center", vertical: "middle", wrapText: true };
+      cell.border = edge(c); cell.fill = solid(group(c)[r - 1]);
+    }
+    ws.getRow(r).height = [24, 32, 20][r - 1];
+  }
+  ws.autoFilter = { from: { row: 3, column: 1 }, to: { row: 3, column: last } };
+  const qtyTotal = products.map(() => 0);
+  let tagTotal = 0;
+  const payTotal = [0, 0, 0];
 
   students.forEach((s, n) => {
     const orders = s.orders.filter((o) => o.status !== "DRAFT" && o.status !== "CANCELLED");
@@ -92,19 +123,53 @@ export function addSchoolSheet(wb: ExcelJS.Workbook, school: ExportSchool, stude
     // 한 품목에 사이즈가 여럿이면(예: 셔츠 130·140) 칸마다 줄을 바꿔 같은 줄끼리 맞춘다
     for (const p of products) {
       const mine = lines.filter(({ i }) => i.sku.product.id === p.id).map(({ o, i }) => fieldsOf(o.status, i));
+      qtyTotal[products.indexOf(p)] += mine.reduce((t, f) => t + Number(f[1]), 0);
       for (let k = 0; k < W; k++) {
         const v = mine.map((f) => f[k]);
         cells.push(v.some(Boolean) ? (k === 1 && v.length === 1 ? Number(v[0]) : v.join("\n")) : null);
       }
     }
-    if (nameTags) cells.push(orders.reduce((t, o) => t + o.nameTagBundleQty, 0) || null);
+    const tags = orders.reduce((t, o) => t + o.nameTagBundleQty, 0);
+    tagTotal += tags;
+    if (nameTags) cells.push(tags || null);
     cells.push(lines.filter(({ i }) => !known.has(i.sku.product.id)).map(({ o, i }) => { const [size, qty, note, how, progress] = fieldsOf(o.status, i); return `${i.sku.product.name} ${size} ×${qty}${note ? ` 수선 ${note}` : ""} (${how} · ${progress})`; }).join("\n") || null);
     cells.push(orders.length ? sum("total") : null, orders.length ? sum("paid") : null, orders.length ? sum("balance") : null,
       [...new Set(pay.map((p) => paymentStateLabel[p.state]))].join(", "), [...new Set(orders.flatMap((o) => o.payments.filter((p) => p.amount > 0).map((p) => p.method)))].join(", "));
+    if (orders.length) (["total", "paid", "balance"] as const).forEach((k, j) => (payTotal[j] += sum(k)));
     const row = ws.addRow(cells);
-    row.eachCell({ includeEmpty: true }, (c) => { c.border = border; c.alignment = { vertical: "top", wrapText: true }; });
+    const zebra = n % 2 ? "FFF7F9FC" : undefined;
+    for (let c = 1; c <= last; c++) {
+      const cell = row.getCell(c);
+      const sub = c >= first && c < extraCol ? (c - first) % W : -1;
+      const text = String(cell.value ?? "");
+      cell.border = edge(c);
+      cell.alignment = { vertical: "middle", wrapText: true, horizontal: sub === 2 || c === 13 || c === extraCol + extra.length - 1 ? "left" : "center" };
+      if (zebra && (c < first || c >= payCol)) cell.fill = solid(zebra);
+      if (sub === 3 && text.includes("택배")) cell.font = { bold: true, color: { argb: "FF2F5597" } };
+      const progress = sub === 4 && PROGRESS.find(([k]) => text.includes(k));
+      if (progress) { cell.fill = solid(progress[1]); cell.font = { bold: true, color: { argb: progress[2] } }; }
+    }
+    row.getCell(3).font = { bold: true };
     for (let k = 0; k < 3; k++) row.getCell(payCol + k).numFmt = "#,##0";
+    const balance = Number(row.getCell(payCol + 2).value ?? 0);
+    if (balance) row.getCell(payCol + 2).font = { bold: true, color: { argb: balance > 0 ? "FF9C0006" : "FF5B2C6F" } };
+    const state = PAY_STATE[Object.keys(PAY_STATE).find((k) => text(row.getCell(payCol + 3)).includes(k)) ?? ""];
+    if (state) { row.getCell(payCol + 3).fill = solid(state[0]); row.getCell(payCol + 3).font = { bold: true, color: { argb: state[1] } }; }
+    row.height = Math.max(20, 15 * Math.max(...cells.map((v) => String(v ?? "").split("\n").length)) + 4);
   });
+
+  // 합계 줄: 품목별 수량, 명찰, 결제 금액
+  const total = ws.addRow([]);
+  total.getCell(3).value = `합계 ${students.length}명`;
+  products.forEach((_, k) => (total.getCell(first + k * W + 1).value = qtyTotal[k] || null));
+  if (nameTags) total.getCell(extraCol).value = tagTotal || null;
+  payTotal.forEach((v, j) => { total.getCell(payCol + j).value = v; total.getCell(payCol + j).numFmt = "#,##0"; });
+  for (let c = 1; c <= last; c++) {
+    const cell = total.getCell(c);
+    cell.font = { bold: true }; cell.fill = solid("FFFFF2CC"); cell.alignment = { horizontal: "center", vertical: "middle" };
+    cell.border = { ...edge(c), top: { style: "double", color: { argb: "FF595959" } } };
+  }
+  total.height = 22;
 
   // 수선·진행 칸은 넓게(SUB 2·4번째), 학생 ID·배송지도 넓게
   ws.columns.forEach((col, k) => { const sub = (k + 1 - first) % W; col.width = k === 1 ? 28 : k === 12 ? 30 : k + 1 >= first && k + 1 < extraCol ? [8, 6, 18, 9, 14][sub] : 11; });
