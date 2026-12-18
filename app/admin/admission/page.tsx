@@ -111,7 +111,6 @@ export default async function AdmissionPage({ searchParams }: { searchParams: Pr
   const dash = <span className="text-gray-400">-</span>;
 
   const columns: Column<Row>[] = [
-    { key: "status", header: "상태", render: (r) => r.kind === "waiting" ? <Badge size="small" variant="success">입장 대기</Badge> : <Badge size="small">정보 입력 중</Badge> },
     {
       key: "name", header: "학생", render: (r) => r.kind === "waiting"
         ? <b className="whitespace-nowrap font-semibold">{r.s.name}</b>
@@ -124,7 +123,7 @@ export default async function AdmissionPage({ searchParams }: { searchParams: Pr
     { key: "at", header: "시각", render: (r) => <span className="whitespace-nowrap text-12 text-gray-500">{r.kind === "waiting" ? "등록" : "인증"} {time(r.at)}</span> },
     {
       key: "action", header: "시착 준비", render: (r) => {
-        if (r.kind === "entering") return <div className="text-center">{dash}</div>;
+        if (r.kind === "entering") return <div className="flex justify-center"><Badge size="small">정보 입력 중</Badge></div>;
         const s = r.s;
         return (
           <div className="flex justify-center">
