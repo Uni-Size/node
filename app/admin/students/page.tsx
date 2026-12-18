@@ -70,8 +70,10 @@ export default async function StudentsPage({ searchParams }: { searchParams: Pro
     } },
     { key: "state", header: "상태", render: (s) => s.orders[0]
       ? <Link href={`/admin/orders/${s.orders[0].id}`} className="font-semibold text-primary-600 hover:underline whitespace-nowrap">{s.orders[0].orderNumber}</Link>
-      : s.admittedAt ? <Badge size="small">입장 · 주문 전</Badge>
-      : <Link href="/admin/admission" className="whitespace-nowrap"><Badge size="small" variant="warning">입장 대기</Badge></Link> },
+      : <div className="flex items-center gap-2 whitespace-nowrap">
+          {s.admittedAt ? <Badge size="small">입장 · 주문 전</Badge> : <Link href="/admin/admission"><Badge size="small" variant="warning">입장 대기</Badge></Link>}
+          <Link href={`${BASE}/${s.id}/order`} className="text-12 font-semibold text-primary-600 hover:underline">구입 입력</Link>
+        </div> },
   ];
 
   const select = (name: keyof StudentSearch, label: string, options: [string, string][]) => (
@@ -83,9 +85,12 @@ export default async function StudentsPage({ searchParams }: { searchParams: Pro
 
   return (
     <>
-      <header>
+      <header className="flex flex-wrap items-start justify-between gap-3">
+        <div>
         <h1 className="text-20 sm:text-24 font-bold text-gray-900">학생 관리</h1>
         <p className="mt-1 text-13 text-gray-500">사이트에서 등록한 학생 전체입니다(최근 등록 순). 입장 승인은 <Link href="/admin/admission" className="text-primary-600 hover:underline">입장 승인</Link>에서 합니다.</p>
+        </div>
+        <Link href={`${BASE}/new`} className={buttonClass("primary", "small")}>학생 직접 등록</Link>
       </header>
 
       {/* GET 폼: 조건이 주소에 남는다. key: 초기화·뒤로 가기(클라이언트 이동) 때 입력칸을 새 조건으로 다시 그린다. */}

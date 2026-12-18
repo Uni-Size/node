@@ -57,7 +57,8 @@ function Stepper({ value, min, max = MAX_EXTRA, onChange, label, disabled = fals
   );
 }
 
-export function OrderCreateForm({ studentId, guardianId, products: catalog, nameTagsEnabled, nameTagBundle }: { studentId: string; guardianId: string; products: Product[]; nameTagsEnabled: boolean; nameTagBundle: { size: number; price: number } }) {
+// staff: 어드민이 학생 대신 입력한다. 주문 API에 스태프로 보내고, 끝나면 어드민 주문 상세로 간다.
+export function OrderCreateForm({ studentId, guardianId, products: catalog, nameTagsEnabled, nameTagBundle, staff = false }: { studentId: string; guardianId: string; products: Product[]; nameTagsEnabled: boolean; nameTagBundle: { size: number; price: number }; staff?: boolean }) {
   const all = useMemo(() => [
     ...catalog,
     ...catalog.filter((p) => p.sharedSupport && p.supported > 0 && !p.hidden).map((p) => ({
@@ -232,7 +233,7 @@ export function OrderCreateForm({ studentId, guardianId, products: catalog, name
     setError("");
     let j: { id: string };
     try {
-      j = await postJson("/api/orders", { idempotencyKey, studentId, items, nameTagBundleQty: bundleQty,
+      j = await postJson("/api/orders", { idempotencyKey, studentId, asStaff: staff, items, nameTagBundleQty: bundleQty,
         nameTagAttachments: nameTagAttachments.filter((line) => line.quantity > 0).map(({ skuId, quantity }) => ({ skuId, quantity })),
       });
     } catch (err) {
@@ -244,7 +245,7 @@ export function OrderCreateForm({ studentId, guardianId, products: catalog, name
     } catch {
       // 주문 저장은 완료됐으므로 주문 상세로 이동한다.
     }
-    router.replace(`/order/${j.id}`);
+    router.replace(staff ? `/admin/orders/${j.id}` : `/order/${j.id}`);
   }
 
   if (!ready) return <p role="status" className="mt-6 text-14 text-gray-500">사이즈 입력 내용을 불러오는 중이에요.</p>;
