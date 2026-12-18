@@ -1,7 +1,7 @@
 import { logStaffView } from "@/lib/admin-api";
 import { prisma } from "@/lib/prisma";
 import { Table, type Column } from "@/components/ui/Table";
-import { GenderBadge } from "@/components/ui/Badge";
+import { Badge, GenderBadge } from "@/components/ui/Badge";
 import { ModalForm } from "@/components/api-form";
 import { AutoRefresh } from "@/components/auto-refresh";
 import { visibleTo } from "@/lib/orders";
@@ -57,13 +57,6 @@ export default async function AdmissionPage({ searchParams }: { searchParams: Pr
     .map((u) => ({ id: u.id, phone: u.phone ?? "", verifiedAt: u.sessions[0].createdAt, students: u.students }))
     .filter((u) => !u.students[0] || u.students[0].createdAt < u.verifiedAt)
     .sort((a, b) => a.verifiedAt.getTime() - b.verifiedAt.getTime());
-  type Entering = (typeof entering)[number];
-  const enteringColumns: Column<Entering>[] = [
-    { key: "phone", header: "보호자", render: (u) => <b className="whitespace-nowrap font-semibold">{tel(u.phone)}</b> },
-    { key: "students", header: "등록된 학생", render: (u) => <span className="text-13 text-gray-600">{u.students.length ? u.students.map((s) => s.name).join(", ") : "-"}</span> },
-    { key: "at", header: "인증", render: (u) => <span className="whitespace-nowrap text-12 text-gray-500">{time(u.verifiedAt)}</span> },
-  ];
-
   type Student = (typeof waiting)[number];
   const fittingSizes = (student: Student) => {
     const products = student.school.products
@@ -109,23 +102,40 @@ export default async function AdmissionPage({ searchParams }: { searchParams: Pr
     );
   };
 
-  const columns: Column<Student>[] = [
-    { key: "name", header: "학생", render: (s) => <b className="whitespace-nowrap font-semibold">{s.name}</b> },
-    { key: "gender", header: "성별", render: (s) => <GenderBadge gender={s.gender} /> },
-    { key: "school", header: "학교", render: (s) => <span className="whitespace-nowrap">{s.school.name}</span> },
-    { key: "body", header: "키·몸무게", render: (s) => <span className="whitespace-nowrap">{s.heightCm ?? "-"}cm · {s.weightKg ?? "-"}kg</span> },
-    { key: "phone", header: "보호자", render: (s) => tel(s.guardianPhone) },
-    { key: "at", header: "등록", render: (s) => <span className="whitespace-nowrap text-12 text-gray-500">{time(s.createdAt)}</span> },
+  // 입장 대기(등록 완료)와 정보 입력 중(인증만 완료)을 한 표에 먼저 온 순서로 보여 준다.
+  type Row = { kind: "waiting"; id: string; at: Date; s: Student } | { kind: "entering"; id: string; at: Date; u: (typeof entering)[number] };
+  const rows: Row[] = [
+    ...waiting.map((s) => ({ kind: "waiting" as const, id: s.id, at: s.createdAt, s })),
+    ...entering.map((u) => ({ kind: "entering" as const, id: `u-${u.id}`, at: u.verifiedAt, u })),
+  ].sort((a, b) => a.at.getTime() - b.at.getTime());
+  const dash = <span className="text-gray-400">-</span>;
+
+  const columns: Column<Row>[] = [
+    { key: "status", header: "상태", render: (r) => r.kind === "waiting" ? <Badge size="small" variant="success">입장 대기</Badge> : <Badge size="small">정보 입력 중</Badge> },
     {
-      key: "action", header: "시착 준비", render: (s) => (
-        <div className="flex justify-center">
-          <ModalForm trigger="추천 사이즈 확인" title={`${s.name} 학생 시착복 준비`} url={`/api/students/${s.id}/admit`} submitLabel="입장 승인">
-            <p className="flex flex-wrap items-center gap-2 text-13 text-gray-600"><GenderBadge gender={s.gender} /> {s.school.name} · {s.heightCm ?? "-"}cm · {s.weightKg ?? "-"}kg</p>
-            {fittingSizes(s)}
-            <p className="text-13 text-gray-600">시착복을 준비한 뒤 입장을 승인하세요.</p>
-          </ModalForm>
-        </div>
-      ),
+      key: "name", header: "학생", render: (r) => r.kind === "waiting"
+        ? <b className="whitespace-nowrap font-semibold">{r.s.name}</b>
+        : <span className="text-13 text-gray-500">{r.u.students.length ? `등록된 학생: ${r.u.students.map((s) => s.name).join(", ")}` : "입력 중"}</span>,
+    },
+    { key: "gender", header: "성별", render: (r) => r.kind === "waiting" ? <GenderBadge gender={r.s.gender} /> : dash },
+    { key: "school", header: "학교", render: (r) => r.kind === "waiting" ? <span className="whitespace-nowrap">{r.s.school.name}</span> : dash },
+    { key: "body", header: "키·몸무게", render: (r) => r.kind === "waiting" ? <span className="whitespace-nowrap">{r.s.heightCm ?? "-"}cm · {r.s.weightKg ?? "-"}kg</span> : dash },
+    { key: "phone", header: "보호자", render: (r) => tel(r.kind === "waiting" ? r.s.guardianPhone : r.u.phone) },
+    { key: "at", header: "시각", render: (r) => <span className="whitespace-nowrap text-12 text-gray-500">{r.kind === "waiting" ? "등록" : "인증"} {time(r.at)}</span> },
+    {
+      key: "action", header: "시착 준비", render: (r) => {
+        if (r.kind === "entering") return <div className="text-center">{dash}</div>;
+        const s = r.s;
+        return (
+          <div className="flex justify-center">
+            <ModalForm trigger="추천 사이즈 확인" title={`${s.name} 학생 시착복 준비`} url={`/api/students/${s.id}/admit`} submitLabel="입장 승인">
+              <p className="flex flex-wrap items-center gap-2 text-13 text-gray-600"><GenderBadge gender={s.gender} /> {s.school.name} · {s.heightCm ?? "-"}cm · {s.weightKg ?? "-"}kg</p>
+              {fittingSizes(s)}
+              <p className="text-13 text-gray-600">시착복을 준비한 뒤 입장을 승인하세요.</p>
+            </ModalForm>
+          </div>
+        );
+      },
     },
   ];
 
@@ -136,11 +146,11 @@ export default async function AdmissionPage({ searchParams }: { searchParams: Pr
         <h1 className="text-20 sm:text-24 font-bold text-gray-900">입장 승인</h1>
         <p className="mt-1 text-13 text-gray-500">추천 사이즈를 보고 시착복을 준비한 뒤 입장을 승인하세요. 승인하면 학생 화면에서 사이즈를 고를 수 있습니다.</p>
       </header>
-      <h2 className="mt-7 mb-3 text-16 font-semibold text-gray-900">입장 대기 <span className="text-primary-600">{waiting.length}</span></h2>
-      <Table columns={columns} data={waiting} getRowKey={(s) => s.id} emptyMessage="입장을 기다리는 학생이 없습니다." />
-      <h2 className="mt-10 mb-1 text-16 font-semibold text-gray-900">정보 입력 중 <span className="text-primary-600">{entering.length}</span></h2>
-      <p className="mb-3 text-13 text-gray-500">오늘 휴대폰 인증을 마치고 학생 정보를 입력하고 있는 보호자입니다. 등록을 마치면 위 입장 대기로 옮겨집니다.</p>
-      <Table columns={enteringColumns} data={entering} getRowKey={(u) => u.id} emptyMessage="정보를 입력 중인 보호자가 없습니다." />
+      <h2 className="mt-7 mb-3 text-16 font-semibold text-gray-900">
+        입장 대기 <span className="text-primary-600">{waiting.length}</span>
+        <span className="ml-3 text-13 font-normal text-gray-500">정보 입력 중 {entering.length}</span>
+      </h2>
+      <Table columns={columns} data={rows} getRowKey={(r) => r.id} emptyMessage="입장을 기다리는 학생이 없습니다." />
     </>
   );
 }
