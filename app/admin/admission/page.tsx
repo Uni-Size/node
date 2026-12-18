@@ -7,6 +7,7 @@ import { AutoRefresh } from "@/components/auto-refresh";
 import { visibleTo } from "@/lib/orders";
 import { byProduct, seasonLabel, uniformSeasons } from "@/lib/presentation";
 import { recommendedSku } from "@/lib/size-chart";
+import { kstDay } from "@/lib/order-report";
 
 export const dynamic = "force-dynamic";
 
@@ -40,6 +41,28 @@ export default async function AdmissionPage({ searchParams }: { searchParams: Pr
       },
     },
   });
+
+  // 정보 입력 중: 오늘(KST) 학부모 휴대폰 인증(=로그인 세션 생성)을 했지만 그 뒤로 학생을 등록하지 않은 보호자.
+  // ponytail: 주문만 확인하러 다시 인증한 기존 보호자도 여기 잡힌다. 문제 되면 인증 후 N분 지나면 빼는 식으로 좁힐 것.
+  const since = new Date(`${kstDay(new Date())}T00:00:00+09:00`);
+  const verified = await prisma.user.findMany({
+    where: { role: "CUSTOMER", sessions: { some: { createdAt: { gte: since } } } },
+    select: {
+      id: true, phone: true,
+      sessions: { where: { createdAt: { gte: since } }, orderBy: { createdAt: "desc" }, take: 1, select: { createdAt: true } },
+      students: { orderBy: { createdAt: "desc" }, select: { name: true, createdAt: true } },
+    },
+  });
+  const entering = verified
+    .map((u) => ({ id: u.id, phone: u.phone ?? "", verifiedAt: u.sessions[0].createdAt, students: u.students }))
+    .filter((u) => !u.students[0] || u.students[0].createdAt < u.verifiedAt)
+    .sort((a, b) => a.verifiedAt.getTime() - b.verifiedAt.getTime());
+  type Entering = (typeof entering)[number];
+  const enteringColumns: Column<Entering>[] = [
+    { key: "phone", header: "보호자", render: (u) => <b className="whitespace-nowrap font-semibold">{tel(u.phone)}</b> },
+    { key: "students", header: "등록된 학생", render: (u) => <span className="text-13 text-gray-600">{u.students.length ? u.students.map((s) => s.name).join(", ") : "-"}</span> },
+    { key: "at", header: "인증", render: (u) => <span className="whitespace-nowrap text-12 text-gray-500">{time(u.verifiedAt)}</span> },
+  ];
 
   type Student = (typeof waiting)[number];
   const fittingSizes = (student: Student) => {
@@ -115,6 +138,9 @@ export default async function AdmissionPage({ searchParams }: { searchParams: Pr
       </header>
       <h2 className="mt-7 mb-3 text-16 font-semibold text-gray-900">입장 대기 <span className="text-primary-600">{waiting.length}</span></h2>
       <Table columns={columns} data={waiting} getRowKey={(s) => s.id} emptyMessage="입장을 기다리는 학생이 없습니다." />
+      <h2 className="mt-10 mb-1 text-16 font-semibold text-gray-900">정보 입력 중 <span className="text-primary-600">{entering.length}</span></h2>
+      <p className="mb-3 text-13 text-gray-500">오늘 휴대폰 인증을 마치고 학생 정보를 입력하고 있는 보호자입니다. 등록을 마치면 위 입장 대기로 옮겨집니다.</p>
+      <Table columns={enteringColumns} data={entering} getRowKey={(u) => u.id} emptyMessage="정보를 입력 중인 보호자가 없습니다." />
     </>
   );
 }
