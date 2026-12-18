@@ -1,7 +1,7 @@
 import { Prisma } from "@prisma/client";
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { getCurrentUser } from "@/lib/auth";
+import { getCurrentUser, requireStaff } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { initialStock, remainingSupport, splitSupported, visibleTo } from "@/lib/orders";
 import { MAX_NAME_TAG_BUNDLES } from "@/lib/name-tags";
@@ -20,10 +20,13 @@ const DONE = ["CANCELLED", "RECEIVED"] as const;
 const ACTIVE = "ACTIVE_ORDER_EXISTS";
 
 export async function POST(request:Request){
-  const user=await getCurrentUser("customer"); if(!user)return fail("다시 학생 확인을 진행해주세요.",401);
-  const parsed=schema.safeParse(await request.json().catch(()=>null)); if(!parsed.success)return fail("주문 품목을 확인해주세요.");
-  const student=await prisma.student.findUnique({where:{id:parsed.data.studentId},include:{school:{select:{nameTagsEnabled:true,nameTagBundleSize:true,nameTagBundlePrice:true}}}}); if(!student||student.userId!==user.id)return fail("학생 정보에 접근할 수 없습니다.",403);
-  if(!student.admittedAt)return fail("스태프 입장 승인 후 주문할 수 있습니다.",409);
+  const body=await request.json().catch(()=>null);
+  // asStaff: 어드민이 학생 대신 구입을 입력한다(스태프 로그인 필요). 본인 학생 확인·입장 승인 확인을 건너뛰고, 승인 전이면 주문과 함께 승인한다.
+  const staff=body?.asStaff===true?await requireStaff():null; if(body?.asStaff===true&&!staff)return fail("권한이 없습니다.",401);
+  const user=staff??await getCurrentUser("customer"); if(!user)return fail("다시 학생 확인을 진행해주세요.",401);
+  const parsed=schema.safeParse(body); if(!parsed.success)return fail("주문 품목을 확인해주세요.");
+  const student=await prisma.student.findUnique({where:{id:parsed.data.studentId},include:{school:{select:{nameTagsEnabled:true,nameTagBundleSize:true,nameTagBundlePrice:true}}}}); if(!student||(!staff&&student.userId!==user.id))return fail("학생 정보에 접근할 수 없습니다.",403);
+  if(!student.admittedAt&&!staff)return fail("스태프 입장 승인 후 주문할 수 있습니다.",409);
 
   const skuIds=parsed.data.items.map(i=>i.skuId);
   const schoolProducts=await prisma.schoolProduct.findMany({where:{schoolId:student.schoolId},include:{product:{select:{itemType:true,skus:{where:{id:{in:skuIds}},select:{id:true}},pattern:{select:{season:true,alterations:{select:{alterationTypeId:true,required:true,alterationType:{select:{name:true}}},orderBy:{alterationType:{name:"asc"}}}}}}},exchangesTo:{select:{toProductId:true}}}});
@@ -89,7 +92,7 @@ export async function POST(request:Request){
     items:{create:[...merged.values()].map(({chosen,...m})=>{
       const nameTagAttachmentQty = attachmentBySku.get(m.skuId) ?? 0;
       return {...m,...alterationOf(m.skuId,chosen),stock:initialStock(spBySku.get(m.skuId)!.product.pattern.season),nameTagRequired:nameTagsEnabled && !!spBySku.get(m.skuId)?.nameTagRequired,...(nameTagAttachmentQty > 0 && {nameTagAttachmentQty,nameTag:"PENDING" as const})};
-    })}}});await tx.auditLog.create({data:{userId:user.id,action:"ORDER_SUBMITTED",entityType:"Order",entityId:created.id}});return created;},{isolationLevel:Prisma.TransactionIsolationLevel.Serializable});}
+    })}}});if(staff&&!student.admittedAt)await tx.student.updateMany({where:{id:student.id,admittedAt:null},data:{admittedAt:new Date()}});await tx.auditLog.create({data:{userId:user.id,action:"ORDER_SUBMITTED",entityType:"Order",entityId:created.id,...(staff&&{metadata:{byStaff:true}})}});return created;},{isolationLevel:Prisma.TransactionIsolationLevel.Serializable});}
   catch(e){
     if(e instanceof Error&&e.message===ACTIVE)return fail("이미 진행 중인 주문이 있습니다. 주문 현황에서 확인해주세요. 사이즈 변경은 매장 스태프에게 요청해주세요.",409);
     // 같은 키 동시 재시도(P2002) 또는 직렬화 충돌(P2034): 먼저 들어간 주문이 이 요청의 것이면 그대로 돌려준다

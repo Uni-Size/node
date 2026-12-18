@@ -1,7 +1,9 @@
 import { logStaffView } from "@/lib/admin-api";
 import { prisma } from "@/lib/prisma";
 import { Table, type Column } from "@/components/ui/Table";
+import Link from "next/link";
 import { Badge, GenderBadge } from "@/components/ui/Badge";
+import { buttonClass } from "@/components/ui/Button";
 import { ModalForm } from "@/components/api-form";
 import { AutoRefresh } from "@/components/auto-refresh";
 import { visibleTo } from "@/lib/orders";
@@ -123,7 +125,13 @@ export default async function AdmissionPage({ searchParams }: { searchParams: Pr
     { key: "at", header: "시각", render: (r) => <span className="whitespace-nowrap text-12 text-gray-500">{r.kind === "waiting" ? "등록" : "인증"} {time(r.at)}</span> },
     {
       key: "action", header: "시착 준비", render: (r) => {
-        if (r.kind === "entering") return <div className="flex justify-center"><Badge size="small">정보 입력 중</Badge></div>;
+        // 정보 입력 중: 손님 대신 어드민이 이어서 입력한다(인증된 보호자 번호를 채워 둔 등록 화면으로).
+        if (r.kind === "entering") return (
+          <div className="flex items-center justify-center gap-2">
+            <Badge size="small">정보 입력 중</Badge>
+            <Link href={`/admin/students/new?phone=${r.u.phone}`} className={`${buttonClass("outline", "small")} whitespace-nowrap`}>직접 입력</Link>
+          </div>
+        );
         const s = r.s;
         return (
           <div className="flex justify-center">
@@ -141,9 +149,12 @@ export default async function AdmissionPage({ searchParams }: { searchParams: Pr
   return (
     <>
       <AutoRefresh seconds={10} />
-      <header>
-        <h1 className="text-20 sm:text-24 font-bold text-gray-900">입장 승인</h1>
-        <p className="mt-1 text-13 text-gray-500">추천 사이즈를 보고 시착복을 준비한 뒤 입장을 승인하세요. 승인하면 학생 화면에서 사이즈를 고를 수 있습니다.</p>
+      <header className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="text-20 sm:text-24 font-bold text-gray-900">입장 승인</h1>
+          <p className="mt-1 text-13 text-gray-500">추천 사이즈를 보고 시착복을 준비한 뒤 입장을 승인하세요. 승인하면 학생 화면에서 사이즈를 고를 수 있습니다.</p>
+        </div>
+        <Link href="/admin/students/new" className={buttonClass("primary", "small")}>학생 직접 등록</Link>
       </header>
       <h2 className="mt-7 mb-3 text-16 font-semibold text-gray-900">
         입장 대기 <span className="text-primary-600">{waiting.length}</span>
