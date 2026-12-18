@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Pagination, pageHref, paginate } from "@/components/pagination";
 import { CheckCircle2, Package, ShoppingBag, Users } from "lucide-react";
 import { logStaffView } from "@/lib/admin-api";
 import { loadOrderReport } from "@/lib/order-report";
@@ -13,14 +14,13 @@ import { SchoolFilter } from "@/components/school-filter";
 export const dynamic = "force-dynamic";
 
 // 화면에 그리는 주문 품목 줄 수. 전체는 엑셀 다운로드로(시즌 내내 쌓이면 수천 줄이 된다).
-const ROW_LIMIT = 200;
 
 const tone = { blue: "bg-blue-050 text-blue-600", primary: "bg-primary-050 text-primary-500", green: "bg-green-050 text-green-600", yellow: "bg-yellow-050 text-yellow-600" };
 const won = (n: number) => `${n.toLocaleString("ko-KR")}원`;
 const md = (day: string) => `${Number(day.slice(5, 7))}/${Number(day.slice(8, 10))}`;
 const time = (d: Date) => d.toLocaleString("ko-KR", { timeZone: "Asia/Seoul", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
 
-type Params = { school?: string; period?: string; from?: string; to?: string };
+type Params = { school?: string; period?: string; from?: string; to?: string; page?: string };
 
 export default async function ReportPage({ searchParams }: { searchParams: Promise<Params> }) {
   const params = await searchParams;
@@ -48,7 +48,8 @@ export default async function ReportPage({ searchParams }: { searchParams: Promi
     { key: "amount", header: "학생 결제액", render: (p) => won(p.amount) },
   ];
 
-  const rows = report.rows.slice(0, ROW_LIMIT);
+  const { page, pages, slice } = paginate(params.page, report.rows.length);
+  const rows = slice(report.rows);
   const rowColumns: Column<(typeof rows)[number]>[] = [
     { key: "date", header: "주문일", render: ({ order: o }) => <span className="whitespace-nowrap text-13 text-gray-600">{time(o.createdAt)}</span> },
     { key: "orderNumber", header: "주문번호", render: ({ order: o }) => <Link href={`/admin/orders/${o.id}`} className="font-semibold text-primary-600 hover:underline whitespace-nowrap">{o.orderNumber}</Link> },
@@ -145,14 +146,15 @@ export default async function ReportPage({ searchParams }: { searchParams: Promi
         <Table columns={productColumns} data={report.byProduct} getRowKey={(p) => `${p.category}|${p.name}`} emptyMessage="주문된 제품이 없습니다." />
       </section>
 
-      <section>
+      <section id="rows" className="scroll-mt-4">
         <div className="mb-3">
           <h2 className="text-16 font-semibold text-gray-900">주문 품목</h2>
           <p className="mt-1 text-12 text-gray-500">
-            품목 한 줄씩, 최신 주문이 위입니다.{report.rows.length > ROW_LIMIT && ` 전체 ${report.rows.length.toLocaleString("ko-KR")}줄 중 최근 ${ROW_LIMIT}줄만 보여요. 전체는 엑셀로 받아 주세요.`}
+            품목 한 줄씩, 최신 주문이 위입니다. 전체 {report.rows.length.toLocaleString("ko-KR")}줄{pages > 1 && ` · ${page}/${pages} 페이지`}
           </p>
         </div>
         <Table columns={rowColumns} data={rows} getRowKey={({ item }) => item.id} emptyMessage="주문이 없습니다." />
+        <Pagination page={page} pages={pages} href={(n) => `${pageHref("/admin/report", params)(n)}#rows`} />
       </section>
     </>
   );

@@ -9,6 +9,7 @@ import { WorkControl } from "@/components/work-control";
 import { SchoolFilter } from "@/components/school-filter";
 import { loadSchoolFilter } from "@/lib/school-filter";
 import { OPEN_STATUSES } from "@/lib/orders";
+import { Pagination, pageHref, paginate } from "@/components/pagination";
 
 export const dynamic = "force-dynamic";
 
@@ -16,22 +17,24 @@ export const dynamic = "force-dynamic";
 const active = (schoolId?: string): Prisma.OrderItemWhereInput => ({ order: { status: { in: OPEN_STATUSES }, ...(schoolId && { student: { schoolId } }) } });
 const needsWork: Prisma.OrderItemWhereInput = { OR: [{ alteration: { in: ["PENDING", "IN_PROGRESS"] } }, { nameTag: { in: ["PENDING", "IN_PROGRESS"] } }] };
 
-export default async function WorkPage({ searchParams }: { searchParams: Promise<{ view?: string; school?: string }> }) {
+export default async function WorkPage({ searchParams }: { searchParams: Promise<{ view?: string; school?: string; page?: string }> }) {
   const params = await searchParams;
   await logStaffView("/admin/orders/work", params);
   const all = params.view === "all";
   const { schools, school, schoolId } = await loadSchoolFilter(params.school);
   const activeOrder = active(schoolId);
   const q = schoolId ? `school=${schoolId}` : "";
-  const [items, workCount, activeCount] = await Promise.all([
-    prisma.orderItem.findMany({
-      where: all ? activeOrder : { AND: [activeOrder, needsWork] },
-      orderBy: { order: { createdAt: "asc" } },
-      include: { order: { include: { student: { include: { school: { select: { name: true, nameTagsEnabled: true, products: { where: { nameTagRequired: true }, select: { productId: true } } } } } } } }, sku: { include: { product: { select: { name: true } } } } },
-    }),
+  const where: Prisma.OrderItemWhereInput = all ? activeOrder : { AND: [activeOrder, needsWork] };
+  const [workCount, activeCount] = await Promise.all([
     prisma.orderItem.count({ where: { AND: [activeOrder, needsWork] } }),
     prisma.orderItem.count({ where: activeOrder }),
   ]);
+  const { page, pages, skip, take } = paginate(params.page, all ? activeCount : workCount);
+  const items = await prisma.orderItem.findMany({
+      where, skip, take,
+      orderBy: [{ order: { createdAt: "asc" } }, { id: "asc" }],
+      include: { order: { include: { student: { include: { school: { select: { name: true, nameTagsEnabled: true, products: { where: { nameTagRequired: true }, select: { productId: true } } } } } } } }, sku: { include: { product: { select: { name: true } } } } },
+  });
 
   const columns: Column<(typeof items)[number]>[] = [
     { key: "order", header: "주문", render: (i) => (
@@ -60,6 +63,7 @@ export default async function WorkPage({ searchParams }: { searchParams: Promise
       </nav>
       <Table columns={columns} data={items} getRowKey={(i) => i.id}
         emptyMessage={all ? "준비 중인 주문 품목이 없습니다." : <>진행 중인 작업이 없습니다. 작업을 요청하려면 <Link href={`/admin/orders/work?view=all${q && `&${q}`}`} className="font-semibold text-primary-600">진행 중 주문 전체</Link>에서 &lsquo;요청&rsquo;을 누르세요.</>} />
+      <Pagination page={page} pages={pages} href={pageHref("/admin/orders/work", params)} />
     </>
   );
 }

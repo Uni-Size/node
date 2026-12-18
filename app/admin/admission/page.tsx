@@ -7,6 +7,7 @@ import { AutoRefresh } from "@/components/auto-refresh";
 import { visibleTo } from "@/lib/orders";
 import { byProduct, seasonLabel, uniformSeasons } from "@/lib/presentation";
 import { recommendedSku } from "@/lib/size-chart";
+import { Pagination, pageHref, paginate } from "@/components/pagination";
 
 export const dynamic = "force-dynamic";
 
@@ -15,11 +16,13 @@ const tel = (p: string) => p.replace(/^(\d{3})(\d{3,4})(\d{4})$/, "$1-$2-$3");
 
 // 입장 승인: 사이트에서 등록을 마친 학생(입장 대기). 스태프가 승인하면 학생 화면이 사이즈 선택으로 바뀐다. 먼저 온 순서.
 // 학교 필터 없이 전체를 본다(매장 입구에서 오는 순서대로 처리). 사이드바가 붙이는 ?school=은 무시한다.
-export default async function AdmissionPage({ searchParams }: { searchParams: Promise<{ school?: string }> }) {
+export default async function AdmissionPage({ searchParams }: { searchParams: Promise<{ school?: string; page?: string }> }) {
   const params = await searchParams;
   await logStaffView("/admin/admission", params);
+  const total = await prisma.student.count({ where: { admittedAt: null } });
+  const { page, pages, skip, take } = paginate(params.page, total);
   const waiting = await prisma.student.findMany({
-    where: { admittedAt: null }, orderBy: { createdAt: "asc" },
+    where: { admittedAt: null }, orderBy: [{ createdAt: "asc" }, { id: "asc" }], skip, take,
     include: {
       school: {
         select: {
@@ -113,8 +116,9 @@ export default async function AdmissionPage({ searchParams }: { searchParams: Pr
         <h1 className="text-20 sm:text-24 font-bold text-gray-900">입장 승인</h1>
         <p className="mt-1 text-13 text-gray-500">추천 사이즈를 보고 시착복을 준비한 뒤 입장을 승인하세요. 승인하면 학생 화면에서 사이즈를 고를 수 있습니다.</p>
       </header>
-      <h2 className="mt-7 mb-3 text-16 font-semibold text-gray-900">입장 대기 <span className="text-primary-600">{waiting.length}</span></h2>
+      <h2 className="mt-7 mb-3 text-16 font-semibold text-gray-900">입장 대기 <span className="text-primary-600">{total}</span></h2>
       <Table columns={columns} data={waiting} getRowKey={(s) => s.id} emptyMessage="입장을 기다리는 학생이 없습니다." />
+      <Pagination page={page} pages={pages} href={pageHref("/admin/admission", { page: params.page })} />
     </>
   );
 }

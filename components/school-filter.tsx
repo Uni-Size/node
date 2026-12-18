@@ -10,6 +10,7 @@ export function SchoolFilter({ schools, value }: { schools: { id: string; name: 
 
   function change(id: string) {
     const next = new URLSearchParams(params);
+    next.delete("page"); // 학교가 바뀌면 목록이 달라지니 1페이지부터
     if (id) next.set("school", id);
     else next.delete("school");
     const query = next.toString();

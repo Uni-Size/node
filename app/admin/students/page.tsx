@@ -34,7 +34,7 @@ export default async function StudentsPage({ searchParams }: { searchParams: Pro
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const page = pageOf(params.page, pages);
   const students = await prisma.student.findMany({
-    where, orderBy: { createdAt: "desc" }, skip: (page - 1) * PAGE_SIZE, take: PAGE_SIZE,
+    where, orderBy: [{ createdAt: "desc" }, { id: "asc" }], skip: (page - 1) * PAGE_SIZE, take: PAGE_SIZE,
     include: { school: { select: { name: true } }, orders: { where: { status: { not: "CANCELLED" } }, orderBy: { createdAt: "desc" },
       select: { id: true, orderNumber: true, deliveryAddress: true, items: { select: { quantity: true, receivedQty: true, fulfillment: true } } } } },
   });

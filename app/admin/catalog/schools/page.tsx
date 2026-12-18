@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Pagination, pageHref, paginate } from "@/components/pagination";
 import { Copy, School as SchoolIcon } from "lucide-react";
 import { prisma } from "@/lib/prisma";
 import { Input } from "@/components/ui/Input";
@@ -15,9 +16,9 @@ const dateValue = (d: Date | null | undefined) => (d ? d.toISOString().slice(0, 
 const th = "px-4 py-3 text-13 font-semibold text-gray-700 border-b border-gray-200 whitespace-nowrap";
 const td = "px-4 py-3 text-14 text-gray-900 border-b border-gray-100";
 
-export default async function SchoolsPage({ searchParams }: { searchParams: Promise<{ edit?: string; copy?: string }> }) {
+export default async function SchoolsPage({ searchParams }: { searchParams: Promise<{ edit?: string; copy?: string; page?: string }> }) {
   await staffPage();
-  const { edit, copy } = await searchParams;
+  const { edit, copy, page: rawPage } = await searchParams;
   const schools = await prisma.school.findMany({
     orderBy: [{ name: "asc" }, { year: "desc" }],
     include: { _count: { select: { students: true, products: true } }, products: { select: { product: { select: { pattern: { select: { season: true } } } } } } },
@@ -25,8 +26,14 @@ export default async function SchoolsPage({ searchParams }: { searchParams: Prom
   const editing = schools.find((s) => s.id === edit);
   const source = schools.find((s) => s.id === copy); // 복제 원본(입학 연도)
   // 학교(이름) 아래에 그 학교가 받는 입학 연도들. DB에는 학교+입학 연도마다 한 행이다.
-  const groups = Map.groupBy(schools, (s) => s.name);
-  const here = "/admin/catalog/schools";
+  // 페이지는 학교(이름) 단위로 나눈다: 한 학교의 입학 연도들이 두 페이지로 갈라지지 않게
+  const allGroups = [...Map.groupBy(schools, (s) => s.name)];
+  const { page, pages, slice } = paginate(rawPage, allGroups.length);
+  const groups = slice(allGroups);
+  const BASE = "/admin/catalog/schools";
+  // 수정·복제 창을 열고 닫아도 보던 페이지에 머문다
+  const link = (extra: Record<string, string> = {}) => pageHref(BASE, extra)(page);
+  const here = link();
   // 복제는 측정 기간을 가져오지 않으므로 dates는 수정할 때만 넘긴다
   const fields = (school?: (typeof schools)[number], year = new Date().getFullYear() + 1, dates?: (typeof schools)[number]) => (
     <>
@@ -54,7 +61,7 @@ export default async function SchoolsPage({ searchParams }: { searchParams: Prom
             <thead className="bg-gray-100">
               <tr><th className={th}>학교 · 입학 연도</th><th className={th}>측정 기간</th><th className={th}>취급 품목</th><th className={th}>학생</th><th className={th}>관리</th></tr>
             </thead>
-            {[...groups].map(([name, years]) => (
+            {groups.map(([name, years]) => (
               <tbody key={name}>
                 <tr className="bg-gray-050">
                   <td colSpan={4} className={`${td} border-gray-200`}>
@@ -65,7 +72,7 @@ export default async function SchoolsPage({ searchParams }: { searchParams: Prom
                     </span>
                   </td>
                   <td className={`${td} border-gray-200`}>
-                    <Link href={`${here}?copy=${years[0].id}`} scroll={false} aria-haspopup="dialog" className={`${buttonClass("outline", "small")} inline-flex items-center gap-1 whitespace-nowrap`}>
+                    <Link href={link({ copy: years[0].id })} scroll={false} aria-haspopup="dialog" className={`${buttonClass("outline", "small")} inline-flex items-center gap-1 whitespace-nowrap`}>
                       <Copy className="w-3.5 h-3.5" /> {years[0].year + 1} 복제
                     </Link>
                   </td>
@@ -84,7 +91,7 @@ export default async function SchoolsPage({ searchParams }: { searchParams: Prom
                     <td className={td}>{s._count.students}명</td>
                     <td className={td}>
                       <div className="flex items-start gap-3">
-                        <Link href={`${here}?edit=${s.id}`} scroll={false} aria-haspopup="dialog" className="text-12 text-primary-600 hover:underline">수정</Link>
+                        <Link href={link({ edit: s.id })} scroll={false} aria-haspopup="dialog" className="text-12 text-primary-600 hover:underline">수정</Link>
                         <DeleteButton url={`/api/schools/${s.id}`} confirmText={`'${s.name} ${s.year}학년도 입학'을(를) 삭제할까요?`} />
                       </div>
                     </td>
@@ -95,6 +102,7 @@ export default async function SchoolsPage({ searchParams }: { searchParams: Prom
             {schools.length === 0 && <tbody><tr><td colSpan={5} className="p-12 text-center text-14 text-gray-500">등록된 학교가 없습니다.</td></tr></tbody>}
           </table>
         </div>
+        <Pagination page={page} pages={pages} href={pageHref(BASE, {})} />
       </section>
       {(editing || source) && (
         <RouteDialog title={editing ? "학교 수정" : "학교 복제"} closeHref={here}>

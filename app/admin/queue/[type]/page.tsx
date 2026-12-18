@@ -12,6 +12,7 @@ import { seasonLabel, uniformSeasons } from "@/lib/presentation";
 import { OrderActions } from "@/components/order-actions";
 import { AutoRefresh } from "@/components/auto-refresh";
 import { SchoolFilter } from "@/components/school-filter";
+import { Pagination, pageHref, paginate } from "@/components/pagination";
 
 export const dynamic = "force-dynamic";
 
@@ -21,7 +22,7 @@ const won = (n: number) => `${n.toLocaleString("ko-KR")}원`;
 const tel = (p: string) => p.replace(/^(\d{3})(\d{3,4})(\d{4})$/, "$1-$2-$3");
 
 // 스태프 처리 대기열(주문 확인·결제 확인·수령·택배). 입장 승인처럼 먼저 온 순서로, 10초마다 새로 그린다.
-export default async function QueuePage({ params, searchParams }: { params: Promise<{ type: string }>; searchParams: Promise<{ school?: string; q?: string; f?: string }> }) {
+export default async function QueuePage({ params, searchParams }: { params: Promise<{ type: string }>; searchParams: Promise<{ school?: string; q?: string; f?: string; page?: string }> }) {
   const { type } = await params;
   if (!isQueueType(type)) notFound();
   const sp = await searchParams;
@@ -34,7 +35,9 @@ export default async function QueuePage({ params, searchParams }: { params: Prom
   const searched = all.filter((o) => matchQuery(o, q));
   const filters = QUEUE_FILTERS[type];
   const filter = filters.find((x) => x.key === sp.f);
-  const orders = filter ? searched.filter(filter.test) : searched;
+  const matched = filter ? searched.filter(filter.test) : searched;
+  const { page, pages, slice } = paginate(sp.page, matched.length);
+  const orders = slice(matched);
   const link = (f?: string) => `?${new URLSearchParams(Object.entries({ school: schoolId, q, f }).filter((e): e is [string, string] => !!e[1]))}`;
 
   type Row = (typeof orders)[number];
@@ -155,8 +158,9 @@ export default async function QueuePage({ params, searchParams }: { params: Prom
         );
       })()}
 
-      <p className="mt-4 mb-2 text-13 text-gray-600">{q || filter ? <>조건에 맞는 주문 <b>{orders.length}</b>건</> : <>전체 <b>{orders.length}</b>건</>}</p>
+      <p className="mt-4 mb-2 text-13 text-gray-600">{q || filter ? <>조건에 맞는 주문 <b>{matched.length}</b>건</> : <>전체 <b>{matched.length}</b>건</>}{pages > 1 && ` · ${page}/${pages} 페이지`}</p>
       <Table columns={columns} data={orders} getRowKey={(o) => o.id} emptyMessage={q || filter ? <>조건에 맞는 주문이 없습니다. <Link href={link()} className="font-semibold text-primary-600">조건 지우기</Link></> : `${queue.label} 대기 중인 주문이 없습니다.`} />
+      <Pagination page={page} pages={pages} href={pageHref(`/admin/queue/${type}`, sp)} />
     </>
   );
 }

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Pagination, pageHref, paginate } from "@/components/pagination";
 import { prisma } from "@/lib/prisma";
 import { bySize, genderLabel, partLabel, seasonLabel, selectClass } from "@/lib/presentation";
 import { imageTypes } from "@/lib/schemas";
@@ -29,7 +30,7 @@ function Select({ name, label, options, value }: { name: string; label: string; 
   );
 }
 
-type Search = { q?: string; season?: string; part?: string; gender?: string; chart?: string };
+type Search = { q?: string; season?: string; part?: string; gender?: string; chart?: string; page?: string };
 const CHART_STATES = { own: "추천표 등록", fallback: "기본표 적용", none: "추천표 미등록" };
 const input = "h-9 px-3 text-13 border border-gray-200 rounded-lg";
 
@@ -69,7 +70,8 @@ export default async function PatternsPage({ searchParams }: { searchParams: Pro
       ...p.alterations.map((a) => a.alterationType.name), ...p.products.flatMap((pr) => [pr.name, ...pr.schools.map(({ school }) => school.name)])].join(" ").toLowerCase();
     return words.every((w) => text.includes(w));
   });
-  const filtered = Object.values(params).filter(Boolean).length;
+  const filtered = Object.entries(params).filter(([k, v]) => k !== "page" && v).length;
+  const { page, pages, slice } = paginate(params.page, shown.length);
   const query = new URLSearchParams(Object.entries(params).filter(([, v]) => v) as [string, string][]);
   const BASE = "/admin/catalog/patterns";
   const here = query.size ? `${BASE}?${query}` : BASE; // 수정 모달을 닫아도 검색 조건 유지
@@ -204,7 +206,7 @@ export default async function PatternsPage({ searchParams }: { searchParams: Pro
         </div>
       </header>
       {/* GET 폼: 조건이 주소에 남는다. key: 초기화·뒤로 가기 때 입력칸을 새로 그린다 */}
-      <form key={JSON.stringify(params)} role="search" className="mt-7 p-4 bg-white border border-gray-200 rounded-xl flex flex-col gap-3">
+      <form key={JSON.stringify({ ...params, page: undefined })} role="search" className="mt-7 p-4 bg-white border border-gray-200 rounded-xl flex flex-col gap-3">
         <div className="flex flex-wrap gap-2">
           <input name="q" defaultValue={params.q ?? ""} placeholder="패턴명·품목·학교·사이즈·수선 (띄어쓰기로 여러 단어)" aria-label="검색어" className={`${input} flex-1 min-w-64`} />
           <Button type="submit" size="small" className="h-9! px-5!">검색</Button>
@@ -218,9 +220,10 @@ export default async function PatternsPage({ searchParams }: { searchParams: Pro
         </div>
       </form>
       <section className="mt-4">
-        <p className="mb-2 text-13 text-gray-600">{filtered ? `조건 ${filtered}개로 ` : ""}<b>{shown.length}</b>개 패턴</p>
-        <Table columns={columns} data={shown} getRowKey={(p) => p.id}
+        <p className="mb-2 text-13 text-gray-600">{filtered ? `조건 ${filtered}개로 ` : ""}<b>{shown.length}</b>개 패턴{pages > 1 && ` · ${page}/${pages} 페이지`}</p>
+        <Table columns={columns} data={slice(shown)} getRowKey={(p) => p.id}
           emptyMessage={filtered ? <>조건에 맞는 패턴이 없습니다. <Link href={BASE} className="font-semibold text-primary-600">초기화</Link></> : "등록된 패턴이 없습니다."} />
+        <Pagination page={page} pages={pages} href={pageHref(BASE, params)} />
       </section>
       {editing && (
         <RouteDialog title="패턴 수정" closeHref={here}>

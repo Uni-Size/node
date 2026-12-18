@@ -11,13 +11,11 @@ import { Input } from "@/components/ui/Input";
 import { Table, type Column } from "@/components/ui/Table";
 import { SchoolFilter } from "@/components/school-filter";
 import { RefreshButton } from "@/components/auto-refresh";
+import { Pagination, pageHref, paginate } from "@/components/pagination";
 
 export const dynamic = "force-dynamic";
 
 const time = (d: Date) => d.toLocaleString("ko-KR", { timeZone: "Asia/Seoul", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
-
-// ponytail: 최근 200건까지만 그린다. 학교·상태·검색으로 좁히는 전제. 그래도 넘치는 일이 잦으면 페이지 나누기를 붙인다.
-const LIMIT = 200;
 
 // 승인 대기·결제·환불·수령 가능은 측정 메뉴 대기열(주문 확인·결제 확인·수령·택배)에서 처리한다. 여기는 주문 전체를 상태별로 훑어보는 화면.
 const tabs: { key: string; label: string; statuses?: OrderStatus[] }[] = [
@@ -26,7 +24,7 @@ const tabs: { key: string; label: string; statuses?: OrderStatus[] }[] = [
   { key: "partial", label: "일부 수령", statuses: ["PARTIALLY_RECEIVED"] },
 ];
 
-export default async function OrdersPage({ searchParams }: { searchParams: Promise<{ school?: string; status?: string; q?: string }> }) {
+export default async function OrdersPage({ searchParams }: { searchParams: Promise<{ school?: string; status?: string; q?: string; page?: string }> }) {
   const params = await searchParams;
   await logStaffView("/admin/orders", params);
   const { schools, school, schoolId } = await loadSchoolFilter(params.school);
@@ -38,11 +36,12 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
     ...(search && { OR: [{ orderNumber: { contains: search, mode: "insensitive" } }, { student: { name: { contains: search } } }] }),
   };
   const where: Prisma.OrderWhereInput = { ...scope, ...(tab.statuses && { status: { in: tab.statuses } }) };
-  const [orders, shown, ...counts] = await Promise.all([
-    prisma.order.findMany({ where, take: LIMIT, orderBy: { createdAt: tab.statuses ? "asc" : "desc" }, include: { student: { include: { school: true } }, items: true, payments: { select: { amount: true } } } }),
+  const [shown, ...counts] = await Promise.all([
     prisma.order.count({ where }),
     ...tabs.map((t) => prisma.order.count({ where: { ...scope, ...(t.statuses && { status: { in: t.statuses } }) } })),
   ]);
+  const { page, pages, skip, take } = paginate(params.page, shown);
+  const orders = await prisma.order.findMany({ where, skip, take, orderBy: [{ createdAt: tab.statuses ? "asc" : "desc" }, { id: "asc" }], include: { student: { include: { school: true } }, items: true, payments: { select: { amount: true } } } });
 
   // 탭·검색을 바꿔도 학교 필터는 유지
   const link = (status: string) => {
@@ -99,7 +98,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
         <div className="pb-1.5 shrink-0"><RefreshButton /></div>
         </div>
         <Table columns={columns} data={orders} getRowKey={(o) => o.id} emptyMessage={search ? `'${search}' 검색 결과가 없습니다.` : "해당하는 주문이 없습니다."} />
-        {shown > LIMIT && <p className="mt-3 text-12 text-gray-500">최근 {LIMIT}건만 표시합니다(전체 {shown}건). 학교·상태·검색으로 좁혀주세요.</p>}
+        <Pagination page={page} pages={pages} href={pageHref("/admin/orders", params)} />
       </section>
     </>
   );
