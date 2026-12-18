@@ -42,20 +42,22 @@ describe("addSchoolSheet", () => {
     // 동복 셔츠 → 바지 → 하복 상의 (매장 품목 순서)
     expect([...new Set(row(2).slice(17).map((v, k) => v || row(1)[17 + k]))]).toEqual(["셔츠", "바지", "하복 상의", "기타 품목", "결제"]);
     expect(ws.getCell(1, 18).value).toBe("동복");
-    expect(ws.getCell(1, 24).value).toBe("하복");
+    expect(ws.getCell(1, 28).value).toBe("하복");
+    expect(row(3).slice(17, 22)).toEqual(["SIZE", "수량", "수선", "수령 방법", "진행"]);
 
     const kim = ws.getRow(4);
-    expect(kim.getCell(18).value).toBe("130\n140");
-    expect(kim.getCell(19).value).toBe("1\n2");
-    expect(kim.getCell(20).value).toBe("매장 · 수령 완료\n매장 · 확인 전");
-    expect(kim.getCell(23).value).toBe("택배 · 수선 대기");
-    expect(kim.getCell(24).value).toBeNull(); // 취소 주문 품목은 넣지 않는다
+    const cells = (from: number) => [0, 1, 2, 3, 4].map((k) => kim.getCell(from + k).value);
+    // 셔츠: 사이즈 둘 → 칸마다 같은 줄끼리
+    expect(cells(18)).toEqual(["130\n140", "1\n2", null, "매장\n매장", "수령 완료\n확인 전"]);
+    // 바지: 수선 내용은 수량 오른쪽
+    expect(cells(23)).toEqual(["71", 1, "기장 2cm", "택배", "수선 대기"]);
+    expect(kim.getCell(28).value).toBeNull(); // 취소 주문 품목은 넣지 않는다
     expect(kim.getCell(col("결제 금액")).value).toBe(30000);
     expect(kim.getCell(col("차액")).value).toBe(0);
     expect(kim.getCell(col("결제 상태")).value).toBe("결제 완료");
     expect(kim.getCell(col("주문번호")).value).toBe("A-1");
     expect(kim.getCell(col("보호자 연락처")).value).toBe("010-1234-5678");
-    expect(kim.getCell(col("비고")).value).toBe("바지: 기장 2cm");
+    expect(row(3)).not.toContain("비고");
 
     // 주문 없는 학생도 명단에 남는다
     expect(ws.getRow(5).getCell(3).value).toBe("오연서");
