@@ -1,8 +1,8 @@
 import Link from "next/link";
 
 // 목록 아래 페이지 번호(이전 · 1 … 4 5 [6] 7 8 … 30 · 다음). href(n): 지금 검색 조건을 유지한 n페이지 주소.
+// 페이지가 하나여도 [1]을 보여 준다(목록이 여기서 끝임을 알 수 있게).
 export function Pagination({ page, pages, href }: { page: number; pages: number; href: (n: number) => string }) {
-  if (pages <= 1) return null;
   const step = "px-3 py-1.5 rounded-md border border-gray-200 hover:bg-gray-050";
   return (
     <nav aria-label="페이지" className="mt-4 flex flex-wrap justify-center gap-1 text-13">
