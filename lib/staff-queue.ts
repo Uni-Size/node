@@ -99,9 +99,9 @@ export async function stockChecking(orderIds: string[], now = new Date()) {
   return map;
 }
 
-// 먼저 들어온 주문부터
+// 최신 주문부터
 export async function loadQueue(type: QueueType, schoolId?: string) {
-  const orders = (await prisma.order.findMany({ where: { ...where[type], ...(schoolId && { student: { schoolId } }) }, orderBy: { createdAt: "asc" }, include }))
+  const orders = (await prisma.order.findMany({ where: { ...where[type], ...(schoolId && { student: { schoolId } }) }, orderBy: { createdAt: "desc" }, include }))
     .filter((o) => inQueue(type, o));
   if (type !== "review") return orders.map((o) => ({ ...o, checking: null }));
   const checking = await stockChecking(orders.filter((o) => o.status !== "PENDING_APPROVAL").map((o) => o.id));

@@ -81,12 +81,12 @@ export function itemStatus(i: { quantity: number; receivedQty: number; stock: st
 }
 const STATUS_ORDER: Record<ItemStatus, number> = { waiting: 0, reserved: 1, done: 2 };
 
-// 칸을 눌렀을 때: 이 학교에서 이 SKU를 주문한 학생 전부(상태별로 거를 수 있게 상태를 붙인다). 입고 대기 → 받을 예정 → 다 받음, 그 안은 주문 순.
+// 칸을 눌렀을 때: 이 학교에서 이 SKU를 주문한 학생 전부(상태별로 거를 수 있게 상태를 붙인다). 입고 대기 → 받을 예정 → 다 받음, 그 안은 최신 주문 순.
 export async function loadStockStudents(school: School, skuId: string, period: Period) {
   const items = await prisma.orderItem.findMany({
     where: { skuId, order: { status: { in: [...COUNTED_STATUSES] }, student: { schoolId: school.id }, ...periodScope(period, [school]) } },
     select: { quantity: true, receivedQty: true, stock: true, order: { select: { id: true, orderNumber: true, status: true, createdAt: true, receivedAt: true, student: { select: { name: true, guardianPhone: true } }, receipts: { select: { createdAt: true }, orderBy: { createdAt: "desc" }, take: 1 } } } },
-    orderBy: { order: { createdAt: "asc" } },
+    orderBy: { order: { createdAt: "desc" } },
   });
   return items
     .map((i) => ({ ...i.order, qty: i.quantity, received: i.receivedQty, status: itemStatus({ ...i, orderStatus: i.order.status }), handedAt: i.order.receipts[0]?.createdAt ?? i.order.receivedAt }))

@@ -24,7 +24,7 @@ export default async function SchoolDetailPage({ params, searchParams }: { param
   const [school, allProducts, patterns] = await Promise.all([
     prisma.school.findUnique({
       where: { id },
-      include: { products: { include: { product: { include: { pattern: { select: { id: true, name: true, part: true, season: true, gender: true, products: { select: { id: true, name: true } } } } } }, exchangesTo: { select: { toProductId: true } } }, orderBy: { product: { name: "asc" } } } },
+      include: { products: { include: { product: { include: { _count: { select: { schools: true } }, pattern: { select: { id: true, name: true, part: true, season: true, gender: true, products: { select: { id: true, name: true } } } } } }, exchangesTo: { select: { toProductId: true } } }, orderBy: { product: { name: "asc" } } } },
     }),
     prisma.product.findMany({ select: { id: true, name: true, category: true, itemType: true, pattern: { select: { part: true, season: true } } } }).then((ps) => ps.sort(byProduct)),
     addingRequested ? prisma.pattern.findMany({
@@ -95,7 +95,11 @@ export default async function SchoolDetailPage({ params, searchParams }: { param
           </nav>
         )}
         {editing ? (
-          <input type="hidden" name="productId" value={editing.productId} />
+          <>
+            <input type="hidden" name="productId" value={editing.productId} />
+            <Input name="name" label="품목 이름" size="sm" defaultValue={editing.product.name} required fullWidth />
+            {editing.product._count.schools > 1 && <p className="-mt-2 text-12 text-gray-500">이 품목은 {editing.product._count.schools}개 학교에서 함께 쓰는 품목이라, 이름을 바꾸면 다른 학교에도 똑같이 바뀝니다.</p>}
+          </>
         ) : creating ? (
           <>
             <input type="hidden" name="action" value="create" />

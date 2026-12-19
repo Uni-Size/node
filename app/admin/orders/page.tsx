@@ -39,7 +39,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
   };
   const where: Prisma.OrderWhereInput = { ...scope, ...(tab.statuses && { status: { in: tab.statuses } }) };
   const [orders, shown, ...counts] = await Promise.all([
-    prisma.order.findMany({ where, take: LIMIT, orderBy: { createdAt: tab.statuses ? "asc" : "desc" }, include: { student: { include: { school: true } }, items: true, payments: { select: { amount: true } } } }),
+    prisma.order.findMany({ where, take: LIMIT, orderBy: { createdAt: "desc" }, include: { student: { include: { school: true } }, items: true, payments: { select: { amount: true } } } }),
     prisma.order.count({ where }),
     ...tabs.map((t) => prisma.order.count({ where: { ...scope, ...(t.statuses && { status: { in: t.statuses } }) } })),
   ]);

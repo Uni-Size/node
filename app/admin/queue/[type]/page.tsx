@@ -20,7 +20,7 @@ const ago = (d: Date) => { const m = Math.floor((Date.now() - d.getTime()) / 60_
 const won = (n: number) => `${n.toLocaleString("ko-KR")}원`;
 const tel = (p: string) => p.replace(/^(\d{3})(\d{3,4})(\d{4})$/, "$1-$2-$3");
 
-// 스태프 처리 대기열(주문 확인·결제 확인·수령·택배). 입장 승인처럼 먼저 온 순서로, 10초마다 새로 그린다.
+// 스태프 처리 대기열(주문 확인·결제 확인·수령·택배). 입장 승인처럼 최신순으로, 10초마다 새로 그린다.
 export default async function QueuePage({ params, searchParams }: { params: Promise<{ type: string }>; searchParams: Promise<{ school?: string; q?: string; f?: string }> }) {
   const { type } = await params;
   if (!isQueueType(type)) notFound();

@@ -6,6 +6,8 @@ import { postJson } from "@/lib/api";
 import { badAlterationNote, isLengthAlteration } from "@/lib/alteration";
 import { ErrorMessage } from "@/components/ui/ErrorMessage";
 import { Button } from "@/components/ui/Button";
+import { openModal } from "@/components/ui/ModalDialog";
+import { ExchangeNoticeModal } from "@/components/exchange-notice-modal";
 import { Badge } from "@/components/ui/Badge";
 import { seasonLabel } from "@/lib/presentation";
 import { MAX_NAME_TAG_BUNDLES, NAME_TAG_ATTACHMENT_PRICE } from "@/lib/name-tags";
@@ -16,7 +18,9 @@ type Season = "WINTER" | "SUMMER";
 type Product = { id: string; name: string; season: Season; price: number; nameTagRequired: boolean; supported: number; sharedSupport: boolean; hidden: boolean; exchangeTo: string[]; skus: { id: string; size: string }[]; recommended?: string; alterations: { id: string; name: string; required: boolean }[]; purchaseOf?: string };
 
 const won = (n: number) => `${n.toLocaleString("ko-KR")}원`;
-const sizeSelectClass = "min-h-11 w-full min-w-0 rounded-md border border-gray-200 bg-white px-3 text-16";
+// 고르기 전(추천 사이즈만 보이는 상태)은 비활성처럼 흐리게, 고르면 진하게
+const sizeSelectClass = (picked: boolean) =>
+  `min-h-11 w-full min-w-0 rounded-md border px-3 text-16 ${picked ? "border-gray-200 bg-white text-gray-900" : "border-gray-100 bg-gray-050 text-gray-400"}`;
 const missingAlteration = (product: Product, row: DraftRow) =>
   product.alterations.find((a) => (a.required || a.id in row.alts) && badAlterationNote(a.name, row.alts[a.id]?.trim() ?? ""));
 
@@ -109,6 +113,7 @@ export function OrderCreateForm({ studentId, guardianId, products: catalog, name
   const [tab, setTab] = useState<Season>(seasons[0] ?? "WINTER");
   const [expanded, setExpanded] = useState<string | null>(null);
   const focusExtraSize = useRef<string | null>(null);
+  const notice = useRef<HTMLDialogElement>(null); // 학부모: 저장 전 교환·환불 안내
   // ponytail: 탭 안 메모리만 — 새로고침하면 지금 고른 품목만 임시 저장에서 복원된다. 필요하면 Draft에 품목별 입력을 저장
   const receiveMemory = useRef(new Map<string, DraftRow>());
   const byId = new Map(all.map((p) => [p.id, p]));
@@ -117,6 +122,23 @@ export function OrderCreateForm({ studentId, guardianId, products: catalog, name
     const current = latestDraft.current;
     saveDraft({ ...current, rows: { ...current.rows, [id]: { ...current.rows[id], ...patch } } });
   };
+  // 수선 내용 입력. 동복에 적으면(예: 바지 기장) 같은 수선이 있는 하복 품목에 기본값으로 채운다.
+  // 하복 칸이 비었거나 아직 동복 값을 따라가는 중일 때만 채우고, 하복에서 따로 고친 값은 건드리지 않는다.
+  function setAlteration(product: Product, altId: string, note: string) {
+    const current = latestDraft.current;
+    const allRows = { ...defaults.rows, ...current.rows };
+    const before = allRows[product.id].alts[altId] ?? "";
+    const next = { ...current.rows, [product.id]: { ...allRows[product.id], alts: { ...allRows[product.id].alts, [altId]: note } } };
+    if (product.season === "WINTER") for (const summer of all) {
+      if (summer.season !== "SUMMER") continue;
+      const row = allRows[summer.id];
+      if (!row) continue; // 숨김 품목은 줄이 없다
+      const alt = (byId.get(row.receive) ?? summer).alterations.find((a) => a.id === altId);
+      const value = row.alts[altId] ?? "";
+      if (alt && (alt.required || altId in row.alts) && (value === "" || value === before)) next[summer.id] = { ...row, alts: { ...row.alts, [altId]: note } };
+    }
+    saveDraft({ ...current, rows: next });
+  }
   const setMore = (id: string, i: number, patch: Partial<DraftLine> | null) =>
     update(id, { more: patch ? rows[id].more.map((l, j) => (j === i ? { ...l, ...patch } : l)) : rows[id].more.filter((_, j) => j !== i) });
   function selectExtraSize(id: string, index: number, skuId: string) {
@@ -224,7 +246,8 @@ export function OrderCreateForm({ studentId, guardianId, products: catalog, name
     }
     if (!items.length) return setError("주문할 품목의 사이즈를 선택해주세요.");
     if (bundleLimitMessage) return setError(bundleLimitMessage);
-    submitOrder();
+    if (staff) submitOrder();
+    else openModal(notice.current);
   }
 
   async function submitOrder() {
@@ -315,7 +338,7 @@ export function OrderCreateForm({ studentId, guardianId, products: catalog, name
                           }
                         }}
                         required={supported}
-                        className={`${sizeSelectClass} ${hasSize ? "text-gray-900" : "text-gray-500"}`}
+                        className={sizeSelectClass(hasSize)}
                       >
                         <option value="">{recommendedSize ? `추천 ${recommendedSize}` : supported ? "선택" : "미선택"}</option>
                         {r.skus.map((s) => <option key={s.id} value={s.id} className="text-gray-900">{s.size}{s.id === r.recommended ? " (추천)" : ""}</option>)}
@@ -344,14 +367,14 @@ export function OrderCreateForm({ studentId, guardianId, products: catalog, name
                                 {isLengthAlteration(a.name) ? (
                                   <>
                                     <input id={inputId} type="number" inputMode="decimal" min={10} max={60} step={0.5} value={row.alts[a.id] ?? ""}
-                                      onChange={(e) => update(p.id, { alts: { ...row.alts, [a.id]: e.target.value } })}
+                                      onChange={(e) => setAlteration(p, a.id, e.target.value)}
                                       placeholder="총 길이 예: 38" aria-label={`${r.name} ${a.name} 총 길이(인치)`} aria-required
                                       className="h-8 w-full min-w-0 rounded-md border border-gray-200 bg-white px-2 text-13" />
                                     <span className="shrink-0 text-12 text-gray-600">inch</span>
                                   </>
                                 ) : (
                                   <input id={inputId} value={row.alts[a.id] ?? ""} maxLength={100}
-                                    onChange={(e) => update(p.id, { alts: { ...row.alts, [a.id]: e.target.value } })}
+                                    onChange={(e) => setAlteration(p, a.id, e.target.value)}
                                     placeholder="예: 1cm 줄임" aria-label={`${r.name} ${a.name} 수선 내용`} aria-required
                                     className="h-8 w-full min-w-0 rounded-md border border-gray-200 bg-white px-2 text-13" />
                                 )}
@@ -410,7 +433,7 @@ export function OrderCreateForm({ studentId, guardianId, products: catalog, name
                               <div className="w-52 min-w-0">
                                 <select aria-label={`${r.name} 다른 사이즈 ${index + 1}`}
                                   value={line.skuId} onChange={(event) => selectExtraSize(p.id, index, event.target.value)}
-                                  className={`${sizeSelectClass} ${line.skuId ? "text-gray-900" : "text-gray-500"}`}
+                                  className={sizeSelectClass(!!line.skuId)}
                                   ref={index === 0 ? (select) => {
                                     if (select && focusExtraSize.current === p.id) {
                                       focusExtraSize.current = null;
@@ -531,6 +554,7 @@ export function OrderCreateForm({ studentId, guardianId, products: catalog, name
 
       {error && <ErrorMessage>{error}</ErrorMessage>}
       <Button type="submit" size="large" disabled={loading || products.length === 0}>{loading ? "주문 저장 중…" : "사이즈 확정"}</Button>
+      {!staff && <ExchangeNoticeModal dialogRef={notice} onSubmit={submitOrder} />}
     </form>
   );
 }

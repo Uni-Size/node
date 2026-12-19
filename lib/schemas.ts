@@ -62,6 +62,7 @@ const schoolProductFields = z.object({
 });
 export const schoolProductSchema = schoolProductFields.extend({
   productId: z.string().cuid("품목을 선택해주세요."),
+  name: text("품목 이름").optional(), // 수정 모달에서만 온다. 품목 자체의 이름이라 이 품목을 쓰는 모든 학교에 반영된다.
 });
 export const newSchoolProductSchema = productSchema.merge(schoolProductFields);
 

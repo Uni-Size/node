@@ -59,19 +59,23 @@ export const uniformSeasons = ["WINTER", "SUMMER"] as const;
 export const seasonLabel: Record<Season, string> = { WINTER: "동복", SUMMER: "하복" };
 export const partLabel: Record<GarmentPart, string> = { TOP: "상의", BOTTOM: "하의" };
 export { bySize } from "./size-chart";
-// 매장 품목 순서(어드민·주문서 공통): 자켓 → 넥타이 → 리본 → 후드 → 조끼 → 블라우스 → 셔츠 → 치마 → 바지
-// → 생활복 상의 → 생활복 하의 → 체육복 상의 → 체육복 하의. 같은 종류는 동복 먼저, 그다음 이름순.
-// 목록에 없는 종류는 상의면 셔츠 다음, 하의면 바지 다음.
+// 매장 품목 순서(어드민·주문서 공통): 학생복 → 생활복 → 체육복. 분류끼리 섞이지 않게 분류가 1순위다.
+// 분류 안에서는 자켓 → 넥타이 → 리본 → 후드 → 조끼 → 블라우스 → 셔츠 → (생활복 상의) → 치마 → 바지 → 반바지,
+// 목록에 없는 종류는 상의면 셔츠 다음, 하의면 바지 다음. 같은 종류는 동복 먼저, 그다음 이름순.
+// 생활복 전용 종류(라운드티 등)는 분류를 학생복으로 잘못 넣어도 생활복으로 묶는다. 그 밖의 분류는 맨 뒤에 분류별로.
 const ITEM_RANK: Record<string, number> = {
   자켓: 0, 재킷: 0, 넥타이: 1, 리본: 2, 후드: 3, 조끼: 4, 블라우스: 5, 셔츠: 6, 치마: 8, 바지: 9,
-  라운드티: 11, 카라긴팔티: 11, 카라반팔티: 11, 반팔: 11, 반바지: 12, // 생활복
+  라운드티: 7, 카라긴팔티: 7, 카라반팔티: 7, 반팔: 7, 반바지: 11, // 생활복
 };
+const LIFE_WEAR_ONLY = new Set(["라운드티", "카라긴팔티", "카라반팔티", "반팔", "반바지"]);
 type Sortable = { category: string; itemType: string; name: string; pattern: { part: GarmentPart; season: Season } };
-const productRank = (p: Sortable) =>
-  p.category === "체육복" ? (p.pattern.part === "BOTTOM" ? 14 : 13)
-  : ITEM_RANK[p.itemType] ?? (p.pattern.part === "BOTTOM" ? 10 : 7);
+const categoryRank = (p: Sortable) =>
+  p.category === "체육복" ? 2 : p.category === "생활복" || LIFE_WEAR_ONLY.has(p.itemType) ? 1 : p.category === "학생복" ? 0 : 3;
+const itemRank = (p: Sortable) => ITEM_RANK[p.itemType] ?? (p.pattern.part === "BOTTOM" ? 10 : 7);
 export const byProduct = (a: Sortable, b: Sortable) =>
-  productRank(a) - productRank(b)
+  categoryRank(a) - categoryRank(b)
+  || (categoryRank(a) === 3 ? a.category.localeCompare(b.category, "ko") : 0)
+  || itemRank(a) - itemRank(b)
   || Number(a.pattern.season === "SUMMER") - Number(b.pattern.season === "SUMMER")
   || a.name.localeCompare(b.name, "ko", { numeric: true });
 export const patternLabel = (p: { name: string; gender: PatternGender; season: Season; part: GarmentPart }) => `${p.name} · ${partLabel[p.part]} · ${genderLabel[p.gender]} · ${seasonLabel[p.season]}`;
