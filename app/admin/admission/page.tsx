@@ -16,13 +16,13 @@ export const dynamic = "force-dynamic";
 const time = (d: Date) => d.toLocaleString("ko-KR", { timeZone: "Asia/Seoul", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
 const tel = (p: string) => p.replace(/^(\d{3})(\d{3,4})(\d{4})$/, "$1-$2-$3");
 
-// 입장 승인: 사이트에서 등록을 마친 학생(입장 대기). 스태프가 승인하면 학생 화면이 사이즈 선택으로 바뀐다. 먼저 온 순서.
-// 학교 필터 없이 전체를 본다(매장 입구에서 오는 순서대로 처리). 사이드바가 붙이는 ?school=은 무시한다.
+// 입장 승인: 사이트에서 등록을 마친 학생(입장 대기). 스태프가 승인하면 학생 화면이 사이즈 선택으로 바뀐다. 최신순.
+// 학교 필터 없이 전체를 본다(최신순). 사이드바가 붙이는 ?school=은 무시한다.
 export default async function AdmissionPage({ searchParams }: { searchParams: Promise<{ school?: string }> }) {
   const params = await searchParams;
   await logStaffView("/admin/admission", params);
   const waiting = await prisma.student.findMany({
-    where: { admittedAt: null }, orderBy: { createdAt: "asc" },
+    where: { admittedAt: null }, orderBy: { createdAt: "desc" },
     include: {
       school: {
         select: {
@@ -58,7 +58,7 @@ export default async function AdmissionPage({ searchParams }: { searchParams: Pr
   const entering = verified
     .map((u) => ({ id: u.id, phone: u.phone ?? "", verifiedAt: u.sessions[0].createdAt, students: u.students }))
     .filter((u) => !u.students[0] || u.students[0].createdAt < u.verifiedAt)
-    .sort((a, b) => a.verifiedAt.getTime() - b.verifiedAt.getTime());
+    .sort((a, b) => b.verifiedAt.getTime() - a.verifiedAt.getTime());
   type Student = (typeof waiting)[number];
   const fittingSizes = (student: Student) => {
     const products = student.school.products
@@ -104,12 +104,12 @@ export default async function AdmissionPage({ searchParams }: { searchParams: Pr
     );
   };
 
-  // 입장 대기(등록 완료)와 정보 입력 중(인증만 완료)을 한 표에 먼저 온 순서로 보여 준다.
+  // 입장 대기(등록 완료)와 정보 입력 중(인증만 완료)을 한 표에 최신순으로 보여 준다.
   type Row = { kind: "waiting"; id: string; at: Date; s: Student } | { kind: "entering"; id: string; at: Date; u: (typeof entering)[number] };
   const rows: Row[] = [
     ...waiting.map((s) => ({ kind: "waiting" as const, id: s.id, at: s.createdAt, s })),
     ...entering.map((u) => ({ kind: "entering" as const, id: `u-${u.id}`, at: u.verifiedAt, u })),
-  ].sort((a, b) => a.at.getTime() - b.at.getTime());
+  ].sort((a, b) => b.at.getTime() - a.at.getTime());
   const dash = <span className="text-gray-400">-</span>;
 
   const columns: Column<Row>[] = [

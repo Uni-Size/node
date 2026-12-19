@@ -192,8 +192,9 @@ export function splitSupported<T extends { productId: string; quantity: number }
 }
 
 // 학교 판매 품목 카드가 이 학생에게 보이는지. 학생 성별은 등록 폼 값("남"/"여"/"기타"), "기타"는 모두 본다.
+// 성별을 비워 등록한 학생(어드민 직접 등록)은 기타처럼 모든 품목을 보여 준다
 export function visibleTo(productGender: "MALE" | "FEMALE" | "UNISEX", studentGender: string) {
-  return productGender === "UNISEX" || studentGender === "기타" || productGender === (studentGender === "여" ? "FEMALE" : "MALE");
+  return productGender === "UNISEX" || studentGender === "기타" || !studentGender || productGender === (studentGender === "여" ? "FEMALE" : "MALE");
 }
 
 // 품목 수령 방법을 바꾼다(택배비는 받지 않는다). 택배로 바꿀 때 주소가 오면 같이 저장한다.
