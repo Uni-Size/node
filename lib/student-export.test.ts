@@ -50,7 +50,7 @@ describe("addSchoolSheet", () => {
     // 셔츠: 사이즈 둘 → 칸마다 같은 줄끼리
     expect(cells(18)).toEqual(["130\n140", "1\n2", null, "매장\n매장", "수령 완료\n확인 전"]);
     // 바지: 수선 내용은 수량 오른쪽
-    expect(cells(23)).toEqual(["71", 1, "기장 2cm", "택배", "수선 대기"]);
+    expect(cells(23)).toEqual(["71", 1, "기장 2cm", "택배", "예약"]);
     expect(kim.getCell(28).value).toBeNull(); // 취소 주문 품목은 넣지 않는다
     expect(kim.getCell(col("결제 금액")).value).toBe(30000);
     expect(kim.getCell(col("차액")).value).toBe(0);
@@ -69,6 +69,6 @@ describe("addSchoolSheet", () => {
     expect(total.getCell(19).value).toBe(3); // 셔츠 1 + 2
     expect(total.getCell(24).value).toBe(1); // 바지
     expect(total.getCell(col("결제 금액")).value).toBe(30000);
-    expect((kim.getCell(27).fill as ExcelJS.FillPattern).fgColor?.argb).toBe("FFFFF2CC"); // 수선 대기
+    expect((kim.getCell(27).fill as ExcelJS.FillPattern).fgColor?.argb).toBe("FFFCE4D6"); // 예약(수선은 상태에 안 나옴)
   });
 });
