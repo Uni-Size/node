@@ -87,6 +87,11 @@ export async function syncOrderProgress(tx: Prisma.TransactionClient, orderId: s
   if (next) await tx.order.update({ where: { id: orderId }, data: { status: next, ...(next === "READY" && { readyAt: new Date() }), ...(next === "RECEIVED" && { receivedAt: new Date() }) } });
 }
 
+// 수령(출고)을 실수로 눌렀을 때 되돌린 뒤의 주문 상태: 아직 받은 품목이 남으면 일부 수령,
+// 없으면 모두 준비됐을 때 수령 가능, 아니면 준비 중. items는 되돌린 뒤의 품목들.
+export const statusAfterUnreceive = (items: { quantity: number; receivedQty: number; stock: StockState; alteration: WorkStatus; nameTag: WorkStatus }[]): OrderStatus =>
+  items.some((i) => i.receivedQty > 0) ? "PARTIALLY_RECEIVED" : items.every(prepared) ? "READY" : "PREPARING";
+
 // 주문 품목 한 줄 고치기(사이즈·수량, 수량 0이면 삭제) — 어드민·학부모 API가 같이 쓴다. 받아가지 않은 줄만.
 // 같은 품목의 다른 사이즈로만 바꾼다. 결제한 줄도 수량을 바꾸거나 뺄 수 있다(차액은 결제 패널에서 추가 결제·환불).
 // 바꾸면 그 줄은 재고를 다시 확인하고 준비해야 하고(확인 전·준비 해제), 지원 수량을 다시 나눈 뒤 주문 상태를 맞춘다.

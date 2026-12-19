@@ -23,18 +23,16 @@ export const stockLabel: Record<StockState, string> = { UNCHECKED: "확인 전",
 export const paymentStateLabel: Record<PaymentState, string> = { NONE: "결제 없음", BEFORE: "결제 전", AWAITING: "결제 대기", PAID: "결제 완료", REFUND: "환불 필요" };
 export const paymentVariant: Record<PaymentState, BadgeProps["variant"]> = { NONE: "default", BEFORE: "default", AWAITING: "warning", PAID: "success", REFUND: "error" };
 
-// 준비 완료 = 재고 있음 + 수선·명찰 끝남. 저장하지 않고 늘 계산한다(따로 저장하면 재고·작업과 어긋난다 — preparedQty 칸은 더 이상 읽지 않는다).
+// 준비 완료 = 재고 있음 + 명찰 끝남(수선은 기록만 하고 준비·수령을 막지 않는다). 저장하지 않고 늘 계산한다(따로 저장하면 재고·작업과 어긋난다 — preparedQty 칸은 더 이상 읽지 않는다).
 const busyWork = (s: WorkStatus) => s === "PENDING" || s === "IN_PROGRESS";
-export const prepared = (i: { stock: StockState; alteration: WorkStatus; nameTag: WorkStatus }) =>
-  i.stock === "IN_STOCK" && !busyWork(i.alteration) && !busyWork(i.nameTag);
+export const prepared = (i: { stock: StockState; nameTag: WorkStatus }) =>
+  i.stock === "IN_STOCK" && !busyWork(i.nameTag);
 
-// 품목 준비 상태(결제와 따로): 출고 > 준비 완료 > 수선 중·대기 > 재고 확인 상태. 승인 전·취소면 없음.
+// 품목 준비 상태(결제와 따로): 출고 > 준비 완료 > 재고 확인 상태. 승인 전·취소면 없음.
 export function itemState(status: OrderStatus, item: { quantity: number; receivedQty: number; alteration: WorkStatus; nameTag: WorkStatus; stock: StockState }) {
   if (item.receivedQty >= item.quantity) return "출고";
   if (!(RESERVED_STATUSES as readonly OrderStatus[]).includes(status)) return null;
   if (prepared(item)) return "준비 완료";
-  if (item.alteration === "IN_PROGRESS") return "수선 중";
-  if (item.alteration === "PENDING") return "수선 대기";
   return stockLabel[item.stock];
 }
 export const itemStateVariant = (s: string): BadgeProps["variant"] =>

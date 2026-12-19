@@ -48,7 +48,7 @@ const HEAD = {
 };
 // 진행 칸 색: 칸 안에 여러 줄이면 가장 덜 진행된 것 기준(확인 전 → … → 수령 완료)
 const PROGRESS: [string, string, string][] = [
-  ["확인 전", "FFEDEDED", "FF595959"], ["예약", "FFFCE4D6", "FF843C0C"], ["수선 대기", "FFFFF2CC", "FF7F6000"], ["수선 중", "FFFFE699", "FF7F6000"],
+  ["확인 전", "FFEDEDED", "FF595959"], ["예약", "FFFCE4D6", "FF843C0C"],
   ["일부 수령", "FFDDEBF7", "FF1F3864"], ["준비 완료", "FFE2EFDA", "FF375623"], ["수령 완료", "FFC6EFCE", "FF006100"],
 ];
 const PAY_STATE: Record<string, [string, string]> = {

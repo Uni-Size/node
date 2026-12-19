@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { altered, initialStock, paymentSummary, readyToHand, splitSupported, subtractUsed, visibleTo } from "./orders";
+import { altered, initialStock, paymentSummary, readyToHand, splitSupported, statusAfterUnreceive, subtractUsed, visibleTo } from "./orders";
 import { itemState, prepared } from "./presentation";
 
 describe("나라 지원 수량 나누기", () => {
@@ -53,7 +53,7 @@ describe("주문 품목 준비 상태 표시", () => {
     expect(itemState("PREPARING", { ...item, stock: "RESERVED" })).toBe("예약");
   });
   it("수선이 재고보다, 준비 완료가 수선보다 먼저", () => {
-    expect(itemState("PREPARING", { ...item, stock: "IN_STOCK", alteration: "IN_PROGRESS" })).toBe("수선 중");
+    expect(itemState("PREPARING", { ...item, stock: "IN_STOCK", alteration: "IN_PROGRESS" })).toBe("준비 완료"); // 수선은 준비를 막지 않는다
     expect(itemState("READY", { ...item, stock: "IN_STOCK", alteration: "DONE" })).toBe("준비 완료");
     expect(itemState("PREPARING", { ...item, stock: "IN_STOCK", nameTag: "PENDING" })).toBe("재고 있음");
   });
@@ -106,12 +106,18 @@ describe("prepared(준비 완료 계산)", () => {
   const item = { stock: "IN_STOCK" as const, alteration: "NOT_REQUIRED" as const, nameTag: "NOT_REQUIRED" as const };
   it("재고 있음 + 작업 없음/끝남이면 준비 완료", () => {
     expect(prepared(item)).toBe(true);
-    expect(prepared({ ...item, alteration: "DONE", nameTag: "DONE" })).toBe(true);
+    expect(prepared({ ...item, nameTag: "DONE" })).toBe(true);
   });
-  it("확인 전·예약이거나 수선·명찰이 남으면 준비 안 됨", () => {
+  it("확인 전·예약이거나 명찰이 남으면 준비 안 됨", () => {
     expect(prepared({ ...item, stock: "UNCHECKED" })).toBe(false);
     expect(prepared({ ...item, stock: "RESERVED" })).toBe(false);
-    expect(prepared({ ...item, alteration: "PENDING" })).toBe(false);
     expect(prepared({ ...item, nameTag: "IN_PROGRESS" })).toBe(false);
   });
+});
+
+describe("statusAfterUnreceive(수령 되돌리기)", () => {
+  const ready = { quantity: 1, receivedQty: 0, stock: "IN_STOCK", alteration: "NOT_REQUIRED", nameTag: "NOT_REQUIRED" } as const;
+  it("받은 품목이 남으면 일부 수령", () => expect(statusAfterUnreceive([ready, { ...ready, receivedQty: 1 }])).toBe("PARTIALLY_RECEIVED"));
+  it("모두 되돌렸고 다 준비됐으면 수령 가능", () => expect(statusAfterUnreceive([ready, ready])).toBe("READY"));
+  it("준비 안 된 품목이 있으면 준비 중", () => expect(statusAfterUnreceive([ready, { ...ready, stock: "RESERVED" }])).toBe("PREPARING"));
 });
