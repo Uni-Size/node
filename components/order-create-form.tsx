@@ -6,6 +6,8 @@ import { postJson } from "@/lib/api";
 import { badAlterationNote, isLengthAlteration } from "@/lib/alteration";
 import { ErrorMessage } from "@/components/ui/ErrorMessage";
 import { Button } from "@/components/ui/Button";
+import { openModal } from "@/components/ui/ModalDialog";
+import { ExchangeNoticeModal } from "@/components/exchange-notice-modal";
 import { Badge } from "@/components/ui/Badge";
 import { seasonLabel } from "@/lib/presentation";
 import { MAX_NAME_TAG_BUNDLES, NAME_TAG_ATTACHMENT_PRICE } from "@/lib/name-tags";
@@ -16,7 +18,9 @@ type Season = "WINTER" | "SUMMER";
 type Product = { id: string; name: string; season: Season; price: number; nameTagRequired: boolean; supported: number; sharedSupport: boolean; hidden: boolean; exchangeTo: string[]; skus: { id: string; size: string }[]; recommended?: string; alterations: { id: string; name: string; required: boolean }[]; purchaseOf?: string };
 
 const won = (n: number) => `${n.toLocaleString("ko-KR")}원`;
-const sizeSelectClass = "min-h-11 w-full min-w-0 rounded-md border border-gray-200 bg-white px-3 text-16";
+// 고르기 전(추천 사이즈만 보이는 상태)은 비활성처럼 흐리게, 고르면 진하게
+const sizeSelectClass = (picked: boolean) =>
+  `min-h-11 w-full min-w-0 rounded-md border px-3 text-16 ${picked ? "border-gray-200 bg-white text-gray-900" : "border-gray-100 bg-gray-050 text-gray-400"}`;
 const missingAlteration = (product: Product, row: DraftRow) =>
   product.alterations.find((a) => (a.required || a.id in row.alts) && badAlterationNote(a.name, row.alts[a.id]?.trim() ?? ""));
 
@@ -109,6 +113,7 @@ export function OrderCreateForm({ studentId, guardianId, products: catalog, name
   const [tab, setTab] = useState<Season>(seasons[0] ?? "WINTER");
   const [expanded, setExpanded] = useState<string | null>(null);
   const focusExtraSize = useRef<string | null>(null);
+  const notice = useRef<HTMLDialogElement>(null); // 학부모: 저장 전 교환·환불 안내
   // ponytail: 탭 안 메모리만 — 새로고침하면 지금 고른 품목만 임시 저장에서 복원된다. 필요하면 Draft에 품목별 입력을 저장
   const receiveMemory = useRef(new Map<string, DraftRow>());
   const byId = new Map(all.map((p) => [p.id, p]));
@@ -241,7 +246,8 @@ export function OrderCreateForm({ studentId, guardianId, products: catalog, name
     }
     if (!items.length) return setError("주문할 품목의 사이즈를 선택해주세요.");
     if (bundleLimitMessage) return setError(bundleLimitMessage);
-    submitOrder();
+    if (staff) submitOrder();
+    else openModal(notice.current);
   }
 
   async function submitOrder() {
@@ -332,7 +338,7 @@ export function OrderCreateForm({ studentId, guardianId, products: catalog, name
                           }
                         }}
                         required={supported}
-                        className={`${sizeSelectClass} ${hasSize ? "text-gray-900" : "text-gray-500"}`}
+                        className={sizeSelectClass(hasSize)}
                       >
                         <option value="">{recommendedSize ? `추천 ${recommendedSize}` : supported ? "선택" : "미선택"}</option>
                         {r.skus.map((s) => <option key={s.id} value={s.id} className="text-gray-900">{s.size}{s.id === r.recommended ? " (추천)" : ""}</option>)}
@@ -427,7 +433,7 @@ export function OrderCreateForm({ studentId, guardianId, products: catalog, name
                               <div className="w-52 min-w-0">
                                 <select aria-label={`${r.name} 다른 사이즈 ${index + 1}`}
                                   value={line.skuId} onChange={(event) => selectExtraSize(p.id, index, event.target.value)}
-                                  className={`${sizeSelectClass} ${line.skuId ? "text-gray-900" : "text-gray-500"}`}
+                                  className={sizeSelectClass(!!line.skuId)}
                                   ref={index === 0 ? (select) => {
                                     if (select && focusExtraSize.current === p.id) {
                                       focusExtraSize.current = null;
@@ -548,6 +554,7 @@ export function OrderCreateForm({ studentId, guardianId, products: catalog, name
 
       {error && <ErrorMessage>{error}</ErrorMessage>}
       <Button type="submit" size="large" disabled={loading || products.length === 0}>{loading ? "주문 저장 중…" : "사이즈 확정"}</Button>
+      {!staff && <ExchangeNoticeModal dialogRef={notice} onSubmit={submitOrder} />}
     </form>
   );
 }
