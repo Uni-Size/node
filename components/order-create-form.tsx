@@ -262,7 +262,7 @@ export function OrderCreateForm({ studentId, guardianId, products: catalog, name
     } catch {
       // 주문 저장은 완료됐으므로 주문 상세로 이동한다.
     }
-    router.replace(staff ? `/admin/orders/${j.id}` : `/order/${j.id}`);
+    router.replace(staff ? `/admin/orders/${j.id}` : `/order/${j.id}?confirmed=1`); // confirmed: 교환·환불 안내 팝업
   }
 
   if (!ready) return <p role="status" className="mt-6 text-14 text-gray-500">사이즈 입력 내용을 불러오는 중이에요.</p>;

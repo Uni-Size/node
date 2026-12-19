@@ -10,6 +10,7 @@ import { MobileShell } from "@/components/mobile-shell";
 import { requireStaff } from "@/lib/auth";
 import { verifiedCustomer } from "@/lib/admin-api";
 import { CustomerOrderEditor } from "@/components/customer-order-editor";
+import { ExchangeNoticeModal } from "@/components/exchange-notice-modal";
 import { EDITABLE_STATUSES, altered, paymentSummary, readyToHand, settled } from "@/lib/orders";
 import { byProduct, bySize } from "@/lib/presentation";
 import { registrationOpen } from "@/lib/school-filter";
@@ -24,8 +25,8 @@ const stepCircle: Record<StepState, string> = {
   todo: "bg-gray-100 text-gray-400",
 };
 
-export default async function OrderPage({ params }: { params: Promise<{ id: string }> }) {
-  const { id } = await params;
+export default async function OrderPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ confirmed?: string }> }) {
+  const [{ id }, { confirmed }] = await Promise.all([params, searchParams]);
   const [staff, customer] = await Promise.all([requireStaff(), verifiedCustomer()]);
   if (!staff && !customer) redirect("/visit");
   const order = await prisma.order.findFirst({ where: { OR: [{ id }, { orderNumber: id }] }, include: slipInclude });
@@ -116,15 +117,7 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
           {waitingForPickup && <p className="text-13 text-gray-700">준비 중인 품목은 잠시 기다려주세요. 받을 수 있게 되면 이 화면에 표시됩니다.</p>}
         </section>
       )}
-      {!staff && (
-        <section aria-label="교환·환불 안내" className="mt-2.5 bg-white p-6">
-          <h2 className="text-14 font-bold text-gray-900">교환·환불 안내</h2>
-          <ul className="mt-2 list-disc pl-4 space-y-1 text-13 leading-relaxed text-gray-600 break-keep">
-            <li>사이즈 교환은 사이즈 측정 기간 내에 예약하신 품목에 한해 어플에서 가능합니다.</li>
-            <li>품목 추가·환불은 사이즈 측정 기간 내에 매장에 방문해주세요.</li>
-          </ul>
-        </section>
-      )}
+      {confirmed && isOwner && <ExchangeNoticeModal />}
       <section className="mt-2.5 bg-white p-4">
         <OrderSlip order={order} staff={false} />
       </section>
