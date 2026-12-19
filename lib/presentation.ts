@@ -59,12 +59,13 @@ export const uniformSeasons = ["WINTER", "SUMMER"] as const;
 export const seasonLabel: Record<Season, string> = { WINTER: "동복", SUMMER: "하복" };
 export const partLabel: Record<GarmentPart, string> = { TOP: "상의", BOTTOM: "하의" };
 export { bySize } from "./size-chart";
-// 매장 품목 순서(어드민·주문서 공통): 자켓 → 넥타이 → 리본 → 후드 → 조끼 → 블라우스 → 셔츠 → 치마 → 바지
-// → 생활복 상의 → 생활복 하의 → 체육복 상의 → 체육복 하의. 같은 종류는 동복 먼저, 그다음 이름순.
+// 매장 품목 순서(어드민·주문서 공통): 자켓 → 넥타이 → 리본 → 후드 → 조끼 → 블라우스 → 셔츠 → 생활복 상의
+// → 치마 → 바지 → 반바지 → 체육복 상의 → 체육복 하의. 같은 종류는 동복 먼저, 그다음 이름순.
+// 생활복 하의는 '바지'로 등록된 학교가 많아서, 생활복 상의를 치마·바지 앞에 둬야 상의 → 하의가 된다.
 // 목록에 없는 종류는 상의면 셔츠 다음, 하의면 바지 다음.
 const ITEM_RANK: Record<string, number> = {
   자켓: 0, 재킷: 0, 넥타이: 1, 리본: 2, 후드: 3, 조끼: 4, 블라우스: 5, 셔츠: 6, 치마: 8, 바지: 9,
-  라운드티: 11, 카라긴팔티: 11, 카라반팔티: 11, 반팔: 11, 반바지: 12, // 생활복
+  라운드티: 7, 카라긴팔티: 7, 카라반팔티: 7, 반팔: 7, 반바지: 11, // 생활복
 };
 type Sortable = { category: string; itemType: string; name: string; pattern: { part: GarmentPart; season: Season } };
 const productRank = (p: Sortable) =>

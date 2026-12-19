@@ -20,7 +20,7 @@ export const POST = adminHandler<{ id: string }>({ P2003: "학교나 품목을 �
     revalidatePath(`/admin/catalog/schools/${schoolId}`);
     return product;
   }
-  const { productId, price, supportedQty, gender, nameTagRequired } = schoolProductSchema.parse(body);
+  const { productId, price, supportedQty, gender, nameTagRequired, name } = schoolProductSchema.parse(body);
   // 교체 대상은 체크박스 이름 "exchange-<품목ID>"로 들어온다(같은 이름 여러 개는 폼 JSON 변환에서 하나만 남기 때문).
   const exchangeTo = Object.keys(body ?? {}).filter((k) => k.startsWith("exchange-") && body[k]).map((k) => k.slice("exchange-".length));
   await prisma.$transaction(async (tx) => {
@@ -41,6 +41,7 @@ export const POST = adminHandler<{ id: string }>({ P2003: "학교나 품목을 �
     const before = (await tx.schoolProductExchange.findMany({ where: { schoolId, fromProductId: productId }, select: { toProductId: true } })).map((e) => e.toProductId);
     const unchecked = before.filter((id) => !exchangeTo.includes(id));
 
+    if (name) await tx.product.update({ where: { id: productId }, data: { name } });
     await tx.schoolProduct.upsert({
       where: { schoolId_productId: { schoolId, productId } },
       create: { schoolId, productId, price, supportedQty, gender, nameTagRequired },
@@ -62,4 +63,5 @@ export const POST = adminHandler<{ id: string }>({ P2003: "학교나 품목을 �
   }, { isolationLevel: "Serializable" });
   await audit(userId, "SCHOOL_PRODUCT_SAVED", "School", schoolId);
   revalidatePath(`/admin/catalog/schools/${schoolId}`);
+  if (name) revalidatePath(`/admin/catalog/products/${productId}`);
 });
