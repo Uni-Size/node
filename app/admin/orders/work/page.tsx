@@ -26,7 +26,7 @@ export default async function WorkPage({ searchParams }: { searchParams: Promise
   const [items, workCount, activeCount] = await Promise.all([
     prisma.orderItem.findMany({
       where: all ? activeOrder : { AND: [activeOrder, needsWork] },
-      orderBy: { order: { createdAt: "asc" } },
+      orderBy: { order: { createdAt: "desc" } },
       include: { order: { include: { student: { include: { school: { select: { name: true, nameTagsEnabled: true, products: { where: { nameTagRequired: true }, select: { productId: true } } } } } } } }, sku: { include: { product: { select: { name: true } } } } },
     }),
     prisma.orderItem.count({ where: { AND: [activeOrder, needsWork] } }),
