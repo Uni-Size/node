@@ -1,16 +1,18 @@
 import { expect, it } from "vitest";
 import { byProduct } from "./presentation";
 
-it("품목을 자켓 → 넥타이 → 리본 → 후드 → 조끼 → 블라우스 → 셔츠 → 생활복 상의 → 치마 → 바지 → 반바지 → 체육복 순으로 정렬한다", () => {
+it("학생복 → 생활복 → 체육복으로 묶고, 분류 안에서는 자켓 → 넥타이 → 리본 → 후드 → 조끼 → 블라우스 → 셔츠 → 상의 → 치마 → 바지 → 반바지 순으로 정렬한다", () => {
   const product = (itemType: string, part: "TOP" | "BOTTOM", { name = itemType, category = "학생복", season = "WINTER" }: { name?: string; category?: string; season?: "WINTER" | "SUMMER" } = {}) =>
     ({ name, category, itemType, pattern: { part, season } });
 
   const sorted = [
     product("하의", "BOTTOM", { category: "체육복", name: "체육복 하의" }),
-    product("반바지", "BOTTOM", { season: "SUMMER" }),
+    product("반바지", "BOTTOM", { season: "SUMMER", category: "생활복" }),
+    product("바지", "BOTTOM", { category: "생활복", name: "생활복 바지" }),
+    product("후드", "TOP", { category: "생활복", name: "생활복 후드" }),
     product("바지", "BOTTOM"),
     product("리본", "TOP"),
-    product("카라반팔티", "TOP", { season: "SUMMER" }),
+    product("카라반팔티", "TOP", { season: "SUMMER" }), // 분류를 학생복으로 넣어도 생활복으로 묶는다
     product("조끼", "TOP"),
     product("반고무줄바지", "BOTTOM"),
     product("상의", "TOP", { category: "체육복", name: "체육복 상의" }),
@@ -26,7 +28,9 @@ it("품목을 자켓 → 넥타이 → 리본 → 후드 → 조끼 → 블라�
   ].sort(byProduct).map(({ name }) => name);
 
   expect(sorted).toEqual([
-    "자켓 남", "자켓 여", "재킷", "넥타이", "리본", "후드", "조끼", "블라우스", "셔츠", "하복 셔츠", "카라반팔티",
-    "치마", "바지", "반고무줄바지", "반바지", "체육복 상의", "체육복 하의",
+    "자켓 남", "자켓 여", "재킷", "넥타이", "리본", "후드", "조끼", "블라우스", "셔츠", "하복 셔츠",
+    "치마", "바지", "반고무줄바지",
+    "생활복 후드", "카라반팔티", "생활복 바지", "반바지",
+    "체육복 상의", "체육복 하의",
   ]);
 });
