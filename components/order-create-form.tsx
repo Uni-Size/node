@@ -6,6 +6,8 @@ import { postJson } from "@/lib/api";
 import { badAlterationNote, isLengthAlteration } from "@/lib/alteration";
 import { ErrorMessage } from "@/components/ui/ErrorMessage";
 import { Button } from "@/components/ui/Button";
+import { openModal } from "@/components/ui/ModalDialog";
+import { ExchangeNoticeModal } from "@/components/exchange-notice-modal";
 import { Badge } from "@/components/ui/Badge";
 import { seasonLabel } from "@/lib/presentation";
 import { MAX_NAME_TAG_BUNDLES, NAME_TAG_ATTACHMENT_PRICE } from "@/lib/name-tags";
@@ -111,6 +113,7 @@ export function OrderCreateForm({ studentId, guardianId, products: catalog, name
   const [tab, setTab] = useState<Season>(seasons[0] ?? "WINTER");
   const [expanded, setExpanded] = useState<string | null>(null);
   const focusExtraSize = useRef<string | null>(null);
+  const notice = useRef<HTMLDialogElement>(null); // 학부모: 저장 전 교환·환불 안내
   // ponytail: 탭 안 메모리만 — 새로고침하면 지금 고른 품목만 임시 저장에서 복원된다. 필요하면 Draft에 품목별 입력을 저장
   const receiveMemory = useRef(new Map<string, DraftRow>());
   const byId = new Map(all.map((p) => [p.id, p]));
@@ -243,7 +246,8 @@ export function OrderCreateForm({ studentId, guardianId, products: catalog, name
     }
     if (!items.length) return setError("주문할 품목의 사이즈를 선택해주세요.");
     if (bundleLimitMessage) return setError(bundleLimitMessage);
-    submitOrder();
+    if (staff) submitOrder();
+    else openModal(notice.current);
   }
 
   async function submitOrder() {
@@ -264,7 +268,7 @@ export function OrderCreateForm({ studentId, guardianId, products: catalog, name
     } catch {
       // 주문 저장은 완료됐으므로 주문 상세로 이동한다.
     }
-    router.replace(staff ? `/admin/orders/${j.id}` : `/order/${j.id}?confirmed=1`); // confirmed: 교환·환불 안내 팝업
+    router.replace(staff ? `/admin/orders/${j.id}` : `/order/${j.id}`);
   }
 
   if (!ready) return <p role="status" className="mt-6 text-14 text-gray-500">사이즈 입력 내용을 불러오는 중이에요.</p>;
@@ -550,6 +554,7 @@ export function OrderCreateForm({ studentId, guardianId, products: catalog, name
 
       {error && <ErrorMessage>{error}</ErrorMessage>}
       <Button type="submit" size="large" disabled={loading || products.length === 0}>{loading ? "주문 저장 중…" : "사이즈 확정"}</Button>
+      {!staff && <ExchangeNoticeModal dialogRef={notice} onSubmit={submitOrder} />}
     </form>
   );
 }

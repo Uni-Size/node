@@ -10,7 +10,6 @@ import { MobileShell } from "@/components/mobile-shell";
 import { requireStaff } from "@/lib/auth";
 import { verifiedCustomer } from "@/lib/admin-api";
 import { CustomerOrderEditor } from "@/components/customer-order-editor";
-import { ExchangeNoticeModal } from "@/components/exchange-notice-modal";
 import { EDITABLE_STATUSES, altered, paymentSummary, readyToHand, settled } from "@/lib/orders";
 import { byProduct, bySize } from "@/lib/presentation";
 import { registrationOpen } from "@/lib/school-filter";
@@ -25,8 +24,8 @@ const stepCircle: Record<StepState, string> = {
   todo: "bg-gray-100 text-gray-400",
 };
 
-export default async function OrderPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ confirmed?: string }> }) {
-  const [{ id }, { confirmed }] = await Promise.all([params, searchParams]);
+export default async function OrderPage({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
   const [staff, customer] = await Promise.all([requireStaff(), verifiedCustomer()]);
   if (!staff && !customer) redirect("/visit");
   const order = await prisma.order.findFirst({ where: { OR: [{ id }, { orderNumber: id }] }, include: slipInclude });
@@ -117,7 +116,6 @@ export default async function OrderPage({ params, searchParams }: { params: Prom
           {waitingForPickup && <p className="text-13 text-gray-700">준비 중인 품목은 잠시 기다려주세요. 받을 수 있게 되면 이 화면에 표시됩니다.</p>}
         </section>
       )}
-      {confirmed && isOwner && <ExchangeNoticeModal />}
       <section className="mt-2.5 bg-white p-4">
         <OrderSlip order={order} staff={false} />
       </section>
