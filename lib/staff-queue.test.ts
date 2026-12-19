@@ -15,7 +15,8 @@ describe("inQueue", () => {
     expect(inQueue("handover", order())).toBe(true);
     expect(inQueue("handover", order({ items: [item({ receivedQty: 1 })] }))).toBe(false);
     expect(inQueue("handover", order({ items: [item({ stock: "RESERVED" })] }))).toBe(false);
-    expect(inQueue("handover", order({ items: [item({ alteration: "IN_PROGRESS" })] }))).toBe(false);
+    expect(inQueue("handover", order({ items: [item({ nameTag: "IN_PROGRESS" })] }))).toBe(false);
+    expect(inQueue("handover", order({ items: [item({ alteration: "IN_PROGRESS" })] }))).toBe(true); // 수선은 막지 않는다
   });
 
   it("주문 확인 필터: 승인 대기와 (승인된) 재고 확인 전으로 나눈다", () => {
