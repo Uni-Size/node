@@ -16,7 +16,9 @@ type Season = "WINTER" | "SUMMER";
 type Product = { id: string; name: string; season: Season; price: number; nameTagRequired: boolean; supported: number; sharedSupport: boolean; hidden: boolean; exchangeTo: string[]; skus: { id: string; size: string }[]; recommended?: string; alterations: { id: string; name: string; required: boolean }[]; purchaseOf?: string };
 
 const won = (n: number) => `${n.toLocaleString("ko-KR")}원`;
-const sizeSelectClass = "min-h-11 w-full min-w-0 rounded-md border border-gray-200 bg-white px-3 text-16";
+// 고르기 전(추천 사이즈만 보이는 상태)은 비활성처럼 흐리게, 고르면 진하게
+const sizeSelectClass = (picked: boolean) =>
+  `min-h-11 w-full min-w-0 rounded-md border px-3 text-16 ${picked ? "border-gray-200 bg-white text-gray-900" : "border-gray-100 bg-gray-050 text-gray-400"}`;
 const missingAlteration = (product: Product, row: DraftRow) =>
   product.alterations.find((a) => (a.required || a.id in row.alts) && badAlterationNote(a.name, row.alts[a.id]?.trim() ?? ""));
 
@@ -332,7 +334,7 @@ export function OrderCreateForm({ studentId, guardianId, products: catalog, name
                           }
                         }}
                         required={supported}
-                        className={`${sizeSelectClass} ${hasSize ? "text-gray-900" : "text-gray-500"}`}
+                        className={sizeSelectClass(hasSize)}
                       >
                         <option value="">{recommendedSize ? `추천 ${recommendedSize}` : supported ? "선택" : "미선택"}</option>
                         {r.skus.map((s) => <option key={s.id} value={s.id} className="text-gray-900">{s.size}{s.id === r.recommended ? " (추천)" : ""}</option>)}
@@ -427,7 +429,7 @@ export function OrderCreateForm({ studentId, guardianId, products: catalog, name
                               <div className="w-52 min-w-0">
                                 <select aria-label={`${r.name} 다른 사이즈 ${index + 1}`}
                                   value={line.skuId} onChange={(event) => selectExtraSize(p.id, index, event.target.value)}
-                                  className={`${sizeSelectClass} ${line.skuId ? "text-gray-900" : "text-gray-500"}`}
+                                  className={sizeSelectClass(!!line.skuId)}
                                   ref={index === 0 ? (select) => {
                                     if (select && focusExtraSize.current === p.id) {
                                       focusExtraSize.current = null;
