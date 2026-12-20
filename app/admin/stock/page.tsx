@@ -29,7 +29,7 @@ type Params = { school?: string; period?: string; from?: string; to?: string; cs
 
 export default async function ReservationPage({ searchParams }: { searchParams: Promise<Params> }) {
   const params = await searchParams;
-  await logStaffView("/admin/stock", params);
+  const staff = await logStaffView("/admin/stock", params);
   // 학교는 탭으로 하나씩 본다. 고른 학교가 없으면 첫 탭(측정이 가장 빠른 학교).
   const filter = await loadSchoolFilter(params.school);
   const schools = [...filter.schools].sort(byFitting);
@@ -53,27 +53,15 @@ export default async function ReservationPage({ searchParams }: { searchParams: 
   const cellLabel = cellSchool && params.sku && sections.find((x) => x.school.id === cellSchool.id)?.rows.flatMap((r) => r.sizes.map((s) => ({ ...s, name: r.name }))).find((s) => s.skuId === params.sku);
 
   const td = "p-0 text-center border-b border-l first:border-l-0 border-gray-100";
-  const Bar = ({ count, className = "" }: { count: Count; className?: string }) => {
-    // 전체 = 예약 + 출고. 초록 출고, 빨강 발주(입고 대기), 회색 매장에 있는데 아직 안 받아간 예약.
-    const total = count.reserved + count.shipped;
-    if (total === 0) return null;
-    const pct = (n: number) => `${(n / total) * 100}%`;
-    return (
-      <div className={`flex w-full h-1.5 overflow-hidden rounded-full bg-gray-200 ${className}`} role="img" aria-label={`${total}벌 중 출고 ${count.shipped}, 발주 ${count.order}`}>
-        <span className="bg-green-500" style={{ width: pct(count.shipped) }} />
-        <span className="bg-red-500" style={{ width: pct(count.order) }} />
-      </div>
-    );
-  };
-  // 칸 전체가 링크: 숫자 몇 개 + 막대 + 학생 수만. 명단은 패널에서(한 칸에 100명까지 있을 수 있다).
+  const sum = (c: Count) => c.reserved + c.shipped; // 총 = 예약 + 출고(주문된 수량)
+  // 칸 전체가 링크: 총·예약·출고 + 학생 수만. 명단은 패널에서(한 칸에 100명까지 있을 수 있다).
   const Cell = ({ count, cs, sku, people = 0 }: { count?: Count; cs: string; sku: string; people?: number }) => {
     if (!count) return <td className={`${td} text-gray-300`}><div className="flex items-center justify-center h-24">·</div></td>;
     const body = (
       <>
-        <span className="text-gray-900">예약 <b className="text-15">{count.reserved}</b></span>
+        <span className="text-gray-900">총 <b className="text-15">{sum(count)}</b></span>
+        <span className="text-gray-600">예약 <b className="text-13">{count.reserved}</b></span>
         <span className="text-gray-600">출고 <b className="text-13">{count.shipped}</b></span>
-        {count.order > 0 && <span className="text-11 font-semibold text-red-600">발주 {count.order}</span>}
-        <Bar count={count} className="max-w-16 mt-1.5" />
         {people > 0 && <span className="mt-1 text-11 text-primary-600">학생 {people}명</span>}
       </>
     );
@@ -95,10 +83,11 @@ export default async function ReservationPage({ searchParams }: { searchParams: 
         <div>
           <h1 className="text-20 sm:text-24 font-bold text-gray-900">예약 현황</h1>
           <p className="mt-1 text-13 text-gray-500">
-            학교 · 품목 · 사이즈별로 전체 학생의 <b>예약</b>(승인됐지만 아직 받아가지 않은 수량)과 <b>출고</b>(받아간 수량)입니다. 칸을 누르면 학생 목록을 볼 수 있어요. 빨간 <b>발주</b>는 매장에 없어 입고를 기다리는(추가 발주할) 수량입니다. 칸 아래 막대는 주문된 수량 중 <span className="text-green-700">초록 출고</span> · <span className="text-red-600">빨강 발주</span> · 회색 남은 예약입니다.
+            학교 · 품목 · 사이즈별로 전체 학생의 <b>예약</b>(승인됐지만 아직 받아가지 않은 수량)과 <b>출고</b>(받아간 수량)입니다. <b>총</b>은 예약 + 출고(주문된 수량)예요. 칸을 누르면 학생 목록을 볼 수 있어요.
           </p>
         </div>
-        <a href={`/admin/stock/export${here}`} className={buttonClass("outline", "small")} download>엑셀 다운로드</a>
+        {/* 학생 이름이 들어가 최고 관리자만(학생 엑셀과 같은 기준). 학교를 안 고르면 학교마다 시트 하나 */}
+        {staff.role === "ADMIN" && <a href={`/admin/stock/export${here}`} className={buttonClass("outline", "small")} download>엑셀 다운로드</a>}
       </header>
 
       {/* 검색 섹션(품목 관리와 같은 GET 폼): 조건이 주소에 남아 새로고침·공유해도 유지된다.
@@ -153,7 +142,7 @@ export default async function ReservationPage({ searchParams }: { searchParams: 
               <h2 className="text-18 font-bold text-gray-900">{s.name} <small className="text-13 font-normal text-gray-500">{s.year}</small></h2>
               <span className="text-13 text-gray-600">측정 기간 {period(s)}{per.mode === "fitting" ? ` (${fittingNote(s)})` : ""}</span>
               {p && <span className={`px-2 py-0.5 rounded-full text-11 font-semibold ${p.tone}`}>{p.label}</span>}
-              <span className="ml-auto text-13 text-gray-700">예약 <b>{total.reserved}</b> · 출고 <b>{total.shipped}</b>{total.order > 0 && <b className="ml-1 text-red-600">· 발주 {total.order}</b>}</span>
+              <span className="ml-auto text-13 text-gray-700">총 <b>{sum(total)}</b> · 예약 <b>{total.reserved}</b> · 출고 <b>{total.shipped}</b></span>
             </header>
             {rows.length === 0 && <p className="mt-3 p-6 text-center text-14 text-gray-500 bg-white border border-gray-200 rounded-xl">이 학교에서 파는 품목이 없습니다.</p>}
 
@@ -168,7 +157,7 @@ export default async function ReservationPage({ searchParams }: { searchParams: 
                     <div key={r.id} className="mt-3">
                       <h4 className="mb-1.5 text-14">
                         <Link href={`/admin/catalog/products/${r.id}`} className="font-semibold text-primary-600 hover:underline">{r.name}</Link>
-                        <small className="ml-1.5 text-12 text-gray-500">{genderLabel[r.gender]}</small>
+                        <small className="ml-1.5 text-12 text-gray-500">{genderLabel[r.gender]} · 총 <b className="text-gray-700">{r.sizes.reduce((n, x) => n + sum(x.count), 0)}</b></small>
                       </h4>
                       <div className="overflow-x-auto bg-white border border-gray-200 rounded-xl">
                         <table className="w-full border-collapse text-13">
@@ -210,10 +199,9 @@ export default async function ReservationPage({ searchParams }: { searchParams: 
                 {cellLabel && (
                   <div className="mt-3">
                     <p className="flex justify-between text-13 text-gray-700">
-                      <span>주문 <b>{cellLabel.count.reserved + cellLabel.count.shipped}</b>벌 · 학생 <b>{cellLabel.people}</b>명</span>
-                      <span>출고 <b className="text-green-700">{cellLabel.count.shipped}</b> · 예약 <b>{cellLabel.count.reserved}</b>{cellLabel.count.order > 0 && <> · 발주 <b className="text-red-600">{cellLabel.count.order}</b></>}</span>
+                      <span>총 <b>{sum(cellLabel.count)}</b>벌 · 학생 <b>{cellLabel.people}</b>명</span>
+                      <span>출고 <b className="text-green-700">{cellLabel.count.shipped}</b> · 예약 <b>{cellLabel.count.reserved}</b></span>
                     </p>
-                    <Bar count={cellLabel.count} className="h-2! mt-1.5" />
                   </div>
                 )}
                 <nav className="flex gap-1 mt-3" aria-label="상태">
