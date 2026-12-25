@@ -5,7 +5,7 @@ import { postJson } from "@/lib/api";
 import { ErrorMessage } from "@/components/ui/ErrorMessage";
 import type { OrderStatus } from "@prisma/client";
 
-// 주문 승인 버튼. 준비는 재고 확인·작업 완료로 자동, 수령은 품목 단위(components/receive-item-button).
+// 주문 승인 버튼. 준비는 재고 확인으로 자동, 수령은 품목 단위(components/receive-item-button).
 export function OrderActions({ id, status }: { id: string; status: OrderStatus }) {
   const router = useRouter();
   const [loading, setLoading] = useState(false);

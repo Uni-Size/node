@@ -26,7 +26,9 @@ export function describeLog(action: string, metadata: unknown, itemName: (id: st
     case "ORDER_REFUNDED": return `환불${won(m.amount)}${m.method ? ` · ${m.method}` : ""}`;
     case "PAYMENT_REVERTED": return `결제 되돌림${won(m.amount)}`;
     case "ORDER_ITEMS_EDITED": return `품목 수정 · 추가 ${m.added?.length ?? 0} · 변경 ${m.changed?.length ?? 0}`;
-    case "WORK_UPDATED": return `${m.type === "nameTag" ? "명찰" : "수선"} ${m.status ? workStatusLabel[m.status] : ""}`.trim();
+    // 지금은 명찰 신청·취소만 남는다. 진행도(작업 중·완료)와 수선은 예전 기록.
+    case "WORK_UPDATED": if (m.type === "nameTag" && (m.status === "PENDING" || m.status === "NOT_REQUIRED")) return m.status === "PENDING" ? "명찰 부착 신청" : "명찰 신청 취소";
+      return `${m.type === "nameTag" ? "명찰" : "수선"} ${m.status ? workStatusLabel[m.status] : ""}`.trim();
     default: return fixed[action] ?? action;
   }
 }

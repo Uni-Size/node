@@ -1,4 +1,4 @@
-import { GarmentPart, PatternGender, Season, WorkStatus } from "@prisma/client";
+import { GarmentPart, PatternGender, Season } from "@prisma/client";
 import { z } from "zod";
 import { PAYMENT_METHODS, REFUND_METHODS } from "./presentation";
 
@@ -66,12 +66,8 @@ export const schoolProductSchema = schoolProductFields.extend({
 });
 export const newSchoolProductSchema = productSchema.merge(schoolProductFields);
 
-// 수선·명찰 작업 상태 변경. note는 수선 내용(수선에만 쓴다).
-export const workSchema = z.object({
-  type: z.enum(["alteration", "nameTag"]),
-  status: z.nativeEnum(WorkStatus, { message: "작업 상태를 확인해주세요." }),
-  note: z.string().trim().max(200, "수선 내용은 200자까지 입력할 수 있습니다.").optional(),
-});
+// 명찰 부착 신청(PENDING)·취소(NOT_REQUIRED)
+export const workSchema = z.object({ status: z.enum(["PENDING", "NOT_REQUIRED"], { message: "명찰 신청 내용을 확인해주세요." }) });
 
 // 스태프 품목 일괄 수정(품목 수정 모드): 줄 변경(사이즈·수량, 0이면 삭제)과 추가를 한 번에 저장
 export const orderItemsBatchSchema = z.object({

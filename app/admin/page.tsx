@@ -28,7 +28,6 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
   const q = schoolId ? `?school=${schoolId}` : "";
   // 학교를 고르면 모든 숫자를 그 학교 주문·학생·품목으로 좁힌다.
   const byOrder: Prisma.OrderWhereInput = schoolId ? { student: { schoolId } } : {};
-  const byItem: Prisma.OrderItemWhereInput = schoolId ? { order: { student: { schoolId } } } : {};
 
   const startOfDay = new Date();
   startOfDay.setHours(0, 0, 0, 0);
@@ -40,7 +39,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
     // 예약 수량 = 승인됐지만 아직 받아가지 않은 수량
     prisma.orderItem.aggregate({ where: { order: { status: { in: [...RESERVED_STATUSES] }, ...byOrder } }, _sum: { quantity: true, receivedQty: true } }),
     prisma.order.findMany({ where: byOrder, take: 5, orderBy: { createdAt: "desc" }, include: { student: { include: { school: true } }, items: { select: { quantity: true } } } }),
-    prisma.orderItem.count({ where: { nameTag: "IN_PROGRESS", ...byItem } }),
+    prisma.orderItem.count({ where: { nameTag: { not: "NOT_REQUIRED" }, receivedQty: 0, order: { status: { in: [...RESERVED_STATUSES] }, ...byOrder } } }),
     // 학교별 현황: 학교 수가 많아도 쿼리 한 번(학교마다 따로 세지 않음)
     prisma.$queryRaw<SchoolRow[]>`
       SELECT s."id",
@@ -64,7 +63,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
 
   const attention = [
     { label: "승인 대기 주문", desc: "승인을 기다리는 주문입니다.", value: pendingApproval, Icon: WarningIcon, tone: tone.yellow, href: `/admin/queue/review?f=pending${schoolId ? `&school=${schoolId}` : ""}` }, // 승인은 측정 > 주문 확인에서
-    { label: "진행 중인 작업", desc: "명찰 작업 중입니다.", value: activeWork, Icon: Clock3, tone: tone.primary, href: `/admin/orders/work${q}` },
+    { label: "명찰 부착 신청", desc: "아직 받아가지 않은 품목입니다.", value: activeWork, Icon: Clock3, tone: tone.primary, href: `/admin/orders/work${q}` },
   ];
 
   const columns: Column<(typeof recentOrders)[number]>[] = [
