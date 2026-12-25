@@ -162,6 +162,11 @@ export default async function SchoolDetailPage({ params, searchParams }: { param
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="flex flex-wrap items-center gap-x-2 text-20 sm:text-24 font-bold text-gray-900"><BackLink href="/admin/catalog/schools" label="학교 목록" />{school.name} <small className="text-14 font-medium text-gray-500">{school.year}</small></h1>
+          <p className="mt-1 text-13 text-gray-700">
+            <b>명찰</b> {school.nameTagsEnabled
+              ? [school.nameTagBundleSize > 0 ? `공동구매 ${school.nameTagBundleSize}개 묶음 ${school.nameTagBundlePrice.toLocaleString("ko-KR")}원` : "공동구매 없음", `부착 필수 ${school.products.filter((sp) => sp.nameTagRequired).length}개 품목`].join(" · ")
+              : "사용 안 함"}
+          </p>
           <p className="mt-1 text-13 text-gray-500">이 학교 학생이 주문 화면에서 보는 품목과 가격입니다. 가격 변경은 이후 주문부터 적용됩니다.</p>
         </div>
         <div className="flex shrink-0 flex-wrap items-center gap-2">
