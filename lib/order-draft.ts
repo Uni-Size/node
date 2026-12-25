@@ -67,7 +67,17 @@ export function restoreOrderDraft(products: DraftProduct[], saved: string | null
       alts: Object.fromEntries(Object.entries(row.alts).filter(([id]) => alterations.has(id))),
     };
   }
-  return { ...draft, manualSizeSelection: true, rows };
+  return { ...draft, manualSizeSelection: true, rows: pickOnlySizes(products, rows) };
+}
+
+// 받을 품목의 사이즈가 하나뿐이면 골라 둔다. 지원 없이 사는 품목은 수량을 0으로 두어, 직접 수량을 올려야 주문에 들어간다.
+export function pickOnlySizes(products: Pick<DraftProduct, "id" | "supported" | "skus">[], rows: Draft["rows"]): Draft["rows"] {
+  const byId = new Map(products.map((product) => [product.id, product]));
+  return Object.fromEntries(Object.entries(rows).map(([id, row]) => {
+    const skus = byId.get(row.receive)?.skus ?? [];
+    if (row.skuId || skus.length !== 1) return [id, row];
+    return [id, { ...row, skuId: skus[0].id, extra: byId.get(id)?.supported ? row.extra : 0 }];
+  }));
 }
 
 // 교체로 이어진 카드(지원 품목 + 바꿔 받을 품목 + 추가 구입 카드)를 한 묶음으로 모은다.

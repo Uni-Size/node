@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { groupExchangeCards, restoreOrderDraft, switchReceive } from "./order-draft";
+import { groupExchangeCards, pickOnlySizes, restoreOrderDraft, switchReceive } from "./order-draft";
 
 const product = {
   id: "pants",
@@ -11,6 +11,24 @@ const product = {
   alterations: [{ id: "length" }],
 };
 const exchange = { ...product, id: "skirt", hidden: true, skus: [{ id: "size-65" }] };
+
+describe("사이즈가 하나뿐인 품목", () => {
+  const tie = { ...product, id: "tie", exchangeTo: [], skus: [{ id: "free" }] };
+  it("지원 품목은 사이즈를 골라 둔다", () => {
+    expect(restoreOrderDraft([tie]).rows.tie).toMatchObject({ skuId: "free", extra: 0 });
+  });
+  it("사는 품목은 사이즈만 고르고 수량은 0이라 저절로 주문되지 않는다", () => {
+    expect(restoreOrderDraft([{ ...tie, supported: 0 }]).rows.tie).toMatchObject({ skuId: "free", extra: 0 });
+  });
+  it("직접 올린 수량은 그대로 둔다", () => {
+    const rows = { tie: { receive: "tie", skuId: "free", extra: 2, more: [], alts: {} } };
+    expect(pickOnlySizes([{ ...tie, supported: 0 }], rows)).toEqual(rows);
+  });
+  it("교체로 받을 품목의 사이즈가 하나면 바꾼 뒤에도 골라 둔다", () => {
+    const rows = switchReceive(restoreOrderDraft([product, exchange]).rows, new Map(), "pants", "skirt", () => undefined);
+    expect(pickOnlySizes([product, exchange], rows).pants).toMatchObject({ receive: "skirt", skuId: "size-65" });
+  });
+});
 
 describe("주문 임시 입력", () => {
   it("교체 품목, 사이즈, 추가 수량, 수선 정보를 복원한다", () => {
@@ -38,7 +56,7 @@ describe("주문 임시 입력", () => {
     saved.rows.pants.skuId = "";
     saved.rows.pants.more = [{ skuId: "size-71", qty: 1 }];
     saved.rows.pants.alts.length = "38";
-    const current = { ...product, skus: [{ id: "size-68" }], alterations: [] };
+    const current = { ...product, skus: [{ id: "size-68" }, { id: "size-75" }], alterations: [] };
 
     expect(restoreOrderDraft([current], JSON.stringify(saved)).rows.pants).toMatchObject({
       skuId: "", more: [], alts: {},

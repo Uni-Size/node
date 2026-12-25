@@ -11,7 +11,7 @@ import { ExchangeNoticeModal } from "@/components/exchange-notice-modal";
 import { Badge } from "@/components/ui/Badge";
 import { seasonLabel } from "@/lib/presentation";
 import { MAX_NAME_TAG_BUNDLES, NAME_TAG_ATTACHMENT_PRICE } from "@/lib/name-tags";
-import { MAX_EXTRA, groupExchangeCards, restoreOrderDraft, switchReceive, type Draft, type DraftLine, type DraftRow } from "@/lib/order-draft";
+import { MAX_EXTRA, groupExchangeCards, pickOnlySizes, restoreOrderDraft, switchReceive, type Draft, type DraftLine, type DraftRow } from "@/lib/order-draft";
 
 // hidden: 학생 성별에 안 맞아 카드로는 안 보이고 교체 대상으로만 쓰는 품목
 type Season = "WINTER" | "SUMMER";
@@ -85,7 +85,7 @@ export function OrderCreateForm({ studentId, guardianId, products: catalog, name
   const supportedReceipts = new Set(all.filter((p) => p.sharedSupport && p.supported > 0)
     .map((p) => rows[p.id].receive));
   const products = all.filter((p) => !p.hidden && (p.supported > 0 ||
-    !supportedReceipts.has(p.purchaseOf ?? p.id) || Boolean(rows[p.id].skuId)));
+    !supportedReceipts.has(p.purchaseOf ?? p.id) || Boolean(rows[p.id].skuId && (rows[p.id].extra > 0 || rows[p.id].more.length > 0))));
 
   useEffect(() => {
     try {
@@ -98,7 +98,8 @@ export function OrderCreateForm({ studentId, guardianId, products: catalog, name
     setReady(true);
   }, [all, storageKey]);
 
-  function saveDraft(next: Draft) {
+  function saveDraft(changed: Draft) {
+    const next = { ...changed, rows: pickOnlySizes(all, changed.rows) };
     latestDraft.current = next;
     setDraft(next);
     try {
@@ -245,7 +246,7 @@ export function OrderCreateForm({ studentId, guardianId, products: catalog, name
       requestAnimationFrame(() => document.getElementById(`alteration-${blank.id}-${alteration?.id}`)?.focus());
       return setError(alteration && isLengthAlteration(alteration.name) ? `${receiving.name}의 ${alteration.name}은 총 길이를 인치(inch) 숫자로 적어주세요.` : `${receiving.name}의 수선 내용을 적어주세요.`);
     }
-    if (!items.length) return setError("주문할 품목의 사이즈를 선택해주세요.");
+    if (!items.length) return setError("주문할 품목의 사이즈와 수량을 선택해주세요.");
     if (bundleLimitMessage) return setError(bundleLimitMessage);
     if (staff) submitOrder();
     else openModal(notice.current);
@@ -341,7 +342,7 @@ export function OrderCreateForm({ studentId, guardianId, products: catalog, name
                         required={supported}
                         className={sizeSelectClass(hasSize)}
                       >
-                        <option value="">{recommendedSize ? `추천 ${recommendedSize}` : supported ? "선택" : "미선택"}</option>
+                        {r.skus.length !== 1 && <option value="">{recommendedSize ? `추천 ${recommendedSize}` : supported ? "선택" : "미선택"}</option>}
                         {r.skus.map((s) => <option key={s.id} value={s.id} className="text-gray-900">{s.size}{s.id === r.recommended ? " (추천)" : ""}</option>)}
                       </select>
                     </div>
