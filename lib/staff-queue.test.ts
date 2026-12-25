@@ -15,7 +15,7 @@ describe("inQueue", () => {
     expect(inQueue("handover", order())).toBe(true);
     expect(inQueue("handover", order({ items: [item({ receivedQty: 1 })] }))).toBe(false);
     expect(inQueue("handover", order({ items: [item({ stock: "RESERVED" })] }))).toBe(false);
-    expect(inQueue("handover", order({ items: [item({ nameTag: "IN_PROGRESS" })] }))).toBe(false);
+    expect(inQueue("handover", order({ items: [item({ nameTag: "PENDING" })] }))).toBe(true); // 명찰도 막지 않는다
     expect(inQueue("handover", order({ items: [item({ alteration: "IN_PROGRESS" })] }))).toBe(true); // 수선은 막지 않는다
   });
 

@@ -5,8 +5,8 @@ import { paymentSummary } from "@/lib/orders";
 import { RESERVED_STATUSES } from "@/lib/presentation";
 import { staffPaymentSchema } from "@/lib/schemas";
 
-// 결제 완료 기록(어드민): 카운터에서 받은 남은 금액을 결제 장부에 남긴다(학부모 확인 /pay 와 같은 장부).
-// 화면에서 본 금액(amount)이 그사이 바뀌었으면(품목 수정·학부모 확인) 거절한다.
+// 결제 완료 기록(어드민): 카운터에서 받은 남은 금액을 결제 장부에 남긴다.
+// 화면에서 본 금액(amount)이 그사이 바뀌었으면(품목 수정·다른 직원의 결제 기록) 거절한다.
 export const POST = adminHandler<{ id: string }>({ P2025: "주문을 찾을 수 없습니다." }, async (request, { id }, userId) => {
   const { method, amount } = staffPaymentSchema.parse(await readJson(request));
   await prisma.$transaction(async (tx) => {

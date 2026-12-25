@@ -23,10 +23,8 @@ export const stockLabel: Record<StockState, string> = { UNCHECKED: "확인 전",
 export const paymentStateLabel: Record<PaymentState, string> = { NONE: "결제 없음", BEFORE: "결제 전", AWAITING: "결제 대기", PAID: "결제 완료", REFUND: "환불 필요" };
 export const paymentVariant: Record<PaymentState, BadgeProps["variant"]> = { NONE: "default", BEFORE: "default", AWAITING: "warning", PAID: "success", REFUND: "error" };
 
-// 준비 완료 = 재고 있음 + 명찰 끝남(수선은 기록만 하고 준비·수령을 막지 않는다). 저장하지 않고 늘 계산한다(따로 저장하면 재고·작업과 어긋난다 — preparedQty 칸은 더 이상 읽지 않는다).
-const busyWork = (s: WorkStatus) => s === "PENDING" || s === "IN_PROGRESS";
-export const prepared = (i: { stock: StockState; nameTag: WorkStatus }) =>
-  i.stock === "IN_STOCK" && !busyWork(i.nameTag);
+// 준비 완료 = 재고 있음(수선·명찰은 기록만 하고 준비·수령을 막지 않는다). 저장하지 않고 늘 계산한다(따로 저장하면 재고와 어긋난다 — preparedQty 칸은 더 이상 읽지 않는다).
+export const prepared = (i: { stock: StockState }) => i.stock === "IN_STOCK";
 
 // 품목 준비 상태(결제와 따로): 출고 > 준비 완료 > 재고 확인 상태. 승인 전·취소면 없음.
 export function itemState(status: OrderStatus, item: { quantity: number; receivedQty: number; alteration: WorkStatus; nameTag: WorkStatus; stock: StockState }) {
@@ -78,4 +76,3 @@ export const byProduct = (a: Sortable, b: Sortable) =>
   || a.name.localeCompare(b.name, "ko", { numeric: true });
 export const patternLabel = (p: { name: string; gender: PatternGender; season: Season; part: GarmentPart }) => `${p.name} · ${partLabel[p.part]} · ${genderLabel[p.gender]} · ${seasonLabel[p.season]}`;
 export const workStatusLabel: Record<WorkStatus, string> = { NOT_REQUIRED: "없음", PENDING: "대기", IN_PROGRESS: "작업 중", DONE: "완료" };
-export const workVariant: Record<WorkStatus, BadgeProps["variant"]> = { NOT_REQUIRED: "default", PENDING: "warning", IN_PROGRESS: "info", DONE: "success" };

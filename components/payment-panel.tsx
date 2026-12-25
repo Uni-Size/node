@@ -12,7 +12,7 @@ type Entry = { id: string; amount: number; method: string; note: string | null; 
 const won = (n: number) => `${n.toLocaleString("ko-KR")}원`;
 const primary = "px-3 py-2 rounded-md bg-primary-900 text-white text-13 font-semibold whitespace-nowrap disabled:opacity-50";
 
-// 카운터에서 결제를 기록(또는 학부모의 결제 확인 내역을 조회)하고 환불을 기록한다.
+// 카운터에서 결제를 기록하고 환불을 기록한다.
 // 마지막 기록은 잘못 눌렀을 때 되돌릴 수 있다(화면 안에서 한 번 더 확인).
 export function PaymentPanel({ orderId, total, paid, balance, state, entries, revertable }: {
   orderId: string; total: number; paid: number; balance: number; state: PaymentState; entries: Entry[]; revertable: boolean;
@@ -60,7 +60,7 @@ export function PaymentPanel({ orderId, total, paid, balance, state, entries, re
       {state === "NONE" && <p className="mt-3 p-3 rounded-lg bg-gray-050 text-13 text-gray-700">0원 주문이에요(전부 나라 지원). <b>결제 단계 없이</b> 준비가 끝나면 바로 수령할 수 있어요.</p>}
       {state === "AWAITING" && (
         <div className="mt-3 flex flex-col gap-2">
-          <p className="text-13 text-gray-500">현장에서 결제를 받으면 <b>결제 완료 처리</b>를 눌러주세요. 학부모가 주문 화면에서 직접 확인해도 돼요.</p>
+          <p className="text-13 text-gray-500">현장에서 결제를 받으면 <b>결제 완료 처리</b>를 눌러주세요.</p>
           <div className="flex gap-2">
             <select value={payMethod} onChange={(e) => setPayMethod(e.target.value)} aria-label="결제 방법" className={selectClass.replace("w-full", "w-32")}>
               {PAYMENT_METHODS.map((m) => <option key={m}>{m}</option>)}

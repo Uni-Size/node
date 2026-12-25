@@ -117,7 +117,7 @@ export async function changeItem(tx: Prisma.TransactionClient, itemId: string, s
 
 // 주문에 품목 더하기(매장 수령) — 어드민·학부모 API가 같이 쓴다. 학교 판매 품목 중 학생 성별에 맞는 것만.
 // 같은 사이즈 줄이 있으면 그 줄 수량을 늘리고(재고 다시 확인·다시 준비), 수선·수령한 줄이면 거절한다(줄이 하나뿐이어야 해서).
-// 새 품목으로 결제할 차액이 생기면 학부모가 현장에서 추가 결제를 확인한다.
+// 새 품목으로 결제할 차액이 생기면 카운터에서 추가 결제를 받아 기록한다.
 // alterations: 학부모가 적은 수선(null이면 스태프 — 필수 수선은 내용 없이 수선 대기로 넣고 작업 칸에서 적는다).
 // 학부모는 주문할 때와 같이 필수 수선은 내용을 꼭 적고, 패턴에 없는 수선은 고를 수 없다.
 export async function addItem(tx: Prisma.TransactionClient, orderId: string, skuId: string, quantity: number, alterations: { id: string; note: string }[] | null) {
