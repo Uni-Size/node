@@ -24,7 +24,7 @@ export default async function SchoolDetailPage({ params, searchParams }: { param
   const [school, allProducts, patterns] = await Promise.all([
     prisma.school.findUnique({
       where: { id },
-      include: { products: { include: { product: { include: { _count: { select: { schools: true } }, pattern: { select: { id: true, name: true, part: true, season: true, gender: true, products: { select: { id: true, name: true } } } } } }, exchangesTo: { select: { toProductId: true } } }, orderBy: { product: { name: "asc" } } } },
+      include: { products: { include: { product: { include: { _count: { select: { schools: true } }, pattern: { select: { id: true, name: true, part: true, season: true, gender: true } } } }, exchangesTo: { select: { toProductId: true } } }, orderBy: { product: { name: "asc" } } } },
     }),
     prisma.product.findMany({ select: { id: true, name: true, category: true, itemType: true, pattern: { select: { part: true, season: true } } } }).then((ps) => ps.sort(byProduct)),
     addingRequested ? prisma.pattern.findMany({
@@ -48,7 +48,7 @@ export default async function SchoolDetailPage({ params, searchParams }: { param
     { key: "name", header: "품목", render: (sp) => <ProductCell product={sp.product} school={id} /> },
     // 이 학교 주문 화면에 보이는 학생 성별. 패턴 성별과 다를 때만(예: 공용 패턴 바지를 남학생에게만) 패턴 값을 덧붙인다
     { key: "gender", header: "성별", render: (sp) => <GenderCell gender={sp.gender} pattern={sp.product.pattern.gender} /> },
-    { key: "pattern", header: "패턴", render: (sp) => <PatternCell pattern={sp.product.pattern} productId={sp.productId} group={`school-product-${sp.productId}`} /> },
+    { key: "pattern", header: "패턴", render: (sp) => <PatternCell pattern={sp.product.pattern} /> },
     { key: "price", header: "가격(원)", render: (sp) => sp.price.toLocaleString("ko-KR") },
     { key: "supported", header: "지원", render: (sp) => {
       const key = policy.keyFor(sp.productId);
