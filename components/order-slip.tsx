@@ -77,16 +77,18 @@ export async function OrderSlip({ order, staff }: { order: SlipOrder; staff: boo
               화면 폭 기준(sm:)으로 칸을 줄이면 수량 칸이 "지원 N"보다 좁아져 글자가 틀어진다 → 학부모는 늘 좁은 화면 비율. */}
           <colgroup>
             {staff ? <>
-              <col className="w-[34%] sm:w-[46%]" />
+              <col className="w-[19%] sm:w-[32%]" />
               <col className="w-[12%] sm:w-[9%]" />
               <col className="w-[10%] sm:w-[8%]" />
+              <col className="w-[13%] sm:w-[14%]" />
               <col className="w-[11%] sm:w-[9%]" />
-              <col className="w-[17%] sm:w-[13%]" />
+              <col className="w-[20%] sm:w-[14%]" />
             </> : <>
               {/* 폭 360px 휴대폰(표 약 326px)에서도 수량 "지원 N"이 칸 안에 들어가는 비율 */}
-              <col className="w-[40%]" />
+              <col className="w-[30%]" />
               <col className="w-[16%]" />
-              <col className="w-[16%]" />
+              <col className="w-[14%]" />
+              <col className="w-[20%]" />
             </>}
             <col />
           </colgroup>
@@ -99,6 +101,7 @@ export async function OrderSlip({ order, staff }: { order: SlipOrder; staff: boo
                   <th scope="rowgroup" className={`${itemCell} text-14 text-gray-900`}>{seasonLabel[season]}</th>
                   <th scope="col" className={itemCell}>사이즈</th>
                   <th scope="col" className={itemCell}>수량</th>
+                  <th scope="col" className={itemCell}>명찰</th>
                   {staff && <th scope="col" className={itemCell}>예약</th>}
                   {staff && <th scope="col" className={itemCell}>금액</th>}
                   <th scope="col" className={itemCell}>비고</th>
@@ -113,21 +116,20 @@ export async function OrderSlip({ order, staff }: { order: SlipOrder; staff: boo
                         {!staff && i.alteration !== "NOT_REQUIRED" && i.alterationNote?.trim() && (
                           <small className="block whitespace-pre-line text-11 font-normal text-gray-600">{i.alterationNote}</small>
                         )}
-                        {i.nameTagAttachmentQty > 0 && (
-                          <small className="block text-11 font-medium text-gray-600">명찰 부착 {i.nameTagAttachmentQty}벌</small>
-                        )}
-                        {i.nameTag !== "NOT_REQUIRED" && i.nameTagAttachmentQty === 0 && (
-                          <small className="block text-11 font-medium text-gray-600">명찰 부착 신청</small>
-                        )}
-                        {unattachedQty > 0 && (i.nameTagAttachmentQty > 0 || i.nameTag === "NOT_REQUIRED") && (
-                          <small className="block text-11 font-normal text-gray-500">명찰 필수 · 미신청 {unattachedQty}벌</small>
-                        )}
                       </td>
                       <td className={`${itemCell} text-center`}>{i.sku.size}</td>
                       <td className={`${itemCell} text-center`}>
                         {/* 지원분이 있으면 위는 총 수량, 아래는 그중 지원 수량 */}
                         {i.supportedQty > 0 && <span className="mr-0.5 text-11 text-gray-500">총</span>}{i.quantity}
                         {i.supportedQty > 0 && <small className="block whitespace-nowrap text-11 text-primary-600">지원 {i.supportedQty}</small>}
+                      </td>
+                      <td className={`${itemCell} text-center text-12 break-keep`}>
+                        {i.nameTagAttachmentQty > 0 ? <span className="block">부착 {i.nameTagAttachmentQty}벌</span>
+                          : i.nameTag !== "NOT_REQUIRED" ? <span className="block">부착 신청</span>
+                          : unattachedQty === 0 && <span className="text-gray-400">-</span>}
+                        {unattachedQty > 0 && (i.nameTagAttachmentQty > 0 || i.nameTag === "NOT_REQUIRED") && (
+                          <small className="block text-11 text-gray-500">필수 미신청 {unattachedQty}벌</small>
+                        )}
                       </td>
                       {staff && <td className={`${itemCell} text-center text-12 break-keep`}>{itemState(order.status, i) === stockLabel.RESERVED && "입고 대기"}</td>}
                       {staff && <td className={`${itemCell} whitespace-nowrap`}>
