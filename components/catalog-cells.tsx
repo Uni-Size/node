@@ -2,7 +2,6 @@ import Link from "next/link";
 import type { GarmentPart, PatternGender } from "@prisma/client";
 import { genderLabel, partLabel } from "@/lib/presentation";
 import { GenderBadge } from "@/components/ui/Badge";
-import { ProductList } from "@/components/link-list";
 
 // 기준 정보 표(품목 목록·학교 상세·패턴 목록)에서 같이 쓰는 칸들. 계절·성별 배지는 components/ui/Badge.
 
@@ -26,24 +25,12 @@ export function GenderCell({ gender, pattern }: { gender: PatternGender; pattern
   );
 }
 
-// 패턴 칸: '부위 / 패턴 이름'(이름은 패턴 수정으로, 성별은 따로 칸), 같은 패턴을 쓰는 다른 품목 상자(2개 + '외 N').
-// productId: 지금 줄의 품목(상자에서 뺀다). showSiblings=false면 상자를 숨긴다(이미 이 패턴으로 거른 목록 등).
-// group: 같은 줄의 다른 목록(예: 판매 학교)과 드롭다운을 함께 열 때.
-export function PatternCell({ pattern: p, productId, showSiblings = true, group }: {
-  pattern: { id: string; name: string; part: GarmentPart; products: { id: string; name: string }[] };
-  productId: string;
-  showSiblings?: boolean;
-  group?: string;
-}) {
-  const siblings = p.products.filter(({ id }) => id !== productId);
+// 패턴 칸: '부위 / 패턴 이름'(이름은 패턴 수정으로, 성별은 따로 칸). 같은 패턴을 쓰는 품목은 패턴 목록에서 본다.
+export function PatternCell({ pattern: p }: { pattern: { id: string; name: string; part: GarmentPart } }) {
   return (
-    // 부위 / 패턴 이름 한 줄 + 같은 패턴 품목 상자(제목 없이)로 칸을 작게 쓴다
-    <div className="flex flex-col items-center gap-1 whitespace-nowrap">
-      <span className="text-13">
-        <span className="text-gray-500">{partLabel[p.part]} / </span>
-        <Link href={`/admin/catalog/patterns?edit=${p.id}`} title={`${p.name} 패턴 수정`} className="hover:text-primary-600 hover:underline">{p.name}</Link>
-      </span>
-      {showSiblings && siblings.length > 0 && <ProductList products={siblings} group={group} />}
-    </div>
+    <span className="whitespace-nowrap text-13">
+      <span className="text-gray-500">{partLabel[p.part]} / </span>
+      <Link href={`/admin/catalog/patterns?edit=${p.id}`} title={`${p.name} 패턴 수정`} className="hover:text-primary-600 hover:underline">{p.name}</Link>
+    </span>
   );
 }

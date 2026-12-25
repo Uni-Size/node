@@ -1,6 +1,5 @@
 import { notFound, redirect } from "next/navigation";
 import { Check, CreditCard, Package, Shirt } from "lucide-react";
-import { CustomerPaymentConfirmation } from "@/components/customer-payment-confirmation";
 import { CustomerPickupConfirmation } from "@/components/customer-pickup-confirmation";
 import { AutoRefresh } from "@/components/auto-refresh";
 import { OrderApprovalRefresh } from "@/components/order-approval-refresh";
@@ -50,7 +49,7 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
   const isReady = isApproved && order.items.length > 0
     && order.items.every((item) => item.receivedQty >= item.quantity || readyToHand(item));
   const done = order.status === "RECEIVED";
-  const { state: pay, balance: due, paid: recordedAmount } = paymentSummary(order);
+  const { state: pay } = paymentSummary(order);
   const paid = settled(pay);
   const awaitingPay = isApproved && !done && pay === "AWAITING";
   const openPickupItems = order.items.filter((item) => item.fulfillment === "PICKUP" && item.receivedQty < item.quantity);
@@ -62,7 +61,7 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
 
   const steps: { label: string; sub: string; state: StepState; Icon: typeof Check }[] = [
     { label: "주문 확정", sub: confirmedDate.toLocaleDateString("ko-KR", { month: "long", day: "numeric" }), state: isApproved ? "done" : "active", Icon: Check },
-    { label: "결제", sub: !isApproved ? "승인 후" : paid ? (pay === "NONE" ? "지원" : "완료") : awaitingPay ? `${due.toLocaleString("ko-KR")}원` : "결제 전", state: isApproved && paid ? "done" : awaitingPay ? "active" : "todo", Icon: CreditCard },
+    { label: "결제", sub: !isApproved ? "승인 후" : paid ? (pay === "NONE" ? "지원" : "완료") : awaitingPay ? "결제 대기" : "결제 전", state: isApproved && paid ? "done" : awaitingPay ? "active" : "todo", Icon: CreditCard },
     { label: "상품 준비", sub: isReady ? "완료" : isApproved ? "진행 중" : "준비 전", state: isReady ? "done" : isApproved ? "active" : "todo", Icon: Package },
     { label: "수령 가능", sub: done ? "수령 완료" : canPickUp ? "수령 가능" : "준비 전", state: done ? "done" : canPickUp ? "active" : "todo", Icon: Shirt },
   ];
@@ -88,11 +87,8 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
       {isApproved && !done && <AutoRefresh seconds={10} />}
       {awaitingPay && (
         <section className="mt-2.5 bg-white p-6 border-l-4 border-primary-500">
-          <b className="text-16 font-bold text-gray-900">결제 카운터에서 {due.toLocaleString("ko-KR")}원을 결제해주세요.</b>
+          <b className="text-16 font-bold text-gray-900">카운터에서 결제를 진행해주세요.</b>
           <p className="mt-2 text-13 leading-relaxed text-gray-500 break-keep">직원에게 주문번호 <b className="text-gray-900">{order.orderNumber}</b>를 보여주고, 아래 주문서의 품목, 사이즈, 수량과 수선·명찰 내역을 함께 확인해주세요.</p>
-          {isOwner
-            ? <CustomerPaymentConfirmation orderId={order.id} amount={due} paid={recordedAmount} />
-            : <p className="mt-4 text-13 text-gray-600">결제 완료는 주문한 학부모 계정에서 확인할 수 있어요.</p>}
         </section>
       )}
       {(canPickUp || hasReservations || waitingForPickup) && (

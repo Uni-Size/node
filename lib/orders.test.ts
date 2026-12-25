@@ -35,7 +35,7 @@ describe("성별별 품목 카드", () => {
 
 describe("당일 넘겨줄 품목", () => {
   const item = { stock: "IN_STOCK" as const, alteration: "NOT_REQUIRED" as const, nameTag: "NOT_REQUIRED" as const, receivedQty: 0, quantity: 2 };
-  it("재고 있음 + 작업 끝남 + 미수령만", () => {
+  it("재고 있음 + 미수령만", () => {
     expect(readyToHand(item)).toBe(true);
     expect(readyToHand({ ...item, stock: "RESERVED" })).toBe(false);
     expect(readyToHand({ ...item, receivedQty: 2 })).toBe(false);
@@ -52,10 +52,10 @@ describe("주문 품목 준비 상태 표시", () => {
     expect(itemState("APPROVED", item)).toBe("확인 전");
     expect(itemState("PREPARING", { ...item, stock: "RESERVED" })).toBe("예약");
   });
-  it("수선이 재고보다, 준비 완료가 수선보다 먼저", () => {
+  it("재고가 있으면 수선·명찰과 상관없이 준비 완료", () => {
     expect(itemState("PREPARING", { ...item, stock: "IN_STOCK", alteration: "IN_PROGRESS" })).toBe("준비 완료"); // 수선은 준비를 막지 않는다
     expect(itemState("READY", { ...item, stock: "IN_STOCK", alteration: "DONE" })).toBe("준비 완료");
-    expect(itemState("PREPARING", { ...item, stock: "IN_STOCK", nameTag: "PENDING" })).toBe("재고 있음");
+    expect(itemState("PREPARING", { ...item, stock: "IN_STOCK", nameTag: "PENDING" })).toBe("준비 완료"); // 명찰도 막지 않는다
   });
   it("수령하면 출고", () => expect(itemState("RECEIVED", { ...item, receivedQty: 2 })).toBe("출고"));
 });
@@ -97,21 +97,28 @@ describe("altered", () => {
 
 describe("initialStock", () => {
   it("하복은 전부 예약, 동복은 재고 확인 전", () => {
-    expect(initialStock("SUMMER")).toBe("RESERVED");
-    expect(initialStock("WINTER")).toBe("UNCHECKED");
+    expect(initialStock("SUMMER", "청주고등학교", "셔츠")).toBe("RESERVED");
+    expect(initialStock("WINTER", "청주고등학교", "셔츠")).toBe("UNCHECKED");
+  });
+  it("미출고 학교는 동복도 예약, 출고된 학교는 재고 확인 전", () => {
+    for (const s of ["경덕중학교", "용성중학교", "율량중학교", "세광중학교", "산남중학교", "세광고등학교"]) expect(initialStock("WINTER", s, "자켓"), s).toBe("RESERVED");
+    for (const s of ["청주중앙여자중학교", "생명중학교", "청주고등학교"]) expect(initialStock("WINTER", s, "자켓"), s).toBe("UNCHECKED");
+  });
+  it("가경중은 카라티만 예약", () => {
+    expect(initialStock("WINTER", "가경중학교", "카라긴팔티")).toBe("RESERVED");
+    expect(initialStock("WINTER", "가경중학교", "후드")).toBe("UNCHECKED");
   });
 });
 
 describe("prepared(준비 완료 계산)", () => {
   const item = { stock: "IN_STOCK" as const, alteration: "NOT_REQUIRED" as const, nameTag: "NOT_REQUIRED" as const };
-  it("재고 있음 + 작업 없음/끝남이면 준비 완료", () => {
+  it("재고 있음이면 준비 완료", () => {
     expect(prepared(item)).toBe(true);
-    expect(prepared({ ...item, nameTag: "DONE" })).toBe(true);
+    expect(prepared({ ...item, nameTag: "IN_PROGRESS" } as never)).toBe(true);
   });
-  it("확인 전·예약이거나 명찰이 남으면 준비 안 됨", () => {
+  it("확인 전·예약이면 준비 안 됨", () => {
     expect(prepared({ ...item, stock: "UNCHECKED" })).toBe(false);
     expect(prepared({ ...item, stock: "RESERVED" })).toBe(false);
-    expect(prepared({ ...item, nameTag: "IN_PROGRESS" })).toBe(false);
   });
 });
 

@@ -5,7 +5,7 @@ import { RESERVED_STATUSES } from "@/lib/presentation";
 import { stockSchema } from "@/lib/schemas";
 
 // 스태프 재고 확인: 매장에 있으면 재고 있음, 없으면 예약(입고 대기 — 예약 현황에서 발주 수량으로 센다).
-// 입고되면 다시 재고 있음으로. 재고 있음이고 수선·명찰이 끝났으면 바로 준비 완료, 예약으로 바꾸면 준비 완료가 풀린다.
+// 입고되면 다시 재고 있음으로. 재고 있음이면 바로 준비 완료, 예약으로 바꾸면 준비 완료가 풀린다.
 export const POST = adminHandler<{ id: string }>({ P2025: "주문 품목을 찾을 수 없습니다." }, async (request, { id }, userId) => {
   const { stock } = stockSchema.parse(await readJson(request));
   await prisma.$transaction(async (tx) => {

@@ -7,7 +7,7 @@ import { DeliveryAddressInput } from "@/components/delivery-address-input";
 import { GenderBadge } from "@/components/ui/Badge";
 
 // 매장에서 쓰던 종이 송장(학교·이름·연락처 + 동복/하복 품목표: 사이즈·수량·예약·비고)을 화면으로 옮긴 것.
-// 어드민과 학생 주문 화면이 같이 쓴다. 학생에게는 예약·출고 칸과 키·몸무게를 보이지 않는다.
+// 어드민과 학생 주문 화면이 같이 쓴다. 학생에게는 금액, 예약·출고 칸과 키·몸무게를 보이지 않는다.
 export const slipInclude = {
   student: { include: { school: { select: { id: true, name: true } } } },
   payments: { select: { amount: true } },
@@ -36,6 +36,8 @@ export async function OrderSlip({ order, staff }: { order: SlipOrder; staff: boo
   const bundleAmount = nameTagBundleTotal(order);
   const attachmentAmount = order.items.reduce((sum, item) => sum + nameTagAttachmentTotal(item), 0);
   const hasNameTagPurchase = order.nameTagBundleQty > 0;
+  const attachItems = order.items.filter((i) => i.nameTagAttachmentQty > 0 || i.nameTag !== "NOT_REQUIRED");
+  const showNameTags = hasNameTagPurchase || attachItems.length > 0 || order.items.some((i) => i.nameTagRequired);
   const bringNameTags = !hasNameTagPurchase && attachmentAmount > 0;
 
   const note = (i: SlipOrder["items"][number]) => [
@@ -77,17 +79,18 @@ export async function OrderSlip({ order, staff }: { order: SlipOrder; staff: boo
               화면 폭 기준(sm:)으로 칸을 줄이면 수량 칸이 "지원 N"보다 좁아져 글자가 틀어진다 → 학부모는 늘 좁은 화면 비율. */}
           <colgroup>
             {staff ? <>
-              <col className="w-[34%] sm:w-[46%]" />
+              <col className="w-[19%] sm:w-[32%]" />
               <col className="w-[12%] sm:w-[9%]" />
               <col className="w-[10%] sm:w-[8%]" />
+              <col className="w-[13%] sm:w-[14%]" />
               <col className="w-[11%] sm:w-[9%]" />
-              <col className="w-[17%] sm:w-[13%]" />
+              <col className="w-[20%] sm:w-[14%]" />
             </> : <>
-              {/* 폭 360px 휴대폰(표 약 326px)에서도 수량 "지원 N"·금액 "164,000원"이 칸 안에 들어가는 비율 */}
-              <col className="w-[28%]" />
-              <col className="w-[12%]" />
+              {/* 폭 360px 휴대폰(표 약 326px)에서도 수량 "지원 N"이 칸 안에 들어가는 비율 */}
+              <col className="w-[30%]" />
+              <col className="w-[16%]" />
               <col className="w-[14%]" />
-              <col className="w-[25%]" />
+              <col className="w-[20%]" />
             </>}
             <col />
           </colgroup>
@@ -100,28 +103,20 @@ export async function OrderSlip({ order, staff }: { order: SlipOrder; staff: boo
                   <th scope="rowgroup" className={`${itemCell} text-14 text-gray-900`}>{seasonLabel[season]}</th>
                   <th scope="col" className={itemCell}>사이즈</th>
                   <th scope="col" className={itemCell}>수량</th>
+                  <th scope="col" className={`${itemCell} break-keep`}>명찰 부착 안내</th>
                   {staff && <th scope="col" className={itemCell}>예약</th>}
-                  <th scope="col" className={itemCell}>금액</th>
+                  {staff && <th scope="col" className={itemCell}>금액</th>}
                   <th scope="col" className={itemCell}>비고</th>
                 </tr>
                 {items.map((i) => {
                   const attachmentFee = nameTagAttachmentTotal(i);
-                  const unattachedQty = i.nameTagRequired ? i.quantity - i.nameTagAttachmentQty : 0;
                   return (
                     <tr key={i.id} className="align-middle border-b border-gray-200 last:border-gray-300">
                       <td className={`${itemCell} font-semibold [overflow-wrap:anywhere]`}>
                         {i.sku.product.name}
+                        {i.nameTagRequired && <small className="block text-11 font-medium text-gray-600">명찰 필수</small>}
                         {!staff && i.alteration !== "NOT_REQUIRED" && i.alterationNote?.trim() && (
                           <small className="block whitespace-pre-line text-11 font-normal text-gray-600">{i.alterationNote}</small>
-                        )}
-                        {i.nameTagAttachmentQty > 0 && (
-                          <small className="block text-11 font-medium text-gray-600">명찰 부착 {i.nameTagAttachmentQty}벌</small>
-                        )}
-                        {i.nameTag !== "NOT_REQUIRED" && i.nameTagAttachmentQty === 0 && (
-                          <small className="block text-11 font-medium text-gray-600">명찰 부착 신청</small>
-                        )}
-                        {unattachedQty > 0 && (i.nameTagAttachmentQty > 0 || i.nameTag === "NOT_REQUIRED") && (
-                          <small className="block text-11 font-normal text-gray-500">명찰 필수 · 미신청 {unattachedQty}벌</small>
                         )}
                       </td>
                       <td className={`${itemCell} text-center`}>{i.sku.size}</td>
@@ -130,11 +125,15 @@ export async function OrderSlip({ order, staff }: { order: SlipOrder; staff: boo
                         {i.supportedQty > 0 && <span className="mr-0.5 text-11 text-gray-500">총</span>}{i.quantity}
                         {i.supportedQty > 0 && <small className="block whitespace-nowrap text-11 text-primary-600">지원 {i.supportedQty}</small>}
                       </td>
+                      <td className={`${itemCell} text-center text-12 break-keep`}>
+                        {/* 몇 벌인지는 아래 명찰 표의 부착 신청에 나온다 */}
+                        {attachItems.includes(i) ? "명찰 부착" : <span className="text-gray-500">{i.nameTagRequired ? "미신청" : "-"}</span>}
+                      </td>
                       {staff && <td className={`${itemCell} text-center text-12 break-keep`}>{itemState(order.status, i) === stockLabel.RESERVED && "입고 대기"}</td>}
-                      <td className={`${itemCell} whitespace-nowrap`}>
+                      {staff && <td className={`${itemCell} whitespace-nowrap`}>
                         {won((i.quantity - i.supportedQty) * i.unitPrice + attachmentFee)}
                         {attachmentFee > 0 && <small className="block whitespace-normal text-11 text-gray-500">부착 {won(attachmentFee)} 포함</small>}
-                      </td>
+                      </td>}
                       <td className={`${itemCell} text-center text-12 text-gray-600 break-keep`}>{note(i)}</td>
                     </tr>
                   );
@@ -145,32 +144,36 @@ export async function OrderSlip({ order, staff }: { order: SlipOrder; staff: boo
         </table>
       )}
 
-      {hasNameTagPurchase && (
-        <table aria-label="명찰 구매 내역" className="w-full border-collapse">
-          <thead className="border-y border-gray-300 bg-gray-050 text-12 text-gray-600">
+      {showNameTags && (
+        <table aria-label="명찰 구입·부착 내역" className="w-full border-collapse border-b border-gray-300">
+          <tbody className="[&_th]:border-r [&_tr+tr>*]:border-t">
             <tr>
-              <th scope="col" className={`${cell} text-14 text-gray-900`}>명찰</th>
-              <th scope="col" className={`${cell} w-28`}>수량</th>
-              <th scope="col" className={`${cell} w-20`}>금액</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr>
-              <th scope="row" className={`${cell} font-medium`}>묶음 구매</th>
+              <th scope="row" className={label}>명찰 구입</th>
               <td className={cell}>
-                {order.nameTagBundleQty}묶음
-                <small className="block text-11 text-gray-500">총 {order.nameTagBundleQty * order.nameTagBundleSize}개</small>
+                {hasNameTagPurchase
+                  ? <><b>총 {order.nameTagBundleQty * order.nameTagBundleSize}개</b> <span className="text-12 text-gray-500">({order.nameTagBundleSize}개 × {order.nameTagBundleQty}묶음)</span></>
+                  : "구입 안 함"}
+                {staff && hasNameTagPurchase && <span className="ml-2 whitespace-nowrap">{won(bundleAmount)}</span>}
               </td>
-              <td className={`${cell} whitespace-nowrap`}>{won(bundleAmount)}</td>
+            </tr>
+            <tr>
+              <th scope="row" className={label}>부착 신청</th>
+              <td className={`${cell} break-keep`}>
+                {attachItems.length === 0 ? "신청 없음" : (
+                  <ul>
+                    {attachItems.map((i) => <li key={i.id}>{i.sku.product.name}{i.nameTagAttachmentQty > 0 && <b> {i.nameTagAttachmentQty}벌</b>}</li>)}
+                  </ul>
+                )}
+              </td>
             </tr>
           </tbody>
         </table>
       )}
 
-      <footer className="px-3 py-2.5 space-y-1 text-13 text-gray-600">
+      <footer className="empty:hidden px-3 py-2.5 space-y-1 text-13 text-gray-600">
         {bringNameTags && <p className="break-keep">부착에 사용할 명찰은 매장에 가져와 주세요.</p>}
         {addressEditable && <DeliveryAddressInput orderId={order.id} address={order.deliveryAddress} />}
-        <p className="flex justify-between pt-1.5 border-t border-gray-200 text-14 font-semibold text-gray-900"><span>결제 금액</span><span>{won(total - support + bundleAmount + attachmentAmount)}</span></p>
+        {staff && <p className="flex justify-between pt-1.5 border-t border-gray-200 text-14 font-semibold text-gray-900"><span>결제 금액</span><span>{won(total - support + bundleAmount + attachmentAmount)}</span></p>}
         {!addressEditable && hasDelivery && order.deliveryAddress && <p className="break-keep">배송지 {order.deliveryAddress}</p>}
       </footer>
     </article>

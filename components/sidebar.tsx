@@ -1,10 +1,12 @@
 'use client';
 
+import { useEffect } from "react";
 import Link from "next/link";
-import { usePathname, useSearchParams } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { BarChart3, Box, ClipboardCheck, ClipboardList, CreditCard, School, Scissors, Settings, Shirt, Tag, TrendingUp, Truck, UserCheck, Users } from "lucide-react";
 import { Brand } from "@/components/brand";
 import { Badge } from "@/components/ui/Badge";
+import { lastListHref, rememberList } from "@/lib/last-list";
 
 // 메뉴는 쓰임새별로 묶는다. URL도 같은 묶음을 따른다(/admin/stock/…, /admin/catalog/…).
 // 아직 화면이 없는 메뉴는 원본처럼 /admin으로 보내고, 활성 표시는 하지 않는다(soon).
@@ -46,8 +48,15 @@ const item = (active: boolean) =>
 
 // badges: 메뉴 이름 → 처리 대기 건수(입장 대기 학생, 스태프 대기열)
 export function Sidebar({ user, badges }: { user: { name: string; role: "ADMIN" | "STAFF" | "CUSTOMER" }; badges: Record<string, number> }) {
-  const active = activeHref(usePathname());
-  const school = useSearchParams().get("school");
+  const router = useRouter();
+  const pathname = usePathname();
+  const params = useSearchParams();
+  const active = activeHref(pathname);
+  const school = params.get("school");
+  // 메뉴에 있는 화면(목록)을 볼 때마다 주소를 기억한다 — 상세에서 돌아올 때 검색 조건을 되살린다(lib/last-list)
+  useEffect(() => {
+    if (pathname === active) rememberList(pathname, params.toString());
+  }, [pathname, active, params]);
   return (
     <aside className="fixed top-2 bottom-2 left-0 w-50 hidden sm:flex flex-col gap-6 pl-3 pr-2 py-5 bg-primary-050 border border-primary-100 rounded-r-lg shadow-sm">
       <Link href="/admin" className="px-2.5"><Brand small /></Link>
@@ -56,7 +65,14 @@ export function Sidebar({ user, badges }: { user: { name: string; role: "ADMIN" 
           <div key={title}>
             <p className="px-2.5 mb-1 text-11 font-semibold text-gray-400">{title}</p>
             {items.map(({ href, label, Icon, soon }) => (
-              <Link key={label} href={keepSchool && school && !soon ? `${href}?school=${encodeURIComponent(school)}` : href} aria-current={!soon && active === href ? "page" : undefined} className={item(!soon && active === href)}>
+              <Link key={label} href={keepSchool && school && !soon ? `${href}?school=${encodeURIComponent(school)}` : href} aria-current={!soon && active === href ? "page" : undefined}
+                onClick={(e) => {
+                  // 상세에서 그 목록 메뉴를 누르면 보던 검색 조건으로. 목록에서 다시 누르면 조건을 비운다.
+                  const to = lastListHref(href);
+                  if (active !== href || pathname === href || to === href || e.metaKey || e.ctrlKey || e.shiftKey) return;
+                  e.preventDefault();
+                  router.push(to);
+                }} className={item(!soon && active === href)}>
                 <Icon className="w-4.5 h-4.5 shrink-0" />
                 {label}
                 {(badges[label] ?? 0) > 0 && <span className="ml-auto"><Badge variant="warning" size="small">{badges[label]}</Badge></span>}

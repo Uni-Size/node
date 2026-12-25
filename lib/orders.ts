@@ -69,7 +69,15 @@ export async function resplitSupport(tx: Prisma.TransactionClient, orderId: stri
 
 // 품목이 들어오거나 바뀔 때의 재고 상태: 하복은 측정 기간에 매장 재고가 없어 전부 예약(입고 대기)으로 건다.
 // 동복은 확인 전으로 두고, 스태프가 재고 있음·없음 · 예약 중 하나를 꼭 골라야 준비할 수 있다.
-export const initialStock = (season: Season): StockState => (season === "SUMMER" ? "RESERVED" : "UNCHECKED");
+// 단, 아직 출고되지 않은 학교(품목)는 동복도 바로 예약으로 건다.
+// ponytail: 미출고 학교를 이름으로 하드코딩(2026-12-25 기준). 출고되면 줄을 지우고 배포한다. 자주 바뀌면 학교 설정으로 옮길 것.
+// 값: 미출고 품목인지(itemType = 품목 종류). 학교 이름은 앞부분만 맞춘다("경덕중학교"·"경덕중" 모두).
+const UNSHIPPED: Record<string, (itemType: string) => boolean> = {
+  경덕중: () => true, 용성중: () => true, 율량중: () => true, 세광중: () => true, 산남중: () => true, 세광고: () => true,
+  가경중: (itemType) => itemType.startsWith("카라"), // 카라티만
+};
+export const initialStock = (season: Season, school: string, itemType: string): StockState =>
+  season === "SUMMER" || Object.entries(UNSHIPPED).some(([name, unshipped]) => school.startsWith(name) && unshipped(itemType)) ? "RESERVED" : "UNCHECKED";
 
 // 품목·재고·작업이 바뀌면 주문 상태를 맞춘다: 수령 가능인데 준비 안 된 줄이 생기면 준비 중으로,
 // 승인·준비 중인데 줄이 모두 준비됐으면 수령 가능으로, 승인인데 하나라도 준비됐으면 준비 중으로, 일부 수령인데 남은 줄이 없으면 수령 완료로.
@@ -97,7 +105,7 @@ export const statusAfterUnreceive = (items: { quantity: number; receivedQty: num
 // 바꾸면 그 줄은 재고를 다시 확인하고 준비해야 하고(확인 전·준비 해제), 지원 수량을 다시 나눈 뒤 주문 상태를 맞춘다.
 // 수선이 들어간 줄은 교환·환불 불가.
 export async function changeItem(tx: Prisma.TransactionClient, itemId: string, skuId: string, quantity: number) {
-  const item = await tx.orderItem.findUnique({ where: { id: itemId }, select: { orderId: true, skuId: true, quantity: true, receivedQty: true, alteration: true, nameTag: true, nameTagAttachmentQty: true, sku: { select: { productId: true } }, order: { select: { status: true, _count: { select: { items: true } } } } } });
+  const item = await tx.orderItem.findUnique({ where: { id: itemId }, select: { orderId: true, skuId: true, quantity: true, receivedQty: true, alteration: true, nameTag: true, nameTagAttachmentQty: true, sku: { select: { productId: true } }, order: { select: { status: true, student: { select: { school: { select: { name: true } } } }, _count: { select: { items: true } } } } } });
   if (!item) throw new ApiError(404, "주문 품목을 찾을 수 없습니다.");
   if (!EDITABLE_STATUSES.includes(item.order.status)) throw new ApiError(409, "수령 완료·취소된 주문은 고칠 수 없습니다.");
   if (item.receivedQty > 0) throw new ApiError(409, "이미 받아간 품목은 고칠 수 없습니다.");
@@ -106,9 +114,9 @@ export async function changeItem(tx: Prisma.TransactionClient, itemId: string, s
     if (item.order._count.items === 1) throw new ApiError(400, "마지막 품목은 지울 수 없습니다. 주문을 취소해주세요.");
     await tx.orderItem.delete({ where: { id: itemId } });
   } else {
-    const sku = await tx.sku.findUnique({ where: { id: skuId }, select: { productId: true, product: { select: { pattern: { select: { season: true } } } } } });
+    const sku = await tx.sku.findUnique({ where: { id: skuId }, select: { productId: true, product: { select: { itemType: true, pattern: { select: { season: true } } } } } });
     if (sku?.productId !== item.sku.productId) throw new ApiError(400, "같은 품목의 사이즈로만 바꿀 수 있습니다.");
-    await tx.orderItem.update({ where: { id: itemId }, data: { skuId, quantity, stock: initialStock(sku.product.pattern.season), nameTagAttachmentQty: Math.min(quantity, item.nameTagAttachmentQty) } });
+    await tx.orderItem.update({ where: { id: itemId }, data: { skuId, quantity, stock: initialStock(sku.product.pattern.season, item.order.student.school.name, sku.product.itemType), nameTagAttachmentQty: Math.min(quantity, item.nameTagAttachmentQty) } });
   }
   await resplitSupport(tx, item.orderId);
   await syncOrderProgress(tx, item.orderId);
@@ -117,15 +125,15 @@ export async function changeItem(tx: Prisma.TransactionClient, itemId: string, s
 
 // 주문에 품목 더하기(매장 수령) — 어드민·학부모 API가 같이 쓴다. 학교 판매 품목 중 학생 성별에 맞는 것만.
 // 같은 사이즈 줄이 있으면 그 줄 수량을 늘리고(재고 다시 확인·다시 준비), 수선·수령한 줄이면 거절한다(줄이 하나뿐이어야 해서).
-// 새 품목으로 결제할 차액이 생기면 학부모가 현장에서 추가 결제를 확인한다.
+// 새 품목으로 결제할 차액이 생기면 카운터에서 추가 결제를 받아 기록한다.
 // alterations: 학부모가 적은 수선(null이면 스태프 — 필수 수선은 내용 없이 수선 대기로 넣고 작업 칸에서 적는다).
 // 학부모는 주문할 때와 같이 필수 수선은 내용을 꼭 적고, 패턴에 없는 수선은 고를 수 없다.
 export async function addItem(tx: Prisma.TransactionClient, orderId: string, skuId: string, quantity: number, alterations: { id: string; note: string }[] | null) {
   const order = await tx.order.findUnique({ where: { id: orderId }, select: { status: true, student: { select: { schoolId: true, gender: true } } } });
   if (!order) throw new ApiError(404, "주문을 찾을 수 없습니다.");
   if (!EDITABLE_STATUSES.includes(order.status)) throw new ApiError(409, "수령 완료·취소된 주문에는 품목을 더할 수 없습니다.");
-  const sku = await tx.sku.findUnique({ where: { id: skuId }, select: { productId: true, product: { select: { pattern: { select: { season: true, alterations: { select: { alterationTypeId: true, required: true, alterationType: { select: { name: true } } }, orderBy: { alterationType: { name: "asc" } } } } } } } } });
-  const sp = sku && await tx.schoolProduct.findUnique({ where: { schoolId_productId: { schoolId: order.student.schoolId, productId: sku.productId } }, select: { price: true, gender: true, nameTagRequired: true, school: { select: { nameTagsEnabled: true } } } });
+  const sku = await tx.sku.findUnique({ where: { id: skuId }, select: { productId: true, product: { select: { itemType: true, pattern: { select: { season: true, alterations: { select: { alterationTypeId: true, required: true, alterationType: { select: { name: true } } }, orderBy: { alterationType: { name: "asc" } } } } } } } } });
+  const sp = sku && await tx.schoolProduct.findUnique({ where: { schoolId_productId: { schoolId: order.student.schoolId, productId: sku.productId } }, select: { price: true, gender: true, nameTagRequired: true, school: { select: { name: true, nameTagsEnabled: true } } } });
   if (!sku || !sp) throw new ApiError(400, "이 학생에게 판매할 수 없는 품목입니다.");
   if (!visibleTo(sp.gender, order.student.gender)) {
     const products = await tx.schoolProduct.findMany({
@@ -145,16 +153,17 @@ export async function addItem(tx: Prisma.TransactionClient, orderId: string, sku
   const work = notes.length ? { alteration: "PENDING" as const, alterationNote: notes.join(", ") } : patternAlts.some((a) => a.required) ? { alteration: "PENDING" as const } : {};
 
   const nameTagRequired = sp.school.nameTagsEnabled && sp.nameTagRequired;
+  const stock = initialStock(sku.product.pattern.season, sp.school.name, sku.product.itemType);
   const same = await tx.orderItem.findUnique({ where: { orderId_skuId_fulfillment: { orderId, skuId, fulfillment: "PICKUP" } }, select: { id: true, quantity: true, receivedQty: true, alteration: true, nameTag: true } });
   let id: string;
   if (same) {
     if (lineLocked(same) || altered(same)) throw new ApiError(409, "같은 사이즈 품목을 이미 수선했거나 받아갔습니다. 다른 사이즈로 더하거나 매장에 문의해주세요.");
     if (same.quantity + quantity > 20) throw new ApiError(400, "한 줄 수량은 20개까지입니다.");
     // ponytail: 같은 줄에 합칠 때 새로 적은 수선 내용은 버리고 기존 줄 내용을 쓴다. 줄마다 수선이 달라야 하면 수선을 줄이 아닌 벌 단위로 나눈다.
-    await tx.orderItem.update({ where: { id: same.id }, data: { quantity: same.quantity + quantity, stock: initialStock(sku.product.pattern.season) } });
+    await tx.orderItem.update({ where: { id: same.id }, data: { quantity: same.quantity + quantity, stock } });
     id = same.id;
   } else {
-    id = (await tx.orderItem.create({ data: { orderId, skuId, quantity, unitPrice: sp.price, nameTagRequired, stock: initialStock(sku.product.pattern.season), ...work } })).id;
+    id = (await tx.orderItem.create({ data: { orderId, skuId, quantity, unitPrice: sp.price, nameTagRequired, stock, ...work } })).id;
   }
   await resplitSupport(tx, orderId);
   await syncOrderProgress(tx, orderId);
