@@ -110,7 +110,6 @@ export async function OrderSlip({ order, staff }: { order: SlipOrder; staff: boo
                 </tr>
                 {items.map((i) => {
                   const attachmentFee = nameTagAttachmentTotal(i);
-                  const unattachedQty = i.nameTagRequired ? i.quantity - i.nameTagAttachmentQty : 0;
                   return (
                     <tr key={i.id} className="align-middle border-b border-gray-200 last:border-gray-300">
                       <td className={`${itemCell} font-semibold [overflow-wrap:anywhere]`}>
@@ -127,12 +126,8 @@ export async function OrderSlip({ order, staff }: { order: SlipOrder; staff: boo
                         {i.supportedQty > 0 && <small className="block whitespace-nowrap text-11 text-primary-600">지원 {i.supportedQty}</small>}
                       </td>
                       <td className={`${itemCell} text-center text-12 break-keep`}>
-                        {i.nameTagAttachmentQty > 0 ? <span className="block">부착 {i.nameTagAttachmentQty}벌</span>
-                          : i.nameTag !== "NOT_REQUIRED" ? <span className="block">부착 신청</span>
-                          : unattachedQty === 0 && <span className="text-gray-400">-</span>}
-                        {unattachedQty > 0 && (i.nameTagAttachmentQty > 0 || i.nameTag === "NOT_REQUIRED") && (
-                          <small className="block text-11 text-gray-500">미신청 {unattachedQty}벌</small>
-                        )}
+                        {/* 몇 벌인지는 아래 명찰 표의 부착 신청에 나온다 */}
+                        {attachItems.includes(i) ? "명찰 부착" : <span className="text-gray-500">{i.nameTagRequired ? "미신청" : "-"}</span>}
                       </td>
                       {staff && <td className={`${itemCell} text-center text-12 break-keep`}>{itemState(order.status, i) === stockLabel.RESERVED && "입고 대기"}</td>}
                       {staff && <td className={`${itemCell} whitespace-nowrap`}>
