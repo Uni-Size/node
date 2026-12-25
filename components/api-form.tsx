@@ -3,6 +3,7 @@ import { useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { postJson } from "@/lib/api";
+import { lastListHref } from "@/lib/last-list";
 import { Button, buttonClass } from "@/components/ui/Button";
 import { ErrorMessage } from "@/components/ui/ErrorMessage";
 import { ModalActions, ModalDialog, openModal, useModalClose } from "@/components/ui/ModalDialog";
@@ -80,7 +81,7 @@ export function DeleteButton({ url, confirmText, redirectTo, label = "삭제" }:
     setError("");
     try {
       await postJson(url, undefined, "DELETE");
-      if (redirectTo) router.push(redirectTo);
+      if (redirectTo) router.push(lastListHref(redirectTo));
       router.refresh();
     } catch (err) {
       setError((err as Error).message);

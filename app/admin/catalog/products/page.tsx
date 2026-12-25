@@ -26,7 +26,7 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
       where: productSearchWhere(params),
       select: {
         id: true, name: true, category: true, itemType: true,
-        pattern: { select: { id: true, name: true, season: true, part: true, gender: true, products: { select: { id: true, name: true } } } },
+        pattern: { select: { id: true, name: true, season: true, part: true, gender: true } },
         skus: { select: { size: true } },
         schools: { select: { school: { select: { id: true, name: true, year: true } } } },
       },
@@ -49,19 +49,19 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
 
   type Row = (typeof rows)[number];
   const columns: Column<Row>[] = [
+    // 학교별 가격·지원은 품목 상세·학교 상세에서 본다
+    { key: "schools", header: "판매 학교", render: (p) => p.schools.length === 0
+      ? <span className="text-12 text-gray-400">미지정</span>
+      : <SchoolList schools={p.schools.map(({ school }) => school)} /> },
     { key: "name", header: "품목", render: (p) => <ProductCell product={p} /> },
     { key: "season", header: "계절", render: (p) => <SeasonBadge season={p.pattern.season} /> },
     { key: "gender", header: "성별", render: (p) => <GenderBadge gender={p.pattern.gender} /> },
-    { key: "pattern", header: "패턴", render: (p) => <PatternCell pattern={p.pattern} productId={p.id} showSiblings={params.pattern !== p.pattern.id} group={`product-${p.id}`} /> },
+    { key: "pattern", header: "패턴", render: (p) => <PatternCell pattern={p.pattern} /> },
     { key: "skus", header: "사이즈", render: (p) => {
       if (!p.skus.length) return <span className="text-12 text-red-500">없음</span>;
       const sizes = p.skus.map((s) => s.size).sort(bySize);
       return <span className="whitespace-nowrap" title={sizes.join(", ")}>{sizes[0]}{sizes.length > 1 && ` ~ ${sizes.at(-1)}`}</span>;
     } },
-    // 학교별 가격·지원은 품목 상세·학교 상세에서 본다
-    { key: "schools", header: "판매 학교", render: (p) => p.schools.length === 0
-      ? <span className="text-12 text-gray-400">미지정</span>
-      : <SchoolList schools={p.schools.map(({ school }) => school)} group={`product-${p.id}`} /> },
   ];
 
   const select = (name: keyof ProductSearch, label: string, options: [string, string][]) => (
