@@ -188,7 +188,7 @@ export default async function AdminOrderPage({ params, searchParams }: { params:
               entries={order.payments.map((p) => ({ id: p.id, amount: p.amount, method: p.method, note: p.note, paidAt: p.paidAt.toISOString(), by: p.user?.name ?? null }))} />
           </>}
           {tab === "stock" && <>
-            <p className="text-13 text-gray-600">하복은 주문할 때 모두 <b>예약</b>으로 걸려요. 동복은 매장에 있으면 <b>있음</b>, 없으면 <b>예약</b>(발주 필요)을 꼭 골라주세요. <b>있음</b>·<b>입고</b>면 바로 준비 완료예요.</p>
+            <p className="text-13 text-gray-600">하복과 아직 출고되지 않은 학교 품목은 주문할 때 <b>예약</b>으로 걸려요. 나머지 동복은 매장에 있으면 <b>있음</b>, 없으면 <b>예약</b>(발주 필요)을 꼭 골라주세요. <b>있음</b>·<b>입고</b>면 바로 준비 완료예요.</p>
             {seasonalTables(columns.stock, order.items)}
           </>}
           {tab === "work" && seasonalTables(columns.work, workItems, "수선하거나 명찰을 달 수 있는 품목이 없습니다.")}

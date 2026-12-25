@@ -97,8 +97,16 @@ describe("altered", () => {
 
 describe("initialStock", () => {
   it("하복은 전부 예약, 동복은 재고 확인 전", () => {
-    expect(initialStock("SUMMER")).toBe("RESERVED");
-    expect(initialStock("WINTER")).toBe("UNCHECKED");
+    expect(initialStock("SUMMER", "청주고등학교", "셔츠")).toBe("RESERVED");
+    expect(initialStock("WINTER", "청주고등학교", "셔츠")).toBe("UNCHECKED");
+  });
+  it("미출고 학교는 동복도 예약, 출고된 학교는 재고 확인 전", () => {
+    for (const s of ["경덕중학교", "용성중학교", "율량중학교", "세광중학교", "산남중학교", "세광고등학교"]) expect(initialStock("WINTER", s, "자켓"), s).toBe("RESERVED");
+    for (const s of ["청주중앙여자중학교", "생명중학교", "청주고등학교"]) expect(initialStock("WINTER", s, "자켓"), s).toBe("UNCHECKED");
+  });
+  it("가경중은 카라티만 예약", () => {
+    expect(initialStock("WINTER", "가경중학교", "카라긴팔티")).toBe("RESERVED");
+    expect(initialStock("WINTER", "가경중학교", "후드")).toBe("UNCHECKED");
   });
 });
 
