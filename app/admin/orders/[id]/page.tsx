@@ -204,7 +204,7 @@ export default async function AdminOrderPage({ params, searchParams }: { params:
             <OrderItemsEditor orderId={order.id} lines={editorLines} products={addable} editable={editable} />
             {order.status !== "PENDING_APPROVAL" && (
               <div className="flex flex-wrap items-center justify-between gap-3 p-3 bg-white border border-gray-200 rounded-xl">
-                <span className="text-13 text-gray-600">{payment === "REFUND" ? `넘겨줄 수 있어요. 카운터에서 ${(-pay.balance).toLocaleString("ko-KR")}원 환불을 기록해야 해요.` : payment === "NONE" ? "0원 주문이라 결제 단계가 없어요. 준비된 품목마다 수령을 눌러 넘겨주세요." : settled(payment) ? "결제가 끝났어요. 준비된 품목마다 수령을 눌러 넘겨주세요." : "결제 탭에서 결제 완료 처리를 하면(또는 학부모가 확인하면) 품목을 넘겨줄 수 있어요."}</span>
+                <span className="text-13 text-gray-600">{payment === "REFUND" ? `넘겨줄 수 있어요. 카운터에서 ${(-pay.balance).toLocaleString("ko-KR")}원 환불을 기록해야 해요.` : payment === "NONE" ? "0원 주문이라 결제 단계가 없어요. 준비된 품목마다 수령을 눌러 넘겨주세요." : settled(payment) ? "결제가 끝났어요. 준비된 품목마다 수령을 눌러 넘겨주세요." : "결제 탭에서 결제 완료 처리를 하면 품목을 넘겨줄 수 있어요."}</span>
               </div>
             )}
             {editable && order.items.some((i) => i.receivedQty === 0) && (
