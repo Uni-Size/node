@@ -36,6 +36,8 @@ export async function OrderSlip({ order, staff }: { order: SlipOrder; staff: boo
   const bundleAmount = nameTagBundleTotal(order);
   const attachmentAmount = order.items.reduce((sum, item) => sum + nameTagAttachmentTotal(item), 0);
   const hasNameTagPurchase = order.nameTagBundleQty > 0;
+  const attachItems = order.items.filter((i) => i.nameTagAttachmentQty > 0 || i.nameTag !== "NOT_REQUIRED");
+  const showNameTags = hasNameTagPurchase || attachItems.length > 0 || order.items.some((i) => i.nameTagRequired);
   const bringNameTags = !hasNameTagPurchase && attachmentAmount > 0;
 
   const note = (i: SlipOrder["items"][number]) => [
@@ -101,7 +103,7 @@ export async function OrderSlip({ order, staff }: { order: SlipOrder; staff: boo
                   <th scope="rowgroup" className={`${itemCell} text-14 text-gray-900`}>{seasonLabel[season]}</th>
                   <th scope="col" className={itemCell}>사이즈</th>
                   <th scope="col" className={itemCell}>수량</th>
-                  <th scope="col" className={itemCell}>명찰</th>
+                  <th scope="col" className={`${itemCell} break-keep`}>명찰 부착 안내</th>
                   {staff && <th scope="col" className={itemCell}>예약</th>}
                   {staff && <th scope="col" className={itemCell}>금액</th>}
                   <th scope="col" className={itemCell}>비고</th>
@@ -113,6 +115,7 @@ export async function OrderSlip({ order, staff }: { order: SlipOrder; staff: boo
                     <tr key={i.id} className="align-middle border-b border-gray-200 last:border-gray-300">
                       <td className={`${itemCell} font-semibold [overflow-wrap:anywhere]`}>
                         {i.sku.product.name}
+                        {i.nameTagRequired && <small className="block text-11 font-medium text-gray-600">명찰 필수</small>}
                         {!staff && i.alteration !== "NOT_REQUIRED" && i.alterationNote?.trim() && (
                           <small className="block whitespace-pre-line text-11 font-normal text-gray-600">{i.alterationNote}</small>
                         )}
@@ -128,7 +131,7 @@ export async function OrderSlip({ order, staff }: { order: SlipOrder; staff: boo
                           : i.nameTag !== "NOT_REQUIRED" ? <span className="block">부착 신청</span>
                           : unattachedQty === 0 && <span className="text-gray-400">-</span>}
                         {unattachedQty > 0 && (i.nameTagAttachmentQty > 0 || i.nameTag === "NOT_REQUIRED") && (
-                          <small className="block text-11 text-gray-500">필수 미신청 {unattachedQty}벌</small>
+                          <small className="block text-11 text-gray-500">미신청 {unattachedQty}벌</small>
                         )}
                       </td>
                       {staff && <td className={`${itemCell} text-center text-12 break-keep`}>{itemState(order.status, i) === stockLabel.RESERVED && "입고 대기"}</td>}
@@ -146,23 +149,27 @@ export async function OrderSlip({ order, staff }: { order: SlipOrder; staff: boo
         </table>
       )}
 
-      {hasNameTagPurchase && (
-        <table aria-label="명찰 구매 내역" className="w-full border-collapse">
-          <thead className="border-y border-gray-300 bg-gray-050 text-12 text-gray-600">
+      {showNameTags && (
+        <table aria-label="명찰 구입·부착 내역" className="w-full border-collapse border-b border-gray-300">
+          <tbody className="[&_th]:border-r [&_tr+tr>*]:border-t">
             <tr>
-              <th scope="col" className={`${cell} text-14 text-gray-900`}>명찰</th>
-              <th scope="col" className={`${cell} w-28`}>수량</th>
-              {staff && <th scope="col" className={`${cell} w-20`}>금액</th>}
-            </tr>
-          </thead>
-          <tbody>
-            <tr>
-              <th scope="row" className={`${cell} font-medium`}>묶음 구매</th>
+              <th scope="row" className={label}>명찰 구입</th>
               <td className={cell}>
-                {order.nameTagBundleQty}묶음
-                <small className="block text-11 text-gray-500">총 {order.nameTagBundleQty * order.nameTagBundleSize}개</small>
+                {hasNameTagPurchase
+                  ? <><b>총 {order.nameTagBundleQty * order.nameTagBundleSize}개</b> <span className="text-12 text-gray-500">({order.nameTagBundleSize}개 × {order.nameTagBundleQty}묶음)</span></>
+                  : "구입 안 함"}
+                {staff && hasNameTagPurchase && <span className="ml-2 whitespace-nowrap">{won(bundleAmount)}</span>}
               </td>
-              {staff && <td className={`${cell} whitespace-nowrap`}>{won(bundleAmount)}</td>}
+            </tr>
+            <tr>
+              <th scope="row" className={label}>부착 신청</th>
+              <td className={`${cell} break-keep`}>
+                {attachItems.length === 0 ? "신청 없음" : (
+                  <ul>
+                    {attachItems.map((i) => <li key={i.id}>{i.sku.product.name}{i.nameTagAttachmentQty > 0 && <b> {i.nameTagAttachmentQty}벌</b>}</li>)}
+                  </ul>
+                )}
+              </td>
             </tr>
           </tbody>
         </table>
