@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/Button";
 import { ErrorMessage } from "@/components/ui/ErrorMessage";
 import { postJson } from "@/lib/api";
 
+// amount·paid는 화면에 보이지 않고, 그사이 금액이 바뀌었는지 서버가 확인하는 데만 쓴다.
 export function CustomerPaymentConfirmation({ orderId, amount, paid }: { orderId: string; amount: number; paid: number }) {
   const router = useRouter();
   const [saving, setSaving] = useState(false);
@@ -33,7 +34,7 @@ export function CustomerPaymentConfirmation({ orderId, amount, paid }: { orderId
         버튼을 누르면 주문서의 품목, 사이즈, 수량과 수선·명찰 내역을 확인한 것으로 기록돼요.
       </p>
       <Button type="button" disabled={busy} onClick={confirmPayment}>
-        {busy ? "확인 중…" : `결제 완료 (${amount.toLocaleString("ko-KR")}원)`}
+        {busy ? "확인 중…" : "결제 완료"}
       </Button>
       {error && <ErrorMessage>{error}</ErrorMessage>}
     </div>

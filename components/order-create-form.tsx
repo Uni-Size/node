@@ -15,7 +15,7 @@ import { MAX_EXTRA, groupExchangeCards, restoreOrderDraft, switchReceive, type D
 
 // hidden: 학생 성별에 안 맞아 카드로는 안 보이고 교체 대상으로만 쓰는 품목
 type Season = "WINTER" | "SUMMER";
-type Product = { id: string; name: string; season: Season; price: number; nameTagRequired: boolean; supported: number; sharedSupport: boolean; hidden: boolean; exchangeTo: string[]; skus: { id: string; size: string }[]; recommended?: string; alterations: { id: string; name: string; required: boolean }[]; purchaseOf?: string };
+type Product = { id: string; name: string; season: Season; nameTagRequired: boolean; supported: number; sharedSupport: boolean; hidden: boolean; exchangeTo: string[]; skus: { id: string; size: string }[]; recommended?: string; alterations: { id: string; name: string; required: boolean }[]; purchaseOf?: string };
 
 const won = (n: number) => `${n.toLocaleString("ko-KR")}원`;
 // 고르기 전(추천 사이즈만 보이는 상태)은 비활성처럼 흐리게, 고르면 진하게
@@ -61,8 +61,9 @@ function Stepper({ value, min, max = MAX_EXTRA, onChange, label, disabled = fals
   );
 }
 
+// 금액은 어드민에서만 보여 준다(학생 화면은 nameTagBundle.price를 넘기지 않는다).
 // staff: 어드민이 학생 대신 입력한다. 주문 API에 스태프로 보내고, 끝나면 어드민 주문 상세로 간다.
-export function OrderCreateForm({ studentId, guardianId, products: catalog, nameTagsEnabled, nameTagBundle, staff = false }: { studentId: string; guardianId: string; products: Product[]; nameTagsEnabled: boolean; nameTagBundle: { size: number; price: number }; staff?: boolean }) {
+export function OrderCreateForm({ studentId, guardianId, products: catalog, nameTagsEnabled, nameTagBundle, staff = false }: { studentId: string; guardianId: string; products: Product[]; nameTagsEnabled: boolean; nameTagBundle: { size: number; price?: number }; staff?: boolean }) {
   const all = useMemo(() => [
     ...catalog,
     ...catalog.filter((p) => p.sharedSupport && p.supported > 0 && !p.hidden).map((p) => ({
@@ -510,7 +511,7 @@ export function OrderCreateForm({ studentId, guardianId, products: catalog, name
               <div className="flex items-center justify-between gap-2">
                 <div>
                   <b>명찰 공동구매</b>
-                  <p className="text-13 text-gray-500">한 묶음 {nameTagBundle.size}개 · {won(nameTagBundle.price)}</p>
+                  <p className="text-13 text-gray-500">한 묶음 {nameTagBundle.size}개{nameTagBundle.price !== undefined && ` · ${won(nameTagBundle.price)}`}</p>
                 </div>
                 <Stepper label="명찰 묶음 수량" value={bundleQty} min={requiredBundles > 1 ? Math.min(requiredBundles, MAX_NAME_TAG_BUNDLES) : 0}
                   max={MAX_NAME_TAG_BUNDLES} onChange={setBundleQty} />
@@ -536,7 +537,7 @@ export function OrderCreateForm({ studentId, guardianId, products: catalog, name
           {nameTagAttachments.length > 0 && (
             <fieldset className="space-y-2 border-t border-gray-200 pt-3">
               <legend className="sr-only">명찰 부착 신청</legend>
-              <p className="font-semibold">명찰 부착 신청 · 1벌당 {won(NAME_TAG_ATTACHMENT_PRICE)}</p>
+              <p className="font-semibold">명찰 부착 신청{staff && ` · 1벌당 ${won(NAME_TAG_ATTACHMENT_PRICE)}`}</p>
               {nameTagAttachments.map(({ skuId, label, max, quantity }) => (
                 <div className="flex items-center justify-between gap-2" key={skuId}>
                   <span>{label}</span>

@@ -7,7 +7,7 @@ import { DeliveryAddressInput } from "@/components/delivery-address-input";
 import { GenderBadge } from "@/components/ui/Badge";
 
 // 매장에서 쓰던 종이 송장(학교·이름·연락처 + 동복/하복 품목표: 사이즈·수량·예약·비고)을 화면으로 옮긴 것.
-// 어드민과 학생 주문 화면이 같이 쓴다. 학생에게는 예약·출고 칸과 키·몸무게를 보이지 않는다.
+// 어드민과 학생 주문 화면이 같이 쓴다. 학생에게는 금액, 예약·출고 칸과 키·몸무게를 보이지 않는다.
 export const slipInclude = {
   student: { include: { school: { select: { id: true, name: true } } } },
   payments: { select: { amount: true } },
@@ -83,11 +83,10 @@ export async function OrderSlip({ order, staff }: { order: SlipOrder; staff: boo
               <col className="w-[11%] sm:w-[9%]" />
               <col className="w-[17%] sm:w-[13%]" />
             </> : <>
-              {/* 폭 360px 휴대폰(표 약 326px)에서도 수량 "지원 N"·금액 "164,000원"이 칸 안에 들어가는 비율 */}
-              <col className="w-[28%]" />
-              <col className="w-[12%]" />
-              <col className="w-[14%]" />
-              <col className="w-[25%]" />
+              {/* 폭 360px 휴대폰(표 약 326px)에서도 수량 "지원 N"이 칸 안에 들어가는 비율 */}
+              <col className="w-[40%]" />
+              <col className="w-[16%]" />
+              <col className="w-[16%]" />
             </>}
             <col />
           </colgroup>
@@ -101,7 +100,7 @@ export async function OrderSlip({ order, staff }: { order: SlipOrder; staff: boo
                   <th scope="col" className={itemCell}>사이즈</th>
                   <th scope="col" className={itemCell}>수량</th>
                   {staff && <th scope="col" className={itemCell}>예약</th>}
-                  <th scope="col" className={itemCell}>금액</th>
+                  {staff && <th scope="col" className={itemCell}>금액</th>}
                   <th scope="col" className={itemCell}>비고</th>
                 </tr>
                 {items.map((i) => {
@@ -131,10 +130,10 @@ export async function OrderSlip({ order, staff }: { order: SlipOrder; staff: boo
                         {i.supportedQty > 0 && <small className="block whitespace-nowrap text-11 text-primary-600">지원 {i.supportedQty}</small>}
                       </td>
                       {staff && <td className={`${itemCell} text-center text-12 break-keep`}>{itemState(order.status, i) === stockLabel.RESERVED && "입고 대기"}</td>}
-                      <td className={`${itemCell} whitespace-nowrap`}>
+                      {staff && <td className={`${itemCell} whitespace-nowrap`}>
                         {won((i.quantity - i.supportedQty) * i.unitPrice + attachmentFee)}
                         {attachmentFee > 0 && <small className="block whitespace-normal text-11 text-gray-500">부착 {won(attachmentFee)} 포함</small>}
-                      </td>
+                      </td>}
                       <td className={`${itemCell} text-center text-12 text-gray-600 break-keep`}>{note(i)}</td>
                     </tr>
                   );
@@ -151,7 +150,7 @@ export async function OrderSlip({ order, staff }: { order: SlipOrder; staff: boo
             <tr>
               <th scope="col" className={`${cell} text-14 text-gray-900`}>명찰</th>
               <th scope="col" className={`${cell} w-28`}>수량</th>
-              <th scope="col" className={`${cell} w-20`}>금액</th>
+              {staff && <th scope="col" className={`${cell} w-20`}>금액</th>}
             </tr>
           </thead>
           <tbody>
@@ -161,16 +160,16 @@ export async function OrderSlip({ order, staff }: { order: SlipOrder; staff: boo
                 {order.nameTagBundleQty}묶음
                 <small className="block text-11 text-gray-500">총 {order.nameTagBundleQty * order.nameTagBundleSize}개</small>
               </td>
-              <td className={`${cell} whitespace-nowrap`}>{won(bundleAmount)}</td>
+              {staff && <td className={`${cell} whitespace-nowrap`}>{won(bundleAmount)}</td>}
             </tr>
           </tbody>
         </table>
       )}
 
-      <footer className="px-3 py-2.5 space-y-1 text-13 text-gray-600">
+      <footer className="empty:hidden px-3 py-2.5 space-y-1 text-13 text-gray-600">
         {bringNameTags && <p className="break-keep">부착에 사용할 명찰은 매장에 가져와 주세요.</p>}
         {addressEditable && <DeliveryAddressInput orderId={order.id} address={order.deliveryAddress} />}
-        <p className="flex justify-between pt-1.5 border-t border-gray-200 text-14 font-semibold text-gray-900"><span>결제 금액</span><span>{won(total - support + bundleAmount + attachmentAmount)}</span></p>
+        {staff && <p className="flex justify-between pt-1.5 border-t border-gray-200 text-14 font-semibold text-gray-900"><span>결제 금액</span><span>{won(total - support + bundleAmount + attachmentAmount)}</span></p>}
         {!addressEditable && hasDelivery && order.deliveryAddress && <p className="break-keep">배송지 {order.deliveryAddress}</p>}
       </footer>
     </article>
