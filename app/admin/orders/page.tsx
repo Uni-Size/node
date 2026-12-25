@@ -79,7 +79,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
 
       <section className="mt-7">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <form className="flex w-full sm:w-auto items-center gap-2" role="search">
+          <form key={search} className="flex w-full sm:w-auto items-center gap-2" role="search">
             {tab.key !== "all" && <input type="hidden" name="status" value={tab.key} />}
             {schoolId && <input type="hidden" name="school" value={schoolId} />}
             <div className="flex-1 sm:w-72"><Input name="q" size="sm" fullWidth defaultValue={search} placeholder="주문번호, 학생 이름 검색" aria-label="주문 검색" /></div>
