@@ -95,23 +95,20 @@ export async function loadStockStudents(school: School, skuId: string, period: P
 
 export const fittingNote = (s: School) => (s.fittingStartsAt || fittingEnd(s) ? "기간 안 주문만 집계" : "기간 미정 · 전부 집계");
 
-// 엑셀(학교별 시트)용: 학교·SKU 칸마다 예약·출고 학생 이름과 수량. 한 줄이 일부 수령이면 양쪽에 나뉘어 들어간다.
+// 엑셀용: 학교·SKU 칸마다 예약(아직 받아가지 않은) 학생 이름과 수량. 일부 수령한 줄은 남은 수량만.
 export type NameQty = { name: string; qty: number };
-export type CellNames = { reserved: NameQty[]; shipped: NameQty[] };
-export async function loadStockNames(shown: School[], period: Period) {
+export async function loadReservedNames(shown: School[], period: Period) {
   const items = await prisma.orderItem.findMany({
     where: { order: { status: { in: [...COUNTED_STATUSES] }, student: { schoolId: { in: shown.map((s) => s.id) } }, ...periodScope(period, shown) } },
     select: { skuId: true, quantity: true, receivedQty: true, order: { select: { student: { select: { name: true, schoolId: true } } } } },
   });
-  const map = new Map<string, CellNames>();
+  const map = new Map<string, NameQty[]>();
   for (const i of items) {
+    const qty = i.quantity - i.receivedQty;
+    if (qty <= 0) continue;
     const key = `${i.order.student.schoolId}:${i.skuId}`;
-    const c = map.get(key) ?? { reserved: [], shipped: [] };
-    const name = i.order.student.name;
-    if (i.quantity > i.receivedQty) c.reserved.push({ name, qty: i.quantity - i.receivedQty });
-    if (i.receivedQty > 0) c.shipped.push({ name, qty: i.receivedQty });
-    map.set(key, c);
+    map.set(key, [...(map.get(key) ?? []), { name: i.order.student.name, qty }]);
   }
-  for (const c of map.values()) for (const list of [c.reserved, c.shipped]) list.sort((a, b) => a.name.localeCompare(b.name, "ko"));
+  for (const list of map.values()) list.sort((a, b) => a.name.localeCompare(b.name, "ko"));
   return map;
 }
