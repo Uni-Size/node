@@ -1,58 +1,51 @@
 import ExcelJS from "exceljs";
 import { describe, expect, it } from "vitest";
-import { addStockSheet, textWidth } from "./stock-export";
-import type { CellNames, ReportRow } from "./stock-report";
+import { addStockSheets } from "./stock-export";
+import type { NameQty, ReportRow } from "./stock-report";
 
-const zero = { reserved: 0, shipped: 0, order: 0 };
-const row = (id: string, name: string, sizes: string[]): ReportRow =>
-  ({ id, name, gender: "MALE", season: "WINTER", part: "TOP", sizes: sizes.map((s) => ({ skuId: `${id}-${s}`, size: s, count: zero, people: 0 })) }) as ReportRow;
+type Qty = [size: string, reserved: number, shipped: number];
+const row = (id: string, name: string, sizes: Qty[], extra: Partial<ReportRow> = {}): ReportRow =>
+  ({ id, name, gender: "MALE", season: "WINTER", part: "TOP", sizes: sizes.map(([size, reserved, shipped]) => ({ skuId: `${id}-${size}`, size, count: { reserved, shipped, order: 0 }, people: 0 })), ...extra });
+const school = { id: "s1", name: "가나중학교" };
 
-describe("예약 현황 엑셀", () => {
-  const names = new Map<string, CellNames>([
-    ["s1:j-95", { reserved: [{ name: "김민수", qty: 1 }], shipped: [{ name: "이서연", qty: 2 }] }],
-    ["s1:j-100", { reserved: [{ name: "박지훈", qty: 1 }, { name: "최유나", qty: 2 }], shipped: [] }],
-  ]);
+describe("예약 현황 엑셀", async () => {
+  const names = new Map<string, NameQty[]>([["s1:j-95", [{ name: "김민수", qty: 1 }]], ["s1:j-100", [{ name: "박지훈", qty: 1 }, { name: "최유나", qty: 2 }]]]);
+  const made = new ExcelJS.Workbook();
+  addStockSheets(made, school, [
+    row("j", "남자자켓", [["90", 0, 0], ["95", 1, 2], ["100", 3, 0]]),
+    row("p", "바지", [["71", 0, 0]], { part: "BOTTOM" }),
+    row("t", "넥타이", [["FREE", 0, 4]]),
+    row("w", "셔츠", [["95", 1, 0]]),
+    row("s", "셔츠", [["95", 1, 0]], { season: "SUMMER" }),
+  ], names, "집계 기준");
+  // 실제 파일로 저장했다가 다시 읽어서 확인한다
   const wb = new ExcelJS.Workbook();
-  const ws = addStockSheet(wb, { id: "s1", name: "가나고", year: 2027 }, [row("j", "자켓", ["90", "95", "100"]), row("p", "바지", ["71"])], names, ["집계 기준"]);
-  const values = (n: number) => (ws.getRow(n).values as unknown[]).slice(1);
+  await wb.xlsx.load(await made.xlsx.writeBuffer());
+  const ws = wb.getWorksheet("남자자켓")!;
+  const v = (a: string) => ws.getCell(a).value;
 
-  it("머리글: 예약·출고 각각 학생 | 벌", () =>
-    expect(values(3)).toEqual(["계절", "부위", "품목", "성별", "사이즈", "총", "예약", "예약 학생", "벌", "출고", "출고 학생", "벌"]));
+  it("품목마다 시트 하나, 주문 없는 품목은 빼고 같은 이름은 계절·성별로 구분", () =>
+    expect(wb.worksheets.map((w) => w.name)).toEqual(["남자자켓", "넥타이", "셔츠 (동복 남)", "셔츠 (하복 남)"]));
 
-  it("품목마다 제목 줄(한 줄 전체 병합)", () => {
-    expect(ws.getCell(4, 1).value).toBe("동복 · 상의 · 자켓 (남)");
-    expect(ws.getCell(4, 12).master.address).toBe("A4");
+  it("학교 · 품목 · 총 판매개수", () => expect([v("B2"), v("B3"), v("F3"), v("J3")]).toEqual(["가나중학교", "남자자켓", "총 판매개수", 6]));
+
+  it("사이즈마다 총 · 출고 · 예약(주문 없는 사이즈도 0으로)", () => {
+    expect([v("B4"), v("D4"), v("F4")]).toEqual([90, 95, 100]);
+    expect(["B5", "B6", "B7", "B9", "B10"].map(v)).toEqual(["총", "출고", "예약", "재고", "주문"]);
+    expect(["C5", "C6", "C7"].map(v)).toEqual([0, 0, 0]);
+    expect(["E5", "E6", "E7"].map(v)).toEqual([3, 2, 1]);
   });
 
-  it("학생은 한 명이 한 셀, 수량은 옆 칸", () =>
-    expect(values(5)).toEqual(["동복", "상의", "자켓", "남", "95", 3, 1, "김민수", 1, 2, "이서연", 2]));
+  it("재고 · 주문은 비워 둔다", () => expect(["C9", "C10", "E9", "E10"].map(v)).toEqual([null, null, null, null]));
 
-  it("학생이 여럿이면 줄을 늘리고 사이즈·수량 칸은 세로 병합", () => {
-    expect([ws.getCell(6, 8).value, ws.getCell(6, 9).value, ws.getCell(7, 8).value, ws.getCell(7, 9).value]).toEqual(["박지훈", 1, "최유나", 2]);
-    expect(ws.getCell(6, 5).value).toBe("100");
-    expect(ws.getCell(7, 5).master.address).toBe("E6");
-    expect(ws.getCell(7, 10).master.address).toBe("J6"); // 출고 수량도 병합
-    expect(ws.getCell(7, 8).isMerged).toBe(false); // 학생 칸은 병합하지 않는다
+  it("사이즈 아래에 예약자 명단", () => {
+    expect([v("A13"), v("B13"), v("D13"), v("D14"), v("F13"), v("F14")]).toEqual(["예약자명단", null, "김민수 95 X 1", null, "박지훈 100 X 1", "최유나 100 X 2"]);
   });
 
-  it("품목 합계 뒤 빈 행 3개, 학교 합계. 주문 없는 사이즈·품목은 뺀다", () => {
-    expect([ws.getCell(8, 3).value, ws.getCell(8, 6).value, ws.getCell(8, 7).value, ws.getCell(8, 10).value]).toEqual(["자켓 합계", 6, 4, 2]);
-    for (const n of [9, 10, 11]) expect(values(n).filter((v) => v != null && v !== "")).toEqual([]);
-    expect([ws.getCell(12, 3).value, ws.getCell(12, 6).value, ws.getCell(12, 7).value, ws.getCell(12, 10).value]).toEqual(["학교 합계", 6, 4, 2]);
-    expect(ws.rowCount).toBe(12);
-  });
-
-  it("열 너비는 가장 긴 글자에 맞춘다(제목 줄은 빼고)", () => {
-    expect(textWidth("자켓 합계")).toBe(9);
-    expect(ws.getColumn(3).width).toBe(textWidth("자켓 합계") + 3);
-    expect(ws.getColumn(1).width).toBe(textWidth("계절") + 3); // 학교 제목·품목 제목은 병합 줄이라 넓히지 않는다
-  });
-
-  it("설명은 한 줄에 하나, 긴 제목은 품목 열을 넓혀 잘리지 않게", () => {
-    const long = "가".repeat(80);
-    const w = addStockSheet(new ExcelJS.Workbook(), { id: "x", name: long.slice(0, 20), year: 2027 }, [], new Map(), ["측정 기간 미정", `집계 ${long}`]);
-    expect([w.getCell(2, 1).value, w.getCell(3, 1).value, w.getCell(4, 1).value]).toEqual(["측정 기간 미정", `집계 ${long}`, "계절"]);
-    expect(w.views[0]).toMatchObject({ state: "frozen", ySplit: 4 });
-    expect(w.columns.reduce((t, c) => t + (c.width ?? 0), 0)).toBeGreaterThanOrEqual(textWidth(`집계 ${long}`) + 2);
+  it("시트 이름은 금지 문자·31자·대소문자 중복을 피한다", () => {
+    const w = new ExcelJS.Workbook();
+    const long = "가".repeat(40);
+    addStockSheets(w, school, [row("a", "A/B", [["95", 1, 0]]), row("b", "a:b", [["95", 1, 0]]), row("c", long, [["95", 1, 0]]), row("d", `${long}나`, [["95", 1, 0]])], new Map(), "");
+    expect(w.worksheets.map((x) => x.name)).toEqual(["A B", "a b 2", "가".repeat(31), `${"가".repeat(29)} 2`]);
   });
 });
