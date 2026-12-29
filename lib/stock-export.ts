@@ -1,74 +1,96 @@
 import type ExcelJS from "exceljs";
 import type { GarmentPart, Season } from "@prisma/client";
-import { genderLabel, partLabel, seasonLabel } from "./presentation";
-import type { CellNames, NameQty, ReportRow } from "./stock-report";
+import { genderLabel, seasonLabel } from "./presentation";
+import type { NameQty, ReportRow } from "./stock-report";
 
-// 예약 현황 엑셀: 학교 하나 = 시트 하나. 주문이 있는 사이즈마다 총 · 예약 · 출고, 학생은 한 명이 한 셀(이름 | 벌).
-// 사이즈 하나가 학생 수만큼 줄을 쓰고, 사이즈·수량 칸은 그 줄들을 세로로 병합한다. 품목마다 합계 줄과 빈 행 3개, 맨 아래 학교 합계.
-type School = { id: string; name: string; year: number };
-const HEAD = ["계절", "부위", "품목", "성별", "사이즈", "총", "예약", "예약 학생", "벌", "출고", "출고 학생", "벌"];
-const MERGED = [1, 2, 3, 4, 5, 6, 7, 10]; // 사이즈 줄마다 세로 병합하는 열
-const NAME_COLS = [3, 8, 11]; // 왼쪽 정렬
-const thin = { style: "thin" as const, color: { argb: "FFBFBFBF" } };
-const border = { top: thin, left: thin, bottom: thin, right: thin };
+// 예약 현황 엑셀(매장 "주문 개수 만드는 폼"): 품목 하나 = 시트 하나, 사이즈마다 두 칸(이름 | 값).
+// 총 · 출고 · 예약은 채우고, 재고 · 주문은 손으로 적게 비워 둔다. 표 아래에는 사이즈별 예약자 명단.
+type School = { id: string; name: string };
+const MIN_PAIRS = 6; // 단일 사이즈 품목도 제목·총 판매개수가 들어가게 표는 최소 여섯 사이즈 너비
+const line = (style: "thin" | "medium", argb = "FF000000") => ({ style, color: { argb } });
+const thin = line("thin", "FFA6A6A6");
+const medium = line("medium");
+const GRAY = "FFF2F2F2", BLUE = "FF83CAEB", LIGHT_BLUE = "FFCAEDFB", DIVIDER = "FF808080";
 const solid = (argb: string) => ({ type: "pattern" as const, pattern: "solid" as const, fgColor: { argb } });
-const sum = (list: NameQty[]) => list.reduce((t, n) => t + n.qty, 0);
-// 열 너비 = 그 열에서 가장 긴 글자(한글·전각은 2칸) + 여백. 칸 안 글자가 가려지지 않게.
+const FONT = "맑은 고딕";
+// 글자 너비(한글·전각은 2칸)
 export const textWidth = (v: unknown) => [...String(v ?? "")].reduce((w, ch) => w + (ch.charCodeAt(0) >= 0x1100 ? 2 : 1), 0);
 
-export function addStockSheet(wb: ExcelJS.Workbook, school: School, rows: ReportRow[], names: Map<string, CellNames>, note: string[]) {
-  // 시트 이름: 31자, []:*?/\ 금지, 같은 이름이면 연도를 붙인다(학생 엑셀과 같은 규칙)
-  const base = school.name.replace(/[[\]:*?/\\]/g, " ").slice(0, 24);
-  const ws = wb.addWorksheet(wb.getWorksheet(base) ? `${base} ${school.year}` : base);
-  // 한 줄 전체를 쓰는 줄(학교 제목·설명·품목 제목): 12칸을 병합하고 너비 계산에서 뺀다
-  const wide = new Set<number>();
-  const wideRow = (text: string) => { const row = ws.addRow([text]); ws.mergeCells(row.number, 1, row.number, HEAD.length); wide.add(row.number); return row; };
-  wideRow(`${school.name} ${school.year} 예약 현황`).font = { bold: true, size: 14 };
-  for (const line of note) wideRow(line).font = { color: { argb: "FF595959" } }; // 설명은 한 줄에 하나(길면 잘린다)
-  const head = ws.addRow(HEAD);
-  ws.views = [{ state: "frozen", ySplit: head.number }]; // 머리글까지 고정
-  head.eachCell((c) => { c.font = { bold: true, color: { argb: "FFFFFFFF" } }; c.fill = solid("FF44546A"); c.border = border; c.alignment = { horizontal: "center", vertical: "middle" }; });
-
-  const style = (row: ExcelJS.Row, fill?: string) => row.eachCell({ includeEmpty: true }, (c, col) => {
-    c.border = border;
-    if (fill) c.fill = solid(fill);
-    c.alignment = { vertical: "middle", horizontal: NAME_COLS.includes(col) ? "left" : "center" };
-  });
-
-  const all = { reserved: 0, shipped: 0 };
-  for (const season of ["WINTER", "SUMMER"] as Season[]) for (const part of ["TOP", "BOTTOM"] as GarmentPart[]) for (const r of rows.filter((x) => x.season === season && x.part === part)) {
-    const lines = r.sizes.map((s) => ({ size: s.size, cell: names.get(`${school.id}:${s.skuId}`) })).filter((s) => s.cell && (s.cell.reserved.length || s.cell.shipped.length));
-    if (!lines.length) continue; // 주문 없는 품목은 건너뛴다
-    const title = wideRow(`${seasonLabel[season]} · ${partLabel[part]} · ${r.name} (${genderLabel[r.gender]})`);
-    title.font = { bold: true, size: 12 }; title.getCell(1).fill = solid("FFDDEBF7"); title.getCell(1).border = border;
-    const t = { reserved: 0, shipped: 0 };
-    for (const { size, cell } of lines) {
-      const { reserved: rs, shipped: ss } = cell!;
-      const reserved = sum(rs), shipped = sum(ss);
-      t.reserved += reserved; t.shipped += shipped;
-      const n = Math.max(rs.length, ss.length);
-      const top = ws.rowCount + 1;
-      for (let k = 0; k < n; k++) {
-        const head = k === 0 ? [seasonLabel[season], partLabel[part], r.name, genderLabel[r.gender], size, reserved + shipped, reserved] : ["", "", "", "", "", "", ""];
-        style(ws.addRow([...head, rs[k]?.name ?? "", rs[k]?.qty ?? "", k === 0 ? shipped : "", ss[k]?.name ?? "", ss[k]?.qty ?? ""]));
-      }
-      if (n > 1) for (const col of MERGED) ws.mergeCells(top, col, top + n - 1, col);
-    }
-    const subtotal = ws.addRow(["", "", `${r.name} 합계`, genderLabel[r.gender], "", t.reserved + t.shipped, t.reserved, "", "", t.shipped, "", ""]);
-    style(subtotal, "FFF2F2F2"); subtotal.font = { bold: true };
-    ws.addRows([[], [], []]); // 품목 사이 빈 행 3개(손으로 적을 칸)
-    all.reserved += t.reserved; all.shipped += t.shipped;
+// 시트 이름: 31자, []:*?/\ 와 양끝 ' 금지, 대소문자만 다른 이름도 겹침으로 본다. 겹치면 번호를 붙인다.
+function sheetName(wb: ExcelJS.Workbook, name: string) {
+  const clean = name.replace(/[[\]:*?/\\']/g, " ").trim() || "품목";
+  const used = new Set(wb.worksheets.map((w) => w.name.toLowerCase()));
+  for (let i = 1; ; i++) {
+    const tail = i === 1 ? "" : ` ${i}`;
+    const candidate = clean.slice(0, 31 - tail.length) + tail;
+    if (!used.has(candidate.toLowerCase())) return candidate;
   }
-  const total = ws.addRow(["", "", "학교 합계", "", "", all.reserved + all.shipped, all.reserved, "", "", all.shipped, "", ""]);
-  style(total, "FFD6DCE4"); total.font = { bold: true };
-  HEAD.forEach((_, i) => {
-    let w = 0;
-    ws.getColumn(i + 1).eachCell({ includeEmpty: false }, (c, n) => { if (!wide.has(n)) w = Math.max(w, textWidth(c.value)); });
-    ws.getColumn(i + 1).width = w + 3;
+}
+
+// note는 화면 양식을 건드리지 않게 인쇄 바닥글로만 넣는다. withSchool: 여러 학교를 한 파일에 담을 때 시트 이름 앞에 학교를 붙인다.
+export function addStockSheets(wb: ExcelJS.Workbook, school: School, rows: ReportRow[], reserved: Map<string, NameQty[]>, note: string, withSchool = false) {
+  for (const season of ["WINTER", "SUMMER"] as Season[]) for (const part of ["TOP", "BOTTOM"] as GarmentPart[]) for (const r of rows.filter((x) => x.season === season && x.part === part)) {
+    const total = r.sizes.reduce((t, s) => t + s.count.reserved + s.count.shipped, 0);
+    if (!total) continue; // 주문 없는 품목은 건너뛴다
+    // 이름이 같은 품목(동복·하복, 남·여)은 계절·성별로 구분한다
+    const title = rows.some((x) => x !== r && x.name === r.name) ? `${r.name} (${seasonLabel[r.season]} ${genderLabel[r.gender]})` : r.name;
+    const ws = wb.addWorksheet(sheetName(wb, withSchool ? `${school.name} ${title}` : title));
+    drawSheet(ws, school, title, total, r.sizes.map((s) => ({ ...s, names: reserved.get(`${school.id}:${s.skuId}`) ?? [] })), note);
+  }
+}
+
+function drawSheet(ws: ExcelJS.Worksheet, school: School, title: string, total: number, sizes: (ReportRow["sizes"][number] & { names: NameQty[] })[], note: string) {
+  const pairs = Math.max(sizes.length, MIN_PAIRS);
+  const first = 2, last = first + pairs * 2 - 1; // 표는 B열부터
+  const lists = sizes.map((s) => s.names.map((n) => `${n.name} ${s.size} X ${n.qty}`));
+
+  // 명단 글자가 옆 사이즈 칸에 가려지지 않게 가장 긴 이름에 맞춘다(기본은 양식 너비)
+  const pairWidth = Math.max(13.2, ...lists.flat().map((t) => textWidth(t) + 1), ...sizes.map((s) => textWidth(s.size) + 1));
+  ws.getColumn(1).width = 11;
+  for (let c = first; c <= last; c++) ws.getColumn(c).width = pairWidth / 2;
+  [16, 31.5, 17.25, 16, 30, 30, 30, 5, 30, 30, 5].forEach((h, i) => { ws.getRow(i + 1).height = h; });
+
+  const put = (row: number, col: number, value: ExcelJS.CellValue, size = 10, horizontal: "center" | "left" = "center") => {
+    const c = ws.getCell(row, col);
+    c.value = value; c.font = { name: FONT, size }; c.alignment = { horizontal, vertical: "middle" };
+    return c;
+  };
+  // 테두리: 표 바깥과 제목·품목·사이즈 줄 사이는 굵게, 안쪽은 얇게(3행 안쪽은 품목 칸 오른쪽만)
+  const nameEnd = first + Math.min(7, pairs * 2 - 8) - 1; // 품목명 칸의 끝(뒤로 총 판매개수 4칸 + 값 4칸)
+  for (let row = 2; row <= 10; row++) for (let col = first; col <= last; col++) {
+    const inner = row > 3 ? thin : undefined;
+    ws.getCell(row, col).border = {
+      top: row <= 5 ? medium : thin,
+      bottom: row <= 4 || row === 10 ? medium : thin,
+      left: col === first || (row === 3 && col === nameEnd + 1) ? medium : inner,
+      right: col === last || (row === 3 && col === nameEnd) ? medium : inner,
+    };
+    if (row === 8) ws.getCell(row, col).fill = solid(DIVIDER);
+  }
+
+  put(2, first, school.name, 22);
+  put(3, first, title).fill = solid(BLUE);
+  put(3, nameEnd + 1, "총 판매개수");
+  put(3, nameEnd + 5, total).numFmt = '#,##0 "개"';
+  ws.mergeCells(2, first, 2, last);
+  ws.mergeCells(3, first, 3, nameEnd);
+  ws.mergeCells(3, nameEnd + 1, 3, nameEnd + 4);
+  ws.mergeCells(3, nameEnd + 5, 3, nameEnd + 8);
+  for (let i = 0; i < pairs; i++) ws.mergeCells(4, first + i * 2, 4, first + i * 2 + 1);
+
+  sizes.forEach((s, i) => {
+    const col = first + i * 2;
+    const { reserved, shipped } = s.count;
+    put(4, col, /^\d+$/.test(s.size) ? Number(s.size) : s.size).fill = solid(GRAY);
+    ([[5, "총", reserved + shipped], [6, "출고", shipped], [7, "예약", reserved], [9, "재고", null], [10, "주문", null]] as const).forEach(([row, label, value]) => {
+      put(row, col, label).fill = solid(row < 8 ? GRAY : LIGHT_BLUE);
+      put(row, col + 1, value);
+    });
+    lists[i].forEach((t, k) => { put(13 + k, col, t, 10, "left"); ws.mergeCells(13 + k, col, 13 + k, col + 1); });
   });
-  // 병합 줄(제목)이 열 너비 합보다 길면 모자란 만큼 품목 열을 넓힌다
-  const widest = Math.max(...[...wide].map((n) => textWidth(ws.getCell(n, 1).value) + 2));
-  const short = widest - ws.columns.reduce((t, c) => t + (c.width ?? 0), 0);
-  if (short > 0) ws.getColumn(3).width = (ws.getColumn(3).width ?? 0) + short;
-  return ws;
+  put(13, 1, "예약자명단");
+
+  // 인쇄: A4 가로, 너비를 한 장에 맞추고 명단이 길면 다음 장으로(표 제목 줄 반복)
+  ws.pageSetup = { paperSize: 9, orientation: "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 0, printTitlesRow: "2:4" };
+  ws.headerFooter.oddFooter = `&L${note}&R&P / &N`;
 }

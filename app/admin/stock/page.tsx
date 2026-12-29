@@ -86,7 +86,7 @@ export default async function ReservationPage({ searchParams }: { searchParams: 
             학교 · 품목 · 사이즈별로 전체 학생의 <b>예약</b>(승인됐지만 아직 받아가지 않은 수량)과 <b>출고</b>(받아간 수량)입니다. <b>총</b>은 예약 + 출고(주문된 수량)예요. 칸을 누르면 학생 목록을 볼 수 있어요.
           </p>
         </div>
-        {/* 학생 이름이 들어가 최고 관리자만(학생 엑셀과 같은 기준). 학교를 안 고르면 학교마다 시트 하나 */}
+        {/* 학생 이름이 들어가 최고 관리자만(학생 엑셀과 같은 기준). 품목마다 시트 하나 */}
         {staff.role === "ADMIN" && <a href={`/admin/stock/export${here}`} className={buttonClass("outline", "small")} download>엑셀 다운로드</a>}
       </header>
 
