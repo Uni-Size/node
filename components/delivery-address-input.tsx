@@ -28,7 +28,7 @@ export function DeliveryAddressInput({ orderId, address }: { orderId: string; ad
   }
 
   return (
-    <form onSubmit={submit} className="print:hidden flex flex-col gap-1.5 pb-1">
+    <form onSubmit={submit} className="paper:hidden flex flex-col gap-1.5 pb-1">
       <label htmlFor="delivery-address" className={`text-12 font-semibold ${address ? "text-gray-600" : "text-red-500"}`}>{address ? "택배 받을 주소" : "택배 받을 주소를 입력해주세요"}</label>
       <div className="flex gap-2">
         <input id="delivery-address" value={value} onChange={(e) => setValue(e.target.value)} required minLength={5} maxLength={200} autoComplete="street-address"

@@ -19,7 +19,7 @@ const won = (n: number) => `${n.toLocaleString("ko-KR")}원`;
 // 저장된 숫자만 있는 번호(01012345678)를 송장처럼 끊어 보여 준다
 const tel = (p: string | null) => p?.replace(/^(\d{3})(\d{3,4})(\d{4})$/, "$1-$2-$3") ?? "-";
 const cell = "px-2.5 py-2 border-gray-300";
-const itemCell = "px-1 py-2 border-gray-300 sm:px-2";
+const itemCell = "px-1 py-2 border-gray-300 sm:px-2 paper:px-1!";
 const label = `${cell} bg-gray-050 text-12 font-semibold text-gray-600 whitespace-nowrap`;
 
 export async function OrderSlip({ order, staff }: { order: SlipOrder; staff: boolean }) {
@@ -79,12 +79,12 @@ export async function OrderSlip({ order, staff }: { order: SlipOrder; staff: boo
               화면 폭 기준(sm:)으로 칸을 줄이면 수량 칸이 "지원 N"보다 좁아져 글자가 틀어진다 → 학부모는 늘 좁은 화면 비율. */}
           <colgroup>
             {staff ? <>
-              <col className="w-[19%] sm:w-[32%] print:w-[32%]" />
-              <col className="w-[12%] sm:w-[9%] print:w-[9%]" />
-              <col className="w-[10%] sm:w-[8%] print:w-[8%]" />
-              <col className="w-[13%] sm:w-[14%] print:w-[14%]" />
-              <col className="w-[11%] sm:w-[9%] print:w-[9%]" />
-              <col className="w-[20%] sm:w-[14%] print:w-[14%]" />
+              <col className="w-[19%] sm:w-[32%] paper:w-[32%]" />
+              <col className="w-[12%] sm:w-[9%] paper:w-[9%]" />
+              <col className="w-[10%] sm:w-[8%] paper:w-[8%]" />
+              <col className="w-[13%] sm:w-[14%] paper:w-[14%]" />
+              <col className="w-[11%] sm:w-[9%] paper:w-[9%]" />
+              <col className="w-[20%] sm:w-[14%] paper:w-[14%]" />
             </> : <>
               {/* 폭 360px 휴대폰(표 약 326px)에서도 수량 "지원 N"이 칸 안에 들어가는 비율 */}
               <col className="w-[30%]" />
@@ -175,7 +175,7 @@ export async function OrderSlip({ order, staff }: { order: SlipOrder; staff: boo
         {addressEditable && <DeliveryAddressInput orderId={order.id} address={order.deliveryAddress} />}
         {staff && <p className="flex justify-between pt-1.5 border-t border-gray-200 text-14 font-semibold text-gray-900"><span>결제 금액</span><span>{won(total - support + bundleAmount + attachmentAmount)}</span></p>}
         {/* 입력칸이 떠 있는 동안에도 종이에는 주소가 글자로 나온다 */}
-        {hasDelivery && order.deliveryAddress && <p className={`break-keep ${addressEditable ? "hidden print:block" : ""}`}>배송지 {order.deliveryAddress}</p>}
+        {hasDelivery && order.deliveryAddress && <p className={`break-keep ${addressEditable ? "hidden paper:block" : ""}`}>배송지 {order.deliveryAddress}</p>}
       </footer>
     </article>
   );
