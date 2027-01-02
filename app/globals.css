@@ -64,6 +64,16 @@
   --text-9xl: initial;
 }
 
+/* paper: 인쇄할 때, 그리고 인쇄 직전에 높이를 재는 동안(data-paper, components/print-button) 적용 */
+@custom-variant paper {
+  @media print {
+    @slot;
+  }
+  &:where([data-paper], [data-paper] *) {
+    @slot;
+  }
+}
+
 @utility scrollbar-hide {
   scrollbar-width: none;
   &::-webkit-scrollbar {

@@ -58,7 +58,7 @@ export function Sidebar({ user, badges }: { user: { name: string; role: "ADMIN" 
     if (pathname === active) rememberList(pathname, params.toString());
   }, [pathname, active, params]);
   return (
-    <aside className="fixed top-2 bottom-2 left-0 w-50 hidden sm:flex flex-col gap-6 pl-3 pr-2 py-5 bg-primary-050 border border-primary-100 rounded-r-lg shadow-sm">
+    <aside className="fixed top-2 bottom-2 left-0 w-50 hidden sm:flex print:hidden flex-col gap-6 pl-3 pr-2 py-5 bg-primary-050 border border-primary-100 rounded-r-lg shadow-sm">
       <Link href="/admin" className="px-2.5"><Brand small /></Link>
       <nav className="flex flex-col flex-1 gap-4 overflow-y-auto">
         {groups.map(({ title, keepSchool, items }) => (

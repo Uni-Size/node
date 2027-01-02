@@ -12,9 +12,9 @@ export default async function AdminLayout({ children }: { children: React.ReactN
     queueCounts(),
   ]);
   return (
-    <div className="min-h-screen bg-gray-050">
+    <div className="min-h-screen bg-gray-050 print:min-h-0">
       <Sidebar user={{ name: user.name, role: user.role }} badges={{ "입장 승인": waitingStudents, ...queues }} />
-      <div className="sm:ml-50 max-w-400 px-3.5 py-5 sm:px-10 sm:py-8">{children}</div>
+      <div className="sm:ml-50 max-w-400 px-3.5 py-5 sm:px-10 sm:py-8 print:m-0 print:p-0">{children}</div>
     </div>
   );
 }
