@@ -79,12 +79,12 @@ export async function OrderSlip({ order, staff }: { order: SlipOrder; staff: boo
               화면 폭 기준(sm:)으로 칸을 줄이면 수량 칸이 "지원 N"보다 좁아져 글자가 틀어진다 → 학부모는 늘 좁은 화면 비율. */}
           <colgroup>
             {staff ? <>
-              <col className="w-[19%] sm:w-[32%]" />
-              <col className="w-[12%] sm:w-[9%]" />
-              <col className="w-[10%] sm:w-[8%]" />
-              <col className="w-[13%] sm:w-[14%]" />
-              <col className="w-[11%] sm:w-[9%]" />
-              <col className="w-[20%] sm:w-[14%]" />
+              <col className="w-[19%] sm:w-[32%] print:w-[32%]" />
+              <col className="w-[12%] sm:w-[9%] print:w-[9%]" />
+              <col className="w-[10%] sm:w-[8%] print:w-[8%]" />
+              <col className="w-[13%] sm:w-[14%] print:w-[14%]" />
+              <col className="w-[11%] sm:w-[9%] print:w-[9%]" />
+              <col className="w-[20%] sm:w-[14%] print:w-[14%]" />
             </> : <>
               {/* 폭 360px 휴대폰(표 약 326px)에서도 수량 "지원 N"이 칸 안에 들어가는 비율 */}
               <col className="w-[30%]" />
@@ -174,7 +174,8 @@ export async function OrderSlip({ order, staff }: { order: SlipOrder; staff: boo
         {bringNameTags && <p className="break-keep">부착에 사용할 명찰은 매장에 가져와 주세요.</p>}
         {addressEditable && <DeliveryAddressInput orderId={order.id} address={order.deliveryAddress} />}
         {staff && <p className="flex justify-between pt-1.5 border-t border-gray-200 text-14 font-semibold text-gray-900"><span>결제 금액</span><span>{won(total - support + bundleAmount + attachmentAmount)}</span></p>}
-        {!addressEditable && hasDelivery && order.deliveryAddress && <p className="break-keep">배송지 {order.deliveryAddress}</p>}
+        {/* 입력칸이 떠 있는 동안에도 종이에는 주소가 글자로 나온다 */}
+        {hasDelivery && order.deliveryAddress && <p className={`break-keep ${addressEditable ? "hidden print:block" : ""}`}>배송지 {order.deliveryAddress}</p>}
       </footer>
     </article>
   );
