@@ -48,7 +48,7 @@ export async function OrderSlip({ order, staff }: { order: SlipOrder; staff: boo
   ].filter(Boolean).join(" · ");
 
   return (
-    <article className="overflow-hidden rounded-lg border border-gray-300 bg-white text-13 text-gray-900">
+    <article className="overflow-hidden rounded-lg border paper:rounded-none paper:border-0 border-gray-300 bg-white text-13 text-gray-900">
       <header className="flex items-center justify-between gap-2 px-3 py-2.5 border-b border-gray-300">
         <b className="text-14">주문서 <span className="ml-1 font-medium text-gray-500">{order.orderNumber}</span></b>
         <span className="text-12 text-gray-500">날짜 <b className="text-gray-900">{order.createdAt.toLocaleDateString("ko-KR", { month: "numeric", day: "numeric" })}</b></span>

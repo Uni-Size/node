@@ -177,7 +177,7 @@ export default async function AdminOrderPage({ params, searchParams }: { params:
       <section className="mt-6 print:mt-0 print:block grid gap-6 xl:grid-cols-[minmax(320px,420px)_minmax(0,1fr)] xl:items-start">
         {/* 좁은 화면에서는 담당 일(탭 내용)을 먼저, 주문서를 아래에 */}
         {/* 감열지는 흑백이라 글자·선은 검정, 배경은 비운다. 인쇄할 때만 라벨 한 장에 다 들어가는 크기로 줄인다(print-button) */}
-        <div data-slip className="order-last xl:order-first paper:pr-0.5 paper:[print-color-adjust:exact] paper:[zoom:var(--slip-zoom,0.75)] paper:**:leading-tight! paper:[&_:is(th,td)]:py-0.5 paper:[&_:is(th,td)]:[overflow-wrap:anywhere] paper:**:border-black! paper:**:bg-transparent! paper:**:text-black! paper:[&_tr]:break-inside-avoid"><OrderSlip order={order} staff /></div>
+        <div data-slip className="order-last xl:order-first paper:[print-color-adjust:exact] paper:[zoom:var(--slip-zoom,0.75)] paper:**:leading-tight! paper:[&_:is(th,td)]:py-0.5 paper:[&_:is(th,td)]:[overflow-wrap:anywhere] paper:**:border-black! paper:**:bg-transparent! paper:**:text-black! paper:[&_tr]:break-inside-avoid"><OrderSlip order={order} staff /></div>
         <div className="space-y-4 print:hidden">
           {tab === "fitting" && <>
             <div className="flex flex-wrap gap-x-6 gap-y-1 p-3 bg-white border border-gray-200 rounded-xl text-14">
