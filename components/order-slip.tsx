@@ -49,13 +49,14 @@ export async function OrderSlip({ order, staff }: { order: SlipOrder; staff: boo
 
   return (
     <article className="overflow-hidden rounded-lg border paper:rounded-none paper:border-0 border-gray-300 bg-white text-13 text-gray-900">
-      <header className="flex items-center justify-between gap-2 px-3 py-2.5 border-b border-gray-300">
+      <header className="flex items-center justify-between gap-2 px-3 py-2.5 paper:pt-0 paper:pb-1 border-b border-gray-300">
         <b className="text-14">주문서 <span className="ml-1 font-medium text-gray-500">{order.orderNumber}</span></b>
         <span className="text-12 text-gray-500">날짜 <b className="text-gray-900">{order.createdAt.toLocaleDateString("ko-KR", { month: "numeric", day: "numeric" })}</b></span>
       </header>
 
-      <table className="w-full border-collapse">
-        <tbody className="[&_td]:border-b [&_th]:border-b [&_th]:border-r">
+      {/* 가로 라벨에서는 학생 정보를 한 줄에 세 칸씩 모아 품목 자리를 넓힌다 */}
+      <table className="w-full border-collapse paper:block">
+        <tbody className="[&_td]:border-b [&_th]:border-b [&_th]:border-r paper:-ml-px paper:grid paper:grid-cols-[auto_1fr_auto_1fr_auto_1fr] paper:[&_tr]:contents paper:[&_th]:border-l">
           <tr><th className={label}>학교</th><td className={cell}>{student.school.name}</td><th className={`${label} border-l`}>출신학교</th><td className={cell}>{student.previousSchool ?? "-"}</td></tr>
           <tr>
             <th className={label}>이름</th>
@@ -63,13 +64,13 @@ export async function OrderSlip({ order, staff }: { order: SlipOrder; staff: boo
             <th className={`${label} border-l`}>성별</th>
             <td className={cell}>
               {staff
-                ? ["남", "여"].map((g) => <span key={g} className={`inline-grid place-items-center w-6 h-6 mr-1 rounded-full text-12 ${student.gender === g ? "ring-1 ring-gray-900 font-bold" : "text-gray-400"}`}>{g}</span>)
+                ? ["남", "여"].map((g) => <span key={g} className={`inline-grid place-items-center w-6 h-6 paper:w-5 paper:h-5 mr-1 rounded-full text-12 ${student.gender === g ? "ring-1 ring-gray-900 font-bold" : "text-gray-400"}`}>{g}</span>)
                 : <GenderBadge gender={student.gender} />}
             </td>
           </tr>
           <tr><th className={label}>학생 연락처</th><td className={cell} colSpan={3}>{tel(student.phone)}</td></tr>
           <tr><th className={label}>보호자 연락처</th><td className={cell} colSpan={3}>{tel(student.guardianPhone)}</td></tr>
-          {staff && (student.heightCm || student.weightKg) && <tr><th className={label}>키·몸무게</th><td className={cell} colSpan={3}>{student.heightCm ?? "-"}cm · {student.weightKg ?? "-"}kg</td></tr>}
+          {staff && (student.heightCm || student.weightKg) && <tr><th className={label}>키·몸무게</th><td className={`${cell} paper:col-span-5`} colSpan={3}>{student.heightCm ?? "-"}cm · {student.weightKg ?? "-"}kg</td></tr>}
         </tbody>
       </table>
 
@@ -79,12 +80,12 @@ export async function OrderSlip({ order, staff }: { order: SlipOrder; staff: boo
               화면 폭 기준(sm:)으로 칸을 줄이면 수량 칸이 "지원 N"보다 좁아져 글자가 틀어진다 → 학부모는 늘 좁은 화면 비율. */}
           <colgroup>
             {staff ? <>
-              <col className="w-[19%] sm:w-[32%] paper:w-[32%]" />
-              <col className="w-[12%] sm:w-[9%] paper:w-[9%]" />
-              <col className="w-[10%] sm:w-[8%] paper:w-[8%]" />
-              <col className="w-[13%] sm:w-[14%] paper:w-[14%]" />
-              <col className="w-[11%] sm:w-[9%] paper:w-[9%]" />
-              <col className="w-[20%] sm:w-[14%] paper:w-[14%]" />
+              <col className="w-[19%] sm:w-[32%] paper:w-[29%]" />
+              <col className="w-[12%] sm:w-[9%] paper:w-[7%]" />
+              <col className="w-[10%] sm:w-[8%] paper:w-[11%]" />
+              <col className="w-[13%] sm:w-[14%] paper:w-[13%]" />
+              <col className="w-[11%] sm:w-[9%] paper:w-[10%]" />
+              <col className="w-[20%] sm:w-[14%] paper:w-[12%]" />
             </> : <>
               {/* 폭 360px 휴대폰(표 약 326px)에서도 수량 "지원 N"이 칸 안에 들어가는 비율 */}
               <col className="w-[30%]" />
@@ -123,7 +124,7 @@ export async function OrderSlip({ order, staff }: { order: SlipOrder; staff: boo
                       <td className={`${itemCell} text-center`}>
                         {/* 지원분이 있으면 위는 총 수량, 아래는 그중 지원 수량 */}
                         {i.supportedQty > 0 && <span className="mr-0.5 text-11 text-gray-500">총</span>}{i.quantity}
-                        {i.supportedQty > 0 && <small className="block whitespace-nowrap text-11 text-primary-600">지원 {i.supportedQty}</small>}
+                        {i.supportedQty > 0 && <small className="block paper:inline paper:ml-1 whitespace-nowrap text-11 text-primary-600">지원 {i.supportedQty}</small>}
                       </td>
                       <td className={`${itemCell} text-center text-12 break-keep`}>
                         {/* 몇 벌인지는 아래 명찰 표의 부착 신청에 나온다 */}
@@ -170,10 +171,10 @@ export async function OrderSlip({ order, staff }: { order: SlipOrder; staff: boo
         </table>
       )}
 
-      <footer className="empty:hidden px-3 py-2.5 space-y-1 text-13 text-gray-600">
+      <footer className="empty:hidden px-3 py-2.5 paper:pt-1 paper:pb-0 paper:space-y-0 space-y-1 text-13 text-gray-600">
         {bringNameTags && <p className="break-keep">부착에 사용할 명찰은 매장에 가져와 주세요.</p>}
         {addressEditable && <DeliveryAddressInput orderId={order.id} address={order.deliveryAddress} />}
-        {staff && <p className="flex justify-between pt-1.5 border-t border-gray-200 text-14 font-semibold text-gray-900"><span>결제 금액</span><span>{won(total - support + bundleAmount + attachmentAmount)}</span></p>}
+        {staff && <p className="flex justify-between pt-1.5 paper:pt-0 paper:border-t-0 border-t border-gray-200 text-14 font-semibold text-gray-900"><span>결제 금액</span><span>{won(total - support + bundleAmount + attachmentAmount)}</span></p>}
         {/* 입력칸이 떠 있는 동안에도 종이에는 주소가 글자로 나온다 */}
         {hasDelivery && order.deliveryAddress && <p className={`break-keep ${addressEditable ? "hidden paper:block" : ""}`}>배송지 {order.deliveryAddress}</p>}
       </footer>

@@ -152,8 +152,8 @@ export default async function AdminOrderPage({ params, searchParams }: { params:
 
   return (
     <EditLockProvider>
-      {/* 인쇄하면 주문서만 나온다. 용지는 송장 프린터 라벨(100×150mm) 기준. GD-41은 오른쪽 끝이 잘려서 오른쪽 여백을 더 둔다 */}
-      <style>{"@page { size: 100mm 150mm; margin: 3mm 7mm 3mm 3mm; }"}</style>
+      {/* 인쇄하면 주문서만 나온다. 용지는 송장 프린터 라벨(100×150mm)을 가로로 눕힌 크기. 눕히면 라벨의 좌우 끝이 위아래가 되는데, GD-41은 그쪽 끝이 잘려서 여백을 더 둔다 */}
+      <style>{"@page { size: 150mm 100mm; margin: 3mm 3mm 5mm; }"}</style>
       <header className="print:hidden flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="flex flex-wrap items-center gap-2 text-20 sm:text-24 font-bold text-gray-900">
@@ -177,7 +177,7 @@ export default async function AdminOrderPage({ params, searchParams }: { params:
       <section className="mt-6 print:mt-0 print:block grid gap-6 xl:grid-cols-[minmax(320px,420px)_minmax(0,1fr)] xl:items-start">
         {/* 좁은 화면에서는 담당 일(탭 내용)을 먼저, 주문서를 아래에 */}
         {/* 감열지는 흑백이라 글자·선은 검정, 배경은 비운다. 인쇄할 때만 라벨 한 장에 다 들어가는 크기로 줄인다(print-button) */}
-        <div data-slip className="order-last xl:order-first paper:[print-color-adjust:exact] paper:[zoom:var(--slip-zoom,0.75)] paper:**:leading-tight! paper:[&_:is(th,td)]:py-0.5 paper:[&_:is(th,td)]:[overflow-wrap:anywhere] paper:**:border-black! paper:**:bg-transparent! paper:**:text-black! paper:[&_tr]:break-inside-avoid"><OrderSlip order={order} staff /></div>
+        <div data-slip className="order-last xl:order-first paper:[print-color-adjust:exact] paper:[zoom:var(--slip-zoom,0.9)] paper:**:leading-tight! paper:[&_:is(th,td)]:py-0.5 paper:[&_:is(th,td)]:[overflow-wrap:anywhere] paper:**:border-black! paper:**:bg-transparent! paper:**:text-black! paper:[&_tr]:break-inside-avoid"><OrderSlip order={order} staff /></div>
         <div className="space-y-4 print:hidden">
           {tab === "fitting" && <>
             <div className="flex flex-wrap gap-x-6 gap-y-1 p-3 bg-white border border-gray-200 rounded-xl text-14">
