@@ -64,7 +64,7 @@ export async function OrderSlip({ order, staff }: { order: SlipOrder; staff: boo
             <th className={`${label} border-l`}>성별</th>
             <td className={cell}>
               {staff
-                ? ["남", "여"].map((g) => <span key={g} className={`inline-grid place-items-center w-6 h-6 paper:w-5 paper:h-5 mr-1 rounded-full text-12 ${student.gender === g ? "ring-1 ring-gray-900 font-bold" : "text-gray-400"}`}>{g}</span>)
+                ? ["남", "여"].map((g) => <span key={g} className={`inline-grid place-items-center w-6 h-6 mr-1 rounded-full text-12 ${student.gender === g ? "ring-1 ring-gray-900 font-bold paper:inline paper:ring-0" : "text-gray-400 paper:hidden"}`}>{g}</span>)
                 : <GenderBadge gender={student.gender} />}
             </td>
           </tr>
@@ -84,7 +84,7 @@ export async function OrderSlip({ order, staff }: { order: SlipOrder; staff: boo
               <col className="w-[12%] sm:w-[9%] paper:w-[7%]" />
               <col className="w-[10%] sm:w-[8%] paper:w-[11%]" />
               <col className="w-[13%] sm:w-[14%] paper:w-[13%]" />
-              <col className="w-[11%] sm:w-[9%] paper:w-[10%]" />
+              <col className="w-[11%] sm:w-[9%] paper:hidden" />
               <col className="w-[20%] sm:w-[14%] paper:w-[12%]" />
             </> : <>
               {/* 폭 360px 휴대폰(표 약 326px)에서도 수량 "지원 N"이 칸 안에 들어가는 비율 */}
@@ -105,7 +105,7 @@ export async function OrderSlip({ order, staff }: { order: SlipOrder; staff: boo
                   <th scope="col" className={itemCell}>사이즈</th>
                   <th scope="col" className={itemCell}>수량</th>
                   <th scope="col" className={`${itemCell} break-keep`}>명찰 부착 안내</th>
-                  {staff && <th scope="col" className={itemCell}>예약</th>}
+                  {staff && <th scope="col" className={`${itemCell} paper:hidden`}>예약</th>}
                   {staff && <th scope="col" className={itemCell}>금액</th>}
                   <th scope="col" className={itemCell}>비고</th>
                 </tr>
@@ -130,7 +130,7 @@ export async function OrderSlip({ order, staff }: { order: SlipOrder; staff: boo
                         {/* 몇 벌인지는 아래 명찰 표의 부착 신청에 나온다 */}
                         {attachItems.includes(i) ? "명찰 부착" : <span className="text-gray-500">{i.nameTagRequired ? "미신청" : "-"}</span>}
                       </td>
-                      {staff && <td className={`${itemCell} text-center text-12 break-keep`}>{itemState(order.status, i) === stockLabel.RESERVED && "입고 대기"}</td>}
+                      {staff && <td className={`${itemCell} text-center text-12 break-keep paper:hidden`}>{itemState(order.status, i) === stockLabel.RESERVED && "입고 대기"}</td>}
                       {staff && <td className={`${itemCell} whitespace-nowrap`}>
                         {/* 인쇄물에서는 부착비를 빼고 아래 명찰 표에 따로 적는다 */}
                         <span className="paper:hidden">{won((i.quantity - i.supportedQty) * i.unitPrice + attachmentFee)}</span>
