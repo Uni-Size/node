@@ -132,8 +132,10 @@ export async function OrderSlip({ order, staff }: { order: SlipOrder; staff: boo
                       </td>
                       {staff && <td className={`${itemCell} text-center text-12 break-keep`}>{itemState(order.status, i) === stockLabel.RESERVED && "입고 대기"}</td>}
                       {staff && <td className={`${itemCell} whitespace-nowrap`}>
-                        {won((i.quantity - i.supportedQty) * i.unitPrice + attachmentFee)}
-                        {attachmentFee > 0 && <small className="block whitespace-normal text-11 text-gray-500">부착 {won(attachmentFee)} 포함</small>}
+                        {/* 인쇄물에서는 부착비를 빼고 아래 명찰 표에 따로 적는다 */}
+                        <span className="paper:hidden">{won((i.quantity - i.supportedQty) * i.unitPrice + attachmentFee)}</span>
+                        <span className="hidden paper:inline">{won((i.quantity - i.supportedQty) * i.unitPrice)}</span>
+                        {attachmentFee > 0 && <small className="block paper:hidden whitespace-normal text-11 text-gray-500">부착 {won(attachmentFee)} 포함</small>}
                       </td>}
                       <td className={`${itemCell} text-center text-12 text-gray-600 break-keep`}>{note(i)}</td>
                     </tr>
@@ -161,8 +163,9 @@ export async function OrderSlip({ order, staff }: { order: SlipOrder; staff: boo
               <th scope="row" className={label}>부착 신청</th>
               <td className={`${cell} break-keep`}>
                 {attachItems.length === 0 ? "신청 없음" : (
-                  <ul>
+                  <ul className="paper:flex paper:flex-wrap paper:justify-center paper:gap-x-3">
                     {attachItems.map((i) => <li key={i.id}>{i.sku.product.name}{i.nameTagAttachmentQty > 0 && <b> {i.nameTagAttachmentQty}벌</b>}</li>)}
+                    {staff && attachmentAmount > 0 && <li className="hidden paper:block whitespace-nowrap">부착 금액 <b>{won(attachmentAmount)}</b></li>}
                   </ul>
                 )}
               </td>
